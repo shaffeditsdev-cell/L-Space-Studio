@@ -1,0 +1,46 @@
+// Admin workspace: the full studio app, unchanged, with its data loaded from and saved to the server.
+import { useEffect, useState } from "react";
+import { Routes, Route, Navigate } from "react-router-dom";
+import Layout from "./components/Layout.jsx";
+import Home from "./pages/Home.jsx";
+import { LeadList, LeadDetail } from "./pages/Leads.jsx";
+import { ProjectList, ProjectDetail } from "./pages/Projects.jsx";
+import { DeckList, DeckDetail } from "./pages/Designs.jsx";
+import { ScheduleList, ScheduleDetail } from "./pages/Schedule.jsx";
+import { QuotationList, InvoiceList, DocEditor } from "./pages/Billing.jsx";
+import Money from "./pages/Money.jsx";
+import People from "./pages/People.jsx";
+import { startSync } from "./store/sync.js";
+import { startVoiceBar } from "./components/voiceBar.js";
+import { Loading } from "./App.jsx";
+
+export default function AdminApp() {
+  const [ready, setReady] = useState(false);
+  const [err, setErr] = useState("");
+  const load = () => { setErr(""); startSync().then(() => { startVoiceBar(); setReady(true); }, (e) => setErr(e.message)); };
+  useEffect(() => { document.title = "L-Space Studio"; load(); }, []);
+  if (err) return <main className="auth"><div className="card"><h2 style={{ marginTop: 0 }}>Could not load studio data</h2><p className="m">{err}</p><button className="p" onClick={load}>Try again</button></div></main>;
+  if (!ready) return <Loading />;
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<Home />} />
+        <Route path="leads" element={<LeadList />} />
+        <Route path="leads/:id" element={<LeadDetail />} />
+        <Route path="projects" element={<ProjectList />} />
+        <Route path="projects/:id" element={<ProjectDetail />} />
+        <Route path="designs" element={<DeckList />} />
+        <Route path="designs/:id" element={<DeckDetail />} />
+        <Route path="schedule" element={<ScheduleList />} />
+        <Route path="schedule/:id" element={<ScheduleDetail />} />
+        <Route path="quotations" element={<QuotationList />} />
+        <Route path="quotations/:id" element={<DocEditor inv={false} />} />
+        <Route path="invoices" element={<InvoiceList />} />
+        <Route path="invoices/:id" element={<DocEditor inv={true} />} />
+        <Route path="money" element={<Money />} />
+        <Route path="people" element={<People />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}

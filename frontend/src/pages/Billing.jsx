@@ -1,0 +1,223 @@
+import { useEffect, useRef, useState } from "react";
+import { useParams, Navigate } from "react-router-dom";
+import { db, ui, useStore, commit } from "../store/db.js";
+import { go } from "../lib/nav.js";
+import { toast, saveFile, logoUrl } from "../lib/fx.js";
+import { H2, Chip, JobTitle, Fld, AreaFld, Sel, DateFld, Area, In } from "../components/ui.jsx";
+import { openSheet } from "../components/Sheet.jsx";
+import { ItemPicker } from "./ItemLibrary.jsx";
+import { makeDoc } from "../lib/pdfQuote.js";
+import { calc, m, r2, dmy, words, sumRows, sectionTotal, termBlocks, snap, tagOf, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, PHASES } from "../lib/core.js";
+import { getDoc, openQ, openI, convert, toInvoice, approve, newQuoteForm } from "../store/actions.jsx";
+import { addToLib } from "../lib/catalog.js";
+
+const Switcher = ({ at }) => <div className="seg">{[["/quotations", "Quotations"], ["/invoices", "Invoices"]].map(([p, t]) => <button key={p} className={at == p ? "on" : ""} onClick={() => go(p)}>{t}</button>)}</div>;
+
+export function QuotationList() {
+  const { jobs } = useStore();
+  const all = jobs.map((j, i) => ({ j, i })).filter((x) => x.j.q).reverse();
+  const shown = all.filter((x) => ui.qf == "All" || tagOf(x.j) == ui.qf);
+  return <>
+    <Switcher at="/quotations" />
+    <div className="row"><H2 style={{ margin: 0 }}>Quotations</H2><button className="p" onClick={newQuoteForm}>+ New quotation</button></div>
+    <p><button onClick={() => openSheet(() => <ItemPicker a={null} />, "Item library")}>📚 Item library and import</button></p>
+    <div className="chips">{["All", "Draft", "Sent", "Approved"].map((f) => <Chip key={f} on={ui.qf == f} onClick={() => { ui.qf = f; commit(); }}>{f} {f == "All" ? all.length : all.filter((x) => tagOf(x.j) == f).length}</Chip>)}</div>
+    {shown.length ? shown.map(({ j, i }) => <div key={i}>
+      <button className="card job" onClick={() => openQ(i)}>
+        <span className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}><JobTitle>{j.q.title || j.place}</JobTitle><span className={`tag ${tagOf(j)}`}>{tagOf(j)}</span></span>
+        <small>{j.q.no}{j.q.rev ? " R" + j.q.rev : ""} · {j.q.client} · {dmy(j.q.date)}</small>
+        <span className="row" style={{ marginTop: 10 }}><b>₹{m(calc(j.q).t)}</b><small>Open →</small></span>
+      </button>
+      <p style={{ margin: "-2px 0 16px" }}><button onClick={() => toInvoice(i)}>{j.inv ? "Open invoice" : "Convert to invoice"}</button></p>
+    </div>) : <p className="m">No {ui.qf.toLowerCase()} quotations yet.</p>}
+  </>;
+}
+
+export function InvoiceList() {
+  const { jobs } = useStore();
+  const have = jobs.map((j, i) => ({ j, i })).filter((x) => x.j.inv).reverse(), wait = jobs.map((j, i) => ({ j, i })).filter((x) => x.j.q && !x.j.inv && x.j.stage >= 4);
+  return <>
+    <Switcher at="/invoices" />
+    <H2 style={{ marginTop: 0 }}>Invoices</H2>
+    {have.map(({ j, i }) => <button key={i} className="card job" onClick={() => openI(i)}>
+      <span className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}><JobTitle>{j.inv.title || j.place}</JobTitle><span className={`tag ${invTag(j) == "Paid" ? "Approved" : "Sent"}`}>{invTag(j)}</span></span>
+      <small>{j.inv.no} · {j.inv.client} · due {dmy(j.inv.expiry)}</small>
+      <span className="row" style={{ marginTop: 10 }}><b>₹{m(calc(j.inv).t)}</b><small>Balance ₹{m(r2(calc(j.inv).t - paid(j)))}</small></span>
+    </button>)}
+    {!have.length && <p className="m">No invoices yet. Convert an approved quotation to create one.</p>}
+    {wait.length > 0 && <><H2>Approved, ready to invoice</H2>{wait.map(({ j, i }) => <div key={i} className="card row"><div><strong>{j.q.title || j.place}</strong><br /><small>₹{m(calc(j.q).t)}</small></div><button className="p" onClick={() => convert(i)}>Convert to invoice</button></div>)}</>}
+  </>;
+}
+
+/** Grand total that counts up to the new value, as the original animate() did. */
+function Total({ value }) {
+  const ref = useRef();
+  useEffect(() => {
+    const e = ref.current, to = value, from = ui.shown, t0 = performance.now();
+    ui.shown = to;
+    if (from == to || matchMedia("(prefers-reduced-motion:reduce)").matches) { e.textContent = "₹" + m(to); return; }
+    let raf;
+    const f = (t) => { const p = Math.min(1, (t - t0) / 450); e.textContent = "₹" + m(from + (to - from) * (1 - (1 - p) ** 3)); if (p < 1) raf = requestAnimationFrame(f); };
+    raf = requestAnimationFrame(f);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <b className="n" id="total" ref={ref}>₹{m(value)}</b>;
+}
+
+function Preview({ q, T, inv, got }) {
+  let n = 0;
+  return <div className="paper">
+    <div className="ph"><img src={logoUrl} alt="L-Space" width="76" /><address>Chintadripet, Chennai 600002<br />+91 7550221993<br />enquiries.lspace@gmail.com<br />www.lspace.in<br />GSTIN 33AAJFL6780H1Z2</address></div>
+    <div className="ttl">{inv ? "Tax invoice" : "Estimated quote"}<span>.</span></div>
+    <div className="meta">
+      <div><i>{inv ? "Invoice no" : "Quote no"}</i>{q.no}{q.rev ? " R" + q.rev : ""}</div><div><i>Date</i>{dmy(q.date)}</div>
+      <div><i>{inv ? "Due date" : "Valid till"}</i>{dmy(q.expiry)}</div><div><i>Place of supply</i>{q.state == "33" ? "Tamil Nadu (33)" : "Outside Tamil Nadu"}</div>
+    </div>
+    <div className="bill"><div><i>{inv ? "Billed to" : "Prepared for"}</i><b>{q.client}</b><br />{q.addr}{q.gstin && <><br />GSTIN {q.gstin}</>}</div><div className="amt"><i>Grand total</i><b>₹{m(T.t)}</b></div></div>
+    <p>{q.subject}</p>
+    {q.sections.filter((s) => s.items.length).map((s, si) => <div key={si}>
+      <div className="sh"><span>{s.name}</span><span>{m(sectionTotal(s))}</span></div>
+      {s.items.map((x, xi) => <div key={xi} className="li"><em>{String(++n).padStart(2, "0")}</em><div>
+        <b>{x.title}</b>{x.hsn ? " · HSN " + x.hsn : ""}
+        <ul>{x.desc.split("\n").filter(Boolean).map((t, k) => <li key={k}>{t}</li>)}</ul>
+        <div className="calc"><span>{m(x.qty)} {x.unit} × {m(x.rate)}</span><b>{m(r2(x.qty * x.rate))}</b></div>
+      </div></div>)}
+    </div>)}
+    <div className="sum">{sumRows(q, T).map((x) => <div key={x[0]}><span>{x[0]}</span><span>{x[1]}</span></div>)}</div>
+    {inv && <div className="sum"><div><span>Received</span><span>{m(got)}</span></div><div><span>Balance due</span><span>₹{m(r2(T.t - got))}</span></div></div>}
+    <p><i>Amount in words</i>{words(T.t)}</p>
+    {inv ? (q.bank ? <p><i>Payment details</i>{q.bank.split("\n").map((l, k) => <span key={k}>{k > 0 && <br />}{l}</span>)}</p> : null)
+      : <div className="pay">{SPLIT.map((p, i) => <div key={i}><b>{p}%</b>₹{m((T.t * p) / 100)}<i>{PHASES[i]}</i></div>)}</div>}
+    <p>{q.notes}</p>
+    <div className="ttl sm">Terms<span>.</span></div>
+    {termBlocks(q.terms).map(([h, l], k) => <div key={k}><i className="th">{h}</i><ul>{l.map((t, z) => <li key={z}>{t.replace(/^-\s*/, "")}</li>)}</ul></div>)}
+  </div>;
+}
+
+export function DocEditor({ inv }) {
+  const { jobs } = useStore();
+  const i = +useParams().id, j = jobs[i];
+  const [msg, setMsg] = useState("");
+  if (!j || (inv && !j.inv)) return <Navigate to={inv ? "/invoices" : "/quotations"} replace />;
+  const q = getDoc(i, inv), T = calc(q), got = inv ? paid(j) : 0;
+
+  /** Set a field by dotted path, the original set(). */
+  const set = (path, v) => { const p = path.split("."), k = p.pop(); p.reduce((o, x) => o[x], q)[k] = v; commit(); };
+  const fld = (label, path, val, type = "text", extra = {}) => type == "date"
+    ? <DateFld label={label} value={val} onCommit={(v) => set(path, v)} />
+    : <Fld label={label} type={type} value={val} onCommit={(v) => set(path, v)} {...extra} />;
+  const area = (label, path, val, rows) => <AreaFld label={label} rows={rows} value={val} onCommit={(v) => set(path, v)} />;
+  const details = (id) => ({ open: ui.open == id, onToggle: (e) => { if (e.currentTarget.open) ui.open = id; } });
+
+  const pdf = async () => {
+    try {
+      const D = await makeDoc(q, inv, got);
+      const how = await saveFile(new Blob([await D.save()], { type: "application/pdf" }), q.no.replace(/[^\w -]/g, "-") + ".pdf");
+      toast(how == "saved" ? "PDF saved" : "PDF downloaded");
+    } catch (e) { setMsg("The PDF was not saved. Try again."); }
+  };
+  const copyMsg = () => {
+    const t = `Hello ${q.client}, here is our ${inv ? "invoice" : "quotation"} ${q.no} for ${q.title || j.place}. Grand total Rs. ${m(calc(q).t)}, ${inv ? "due on" : "valid till"} ${dmy(q.expiry)}. - LSPACE`;
+    try { navigator.clipboard.writeText(t).then(() => toast("Message copied"), () => setMsg(t)); } catch (e) { setMsg(t); }
+  };
+  const items = (a) => q.sections[a].items;
+  const move = (a, b, d) => { const l = items(a), c = b + d; if (l[c]) { [l[b], l[c]] = [l[c], l[b]]; ui.open = a + "-" + c; commit(); } };
+  const dup = (a, b) => { const l = items(a); l.splice(b + 1, 0, { ...l[b] }); commit(); };
+  const keep = (a, b) => { const x = items(a)[b]; if (!x.title) return; const k = addToLib({ t: x.title, d: x.desc, u: x.unit, r: x.rate }); Object.assign(db.lib[k], { d: x.desc, u: x.unit }); commit(); setMsg("Saved to library."); };
+  const revise = () => { q.history.push(snap(q)); q.rev++; commit(); };
+  const restore = (k) => { const h = q.history; j.q = { ...snap(h[k]), rev: q.rev + 1, history: [...h, snap(q)] }; commit(); };
+  const resync = () => { const o = q; j.inv = { ...invoiceFrom(i), no: o.no, date: o.date, expiry: o.expiry, bank: o.bank, received: o.received }; commit(); toast("Items reloaded"); };
+  const picker = (a) => openSheet(() => <ItemPicker a={a} q={q} />, "Item library");
+
+  const Actions = () => inv
+    ? <p><button onClick={resync}>Reload items from quotation</button></p>
+    : <>
+      <p><button onClick={revise}>Save as revision</button>{" "}
+        {j.stage < 4 ? <><button onClick={() => { j.stage = 3; commit(); }}>Mark as sent</button> <button className="p" disabled={!(T.t > 0)} onClick={() => approve(i)}>Client approved</button></>
+          : j.inv ? <button className="p" onClick={() => openI(i)}>Open invoice</button>
+            : <button className="p" disabled={!(T.t > 0)} onClick={() => convert(i)}>Convert to invoice</button>}</p>
+      {q.history.map((h, k) => <div key={k} className="row card"><span>R{h.rev} · ₹{m(calc(h).t)}</span><button onClick={() => restore(k)}>Restore</button></div>)}
+    </>;
+
+  const bar = <div className="bar row">
+    <div><small>{q.no}{q.rev ? " · R" + q.rev : ""} · Grand Total</small><Total value={T.t} /></div>
+    <div>{["Edit", "Preview"].map((x) => <span key={x}><button className={ui.mode == x ? "p" : ""} onClick={() => { ui.mode = x; commit(); }}>{x}</button> </span>)}<button onClick={pdf}>PDF</button></div>
+    {!inv && <button className="p" style={{ width: "100%" }} onClick={() => toInvoice(i)}>{j.inv ? "Open invoice" : "Convert to invoice"}</button>}
+    <small id="msg">{msg}</small>
+  </div>;
+  const share = <p><button onClick={copyMsg}>Copy message for WhatsApp</button><br /><small>To share the PDF, download it with the PDF button, then attach it in WhatsApp or email.</small></p>;
+  const back = <button onClick={() => go(inv ? "/invoices" : "/quotations")}>← All {inv ? "invoices" : "quotations"}</button>;
+
+  if (ui.mode == "Preview") return <>{back}{bar}<Preview q={q} T={T} inv={inv} got={got} /><Actions />{share}</>;
+
+  let n = 0;
+  return <>
+    {back}{bar}
+    <details className="card" {...details("head")}>
+      <summary><strong>{inv ? "Invoice" : "Quote"} and client details</strong></summary>
+      <div className="grid">
+        {fld(inv ? "Invoice name" : "Quotation name", "title", q.title || j.place)}
+        {fld(inv ? "Invoice No" : "Quote No", "no", q.no)}
+        {fld(inv ? "Invoice Date" : "Quote Date", "date", q.date, "date")}
+        {fld(inv ? "Due Date" : "Expiry Date", "expiry", q.expiry, "date")}
+        <Sel label="Place of supply" value={q.state} options={[["33", "Tamil Nadu (33)"], ["other", "Outside Tamil Nadu"]]} onChange={(v) => set("state", v)} />
+        {fld("Bill to", "client", q.client)}
+        {fld("Client GSTIN", "gstin", q.gstin)}
+      </div>
+      {area("Billing address", "addr", q.addr, 2)}
+      {area("Subject", "subject", q.subject, 2)}
+    </details>
+    {q.sections.map((s, a) => <div key={a}>
+      <div className="row sec">{fld("Work section", `sections.${a}.name`, s.name)}<strong>₹{m(sectionTotal(s))}</strong></div>
+      {s.items.map((x, b) => {
+        const p = `sections.${a}.items.${b}`, id = a + "-" + b;
+        return <div key={b} className="card item">
+          <div className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}><strong>{++n}. {x.title || "New item"}</strong><strong>{m(r2(x.qty * x.rate))}</strong></div>
+          <div className="grid three">
+            {fld("Qty", p + ".qty", x.qty, "number", { step: "any" })}
+            <Sel label="Unit" value={x.unit} options={UNITS.map((u) => [u, u])} onChange={(v) => set(p + ".unit", v)} />
+            {fld("Rate", p + ".rate", x.rate, "number", { step: "any" })}
+          </div>
+          <details {...details(id)}>
+            <summary>Description, measurements, GST</summary>
+            {area("Title", p + ".title", x.title, 2)}
+            {area("Scope points (one per line)", p + ".desc", x.desc, 6)}
+            <label>Measurements, one per line: 13x7 or 12x7x2 (fills Qty)<Area rows={2} value={x.meas} onCommit={(v) => { x.meas = v; const val = measure(v); if (val) x.qty = val; commit(); }} /></label>
+            {planBoxes(x.meas).length > 0 && <div className="plan">{planBoxes(x.meas).map((r, k) => <div key={k} style={{ width: r.w, height: r.h }}>{r.label}</div>)}</div>}
+            <div className="grid">
+              <Sel label="GST %" value={x.gst} options={[0, 5, 12, 18, 28].map((g) => [g, g + "%"])} onChange={(v) => set(p + ".gst", +v)} />
+              {fld("HSN/SAC", p + ".hsn", x.hsn)}
+            </div>
+            <p><button onClick={() => move(a, b, -1)}>↑</button> <button onClick={() => move(a, b, 1)}>↓</button> <button onClick={() => dup(a, b)}>Duplicate</button> <button onClick={() => keep(a, b)}>Save to library</button> <button onClick={() => { s.items.splice(b, 1); ui.open = ""; commit(); }}>Delete</button></p>
+          </details>
+        </div>;
+      })}
+      <p><button className="p" onClick={() => picker(a)}>+ Add work</button> {q.sections.length > 1 && !s.items.length && <button onClick={() => { q.sections.splice(a, 1); commit(); }}>Remove empty section</button>}</p>
+    </div>)}
+    <button onClick={() => { q.sections.push({ name: "New section", items: [] }); commit(); }}>+ Add work section (electrical, civil, painting…)</button>
+    <H2>Totals</H2>
+    <div className="card">
+      <div className="grid">
+        <Sel label="Discount type" value={q.discType} options={[["%", "Percent"], ["₹", "Amount"]]} onChange={(v) => set("discType", v)} />
+        {fld("Discount", "disc", q.disc, "number")}
+      </div>
+      {sumRows(q, T).map((x) => <div key={x[0]} className="row"><span>{x[0]}</span><strong>{x[1]}</strong></div>)}
+      <small>{words(T.t)}</small>
+      {inv && <>
+        <H2>Payment</H2>
+        <label>Amount received<In type="number" min="0" step="any" value={paid(j)} onCommit={(v) => set("received", Math.max(0, +v))} /></label>
+        <div className="row"><span>Balance due</span><strong>{m(r2(T.t - paid(j)))}</strong></div>
+        {area("Bank or UPI details (printed on the invoice)", "bank", q.bank || "", 3)}
+      </>}
+      <H2>Payment schedule</H2>
+      {["Advance", "Running", "Final"].map((p, k) => <div key={p} className="row"><span>{p} {SPLIT[k]}%</span><span>{m((T.t * SPLIT[k]) / 100)}</span></div>)}
+    </div>
+    <details className="card">
+      <summary><strong>Notes and terms</strong></summary>
+      {area("Notes", "notes", q.notes, 3)}
+      {area("Terms and conditions", "terms", q.terms, 14)}
+    </details>
+    <Actions />
+    {share}
+  </>;
+}

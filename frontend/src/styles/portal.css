@@ -1,0 +1,18 @@
+/* Sign-in pages, account controls, team and client dashboards. Uses the same tokens and pink/black look as app.css. */
+main.auth{max-width:440px;min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding-bottom:40px}
+main.auth .card{padding:24px}
+header .who{margin-left:auto;display:flex;align-items:center;gap:8px;text-align:right}
+header .who small{display:block;line-height:1.2}
+header .who button{padding:7px 12px;font-size:13px}
+.acct{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.acct button{padding:6px 10px;font-size:12px}
+.tag.Off{background:var(--line);color:var(--mute)}
+.pill-list{display:flex;flex-wrap:wrap;gap:6px}
+.pill-list button{border-radius:99px;font-size:13px;padding:6px 12px}
+.pill-list button.on{background:linear-gradient(170deg,#ff6aab,#d9206f);border-color:#ee3482;color:#fff}
+.works .line small{white-space:nowrap}
+.work-bar{height:6px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:6px}
+.work-bar i{display:block;height:100%;background:linear-gradient(90deg,#ff7ab6,#ee3482)}
+.diary-entry{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.diary-entry>span{flex:1}
+@media(max-width:520px){header .who small{display:none}}

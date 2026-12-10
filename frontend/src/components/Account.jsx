@@ -1,0 +1,40 @@
+// Signed-in user's name, "Change password" and "Sign out", shown in the header of every area.
+import { useState } from "react";
+import { useAuth, signOut, request } from "../lib/auth.js";
+import { toast } from "../lib/fx.js";
+import { openSheet, closeSheet } from "./Sheet.jsx";
+
+const ROLE = { admin: "Admin", team: "Team", client: "Client" };
+
+function PasswordSheet() {
+  const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  async function submit(e) {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    if (f.next !== f.again) { setErr("The new passwords do not match"); return; }
+    setBusy(true); setErr("");
+    try { await request("POST", "/api/auth/password", { current: f.current, next: f.next }); closeSheet(); toast("Password changed"); }
+    catch (x) { setErr(x.message); setBusy(false); }
+  }
+  return <>
+    <h2 style={{ marginTop: 0 }}>Change password</h2>
+    <form onSubmit={submit}>
+      <label>Current password<input name="current" type="password" autoComplete="current-password" required /></label>
+      <label>New password (at least 10 characters)<input name="next" type="password" autoComplete="new-password" minLength={10} required /></label>
+      <label>Repeat new password<input name="again" type="password" autoComplete="new-password" minLength={10} required /></label>
+      {err && <p className="warn" role="alert">{err}</p>}
+      <p className="m">Other devices signed in to this account will be signed out.</p>
+      <p className="row"><button type="button" onClick={closeSheet}>Cancel</button><button className="p" disabled={busy}>Save</button></p>
+    </form>
+  </>;
+}
+
+export function Account() {
+  const { user } = useAuth();
+  if (!user) return null;
+  return <div className="who">
+    <span><small><b>{user.name}</b></small><small>{ROLE[user.role]}</small></span>
+    <button onClick={() => openSheet(PasswordSheet, "Change password")} aria-label="Change password">Password</button>
+    <button onClick={signOut}>Sign out</button>
+  </div>;
+}

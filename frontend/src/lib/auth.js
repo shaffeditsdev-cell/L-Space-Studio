@@ -1,0 +1,61 @@
+// Who is signed in. The session itself is an HTTP-only cookie the page cannot read;
+// this only mirrors what the server says in /api/auth/me. Hiding screens here is for comfort:
+// the backend checks the role on every request.
+import { useSyncExternalStore } from "react";
+
+let state = { status: "loading", user: null };
+const subs = new Set();
+const set = (s) => { state = s; subs.forEach((f) => f()); };
+export const useAuth = () => useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb); }, () => state);
+export const currentUser = () => state.user;
+export const isStaff = (u) => u?.role === "admin" || u?.role === "team";
+
+/** JSON request to our API. Throws an Error with .status and .code on failure. */
+export async function request(method, url, body, { raw } = {}) {
+  const opts = { method, credentials: "same-origin", headers: {} };
+  if (raw) { opts.body = raw; opts.headers["Content-Type"] = raw.type || "application/octet-stream"; }
+  else if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers["Content-Type"] = "application/json"; }
+  let r;
+  try { r = await fetch(url, opts); }
+  catch { const e = new Error("Could not reach the server. Check your connection."); e.status = 0; e.code = "offline"; throw e; }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const e = new Error(data.error || "Request failed"); e.status = r.status; e.code = data.code; e.data = data;
+    if (r.status === 401 && state.user && !url.startsWith("/api/auth/")) expired();
+    throw e;
+  }
+  return data;
+}
+
+export async function loadMe() {
+  try { set({ status: "ready", user: (await request("GET", "/api/auth/me")).user }); }
+  catch { set({ status: "ready", user: null }); }
+}
+
+/** kind: "staff" or "client". Each posts to its own endpoint, which only accepts its own roles. */
+export async function signIn(kind, email, password) {
+  const { user } = await request("POST", `/api/auth/${kind}/login`, { email, password });
+  set({ status: "ready", user });
+  return user;
+}
+
+/** Client self sign-up. The server always creates a client account with no projects, and signs it in. */
+export async function registerClient(name, email, password) {
+  const { user } = await request("POST", "/api/auth/client/register", { name, email, password });
+  set({ status: "ready", user });
+  return user;
+}
+
+/** Signs out and reloads, so nothing from the session stays in memory. */
+export async function signOut() {
+  const was = state.user;
+  try { await request("POST", "/api/auth/logout"); } catch { /* the cookie is cleared server-side when reachable */ }
+  location.replace(isStaff(was) ? "/studio-login" : "/client");
+}
+
+/** The session ended (expired, password changed, account disabled). Back to the right sign-in page. */
+function expired() {
+  const was = state.user;
+  set({ status: "ready", user: null });
+  location.replace(isStaff(was) ? "/studio-login?expired=1" : "/client?expired=1");
+}

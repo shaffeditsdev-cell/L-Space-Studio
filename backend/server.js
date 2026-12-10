@@ -1,0 +1,74 @@
+// L-Space Studio API server.
+// - /api/auth/*    sign in (separate staff and client endpoints), sign out, current user, password change
+// - /api/studio    the studio's business data (admin only)
+// - /api/team/*    team workspace: assigned projects and tasks only
+// - /api/client/*  client portal: the client's own projects, shared designs, updates, invoices and payments
+// - /api/admin/*   team and client logins, design sharing (admin only)
+// - /api/ai/*      AI reading of bills and old quotations, and spelling fixes (staff only, key kept server-side)
+// - /api/uploads   stores bill photos and serves them from /uploads (staff only)
+// In production it also serves the built React app from ../frontend/dist.
+import "dotenv/config";
+import express from "express";
+import cors from "cors";
+import path from "node:path";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+import aiRoutes from "./routes/ai.js";
+import uploadRoutes from "./routes/uploads.js";
+import authRoutes from "./routes/auth.js";
+import clientRoutes from "./routes/client.js";
+import adminRoutes from "./routes/admin.js";
+import { studio, team } from "./routes/studio.js";
+import { notFound, errorHandler } from "./middleware/errorHandler.js";
+import { authenticate, requireRole, hideUnless, sameOrigin } from "./middleware/auth.js";
+import { UPLOAD_DIR } from "./controllers/uploadController.js";
+import { allUsers, STAFF } from "./lib/users.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
+const PORT = Number(process.env.PORT) || 5000;
+const ORIGINS = (process.env.CORS_ORIGIN || "http://localhost:5173").split(",").map((s) => s.trim()).filter(Boolean);
+
+app.disable("x-powered-by");
+if (process.env.TRUST_PROXY) app.set("trust proxy", process.env.TRUST_PROXY); // behind a reverse proxy: real client IPs and https
+app.use((req, res, next) => {
+  res.set({ "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "same-origin" });
+  next();
+});
+// Cookies are never sent cross-origin (no credentials), so CORS cannot be used to act as a signed-in user.
+app.use(cors({ origin: ORIGINS }));
+app.use(express.json({ limit: "25mb" }));
+app.use(authenticate);
+app.use("/api", sameOrigin(ORIGINS));
+
+app.get("/api/health", (req, res) => res.json({ ok: true }));
+app.use("/api/auth", authRoutes);
+app.use("/api/studio", studio);
+app.use("/api/team", team);
+app.use("/api/client", clientRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/ai", requireRole(...STAFF), aiRoutes);
+app.use("/api/uploads", requireRole(...STAFF), uploadRoutes);
+app.use("/uploads", hideUnless(...STAFF), express.static(UPLOAD_DIR, { maxAge: 0, fallthrough: false }));
+
+const dist = path.join(here, "..", "frontend", "dist");
+if (fs.existsSync(dist)) {
+  const indexHtml = path.join(dist, "index.html");
+  app.use(express.static(dist, { index: false }));
+  app.get(/^\/(?!api\/|uploads\/).*/, (req, res) => {
+    const role = req.user?.role;
+    // A signed-in client gets a real 404 status on the studio login. The page itself also shows "not found".
+    if (req.path.startsWith("/studio-login") && role === "client") return res.status(404).sendFile(indexHtml);
+    // Staff who open the client portal go to their own workspace.
+    if ((req.path === "/client" || req.path.startsWith("/client/")) && STAFF.includes(role)) return res.redirect(302, "/");
+    res.set("Cache-Control", "no-cache").sendFile(indexHtml);
+  });
+}
+
+app.use("/api", notFound);
+app.use(errorHandler);
+
+app.listen(PORT, () => {
+  console.log(`L-Space Studio API on http://localhost:${PORT}`);
+  if (!allUsers().some((u) => u.role === "admin")) console.log("No admin account yet. Create one with: npm run create-admin");
+});

@@ -1,0 +1,112 @@
+// Actions shared across screens (open a quotation, convert to invoice, the "add" forms...).
+// Each mirrors a function of the same name in the original index.html.
+import { db, ui, commit } from "./db.js";
+import { go } from "../lib/nav.js";
+import { toast, party } from "../lib/fx.js";
+import { openForm } from "../components/Sheet.jsx";
+import { Inp, Opt } from "../components/formFields.jsx";
+import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, SPLIT, totals, paid, r2 } from "../lib/core.js";
+import { autoPlan } from "../lib/schedule.js";
+
+/** The document being edited: the quotation of job i (created on first open) or its invoice. */
+export const getDoc = (i, inv) => { const j = db.jobs[i]; if (!j) return null; return inv ? j.inv : j.q || (j.q = newQuote(i, i == 0)); };
+
+export function openQ(i) { freeze(i); ui.mode = "Edit"; ui.open = ""; const q = getDoc(i, false); ui.shown = calc(q).t; commit(); go("/quotations/" + i); }
+export function openI(i) { ui.mode = "Edit"; ui.open = ""; ui.shown = calc(db.jobs[i].inv).t; go("/invoices/" + i); }
+export function openP(i) { freeze(i); commit(); go("/projects/" + i); }
+export function openL(i) { go("/leads/" + i); }
+
+export function convert(i) { db.jobs[i].inv = invoiceFrom(i); commit(); openI(i); party(); toast("Invoice created"); }
+export function approve(i) { db.jobs[i].stage = 4; party(); toast("Approved. Project is on!"); commit(); }
+export function record(i, k) {
+  const j = db.jobs[i], t = totals(j).t, n = Math.min(t, r2(paid(j) + (t * SPLIT[k]) / 100));
+  j.got = n; if (j.inv) j.inv.received = n; j.stage++; commit();
+}
+export function toInvoice(i) {
+  const j = db.jobs[i];
+  if (j.inv) { openI(i); return; }
+  if (!j.q || !(calc(j.q).t > 0)) { toast("Add items first"); return; }
+  if (j.stage >= 4) { convert(i); return; }
+  openForm("Convert to invoice?", <p>This also marks the quotation as approved and the lead as won.</p>, () => { j.stage = 4; j.lost = false; info(j).next = ""; setTimeout(() => convert(i)); });
+}
+
+export function newLead() {
+  openForm("New lead", <>
+    <Inp n="n" l="Name" /><Inp n="p" l="Contact number" t="tel" />
+    <Opt n="type" l="Space type" list={[["Residential", "Residential"], ["Commercial", "Commercial"]]} />
+    <Inp n="space" l="Property or business name" /><Inp n="a" l="Area or address" />
+    <Opt n="source" l="Source" list={SRC.map((v) => [v, v])} />
+    <Inp n="budget" l="Budget" required={false} />
+    <Inp n="next" l="Follow up on" t="date" required={false} def={today(1)} />
+  </>, (d) => { db.jobs.push({ name: d.n, phone: d.p, place: d.a, stage: 0, lines: [], disc: 0, task: [], lead: { type: d.type, space: d.space, source: d.source, budget: d.budget, next: d.next, need: "" } }); toast("Lead added"); });
+}
+
+export function newQuoteForm() {
+  openForm("New quotation", <>
+    <Inp n="qt" l="Quotation name" placeholder="Studio setup" /><Inp n="qc" l="Client name" /><Inp n="qa" l="Site address" />
+    <Opt n="qs" l="Start from" list={[["", "Blank template"], ["1", "Studio setup items"]]} />
+  </>, (d) => {
+    const i = db.jobs.push({ name: d.qc, place: d.qa, stage: 2, lines: [], disc: 0, task: [] }) - 1;
+    db.jobs[i].q = { ...newQuote(i, !!d.qs), title: d.qt };
+    openQ(i); toast("Quotation created");
+  });
+}
+
+export function newBill(i) {
+  openForm("Add bill", <>
+    <Opt n="job" l="Project" list={jobOpts(() => true)} val={i} />
+    <Opt n="v" l="Vendor or subcontractor" list={db.vendors.map((v) => [v.n, short(v.n)])} />
+    <Inp n="what" l="For" /><Inp n="a" l="Amount" t="number" min="1" step="any" />
+    <Inp n="due" l="Due date" t="date" required={false} def={today(7)} />
+  </>, (d) => { db.bills.push({ job: +d.job, v: d.v, what: d.what, a: +d.a, due: d.due, paid: false }); toast("Bill added"); });
+}
+
+export function newTask(i) {
+  const list = jobOpts(live);
+  if (!list.length) { toast("Approve a quotation first"); return; }
+  openForm("Add task", <>
+    <Opt n="job" l="Project" list={list} val={i} /><Inp n="t" l="Task" />
+    <Opt n="who" l="Assign to" list={db.team.map((p) => [p.n, short(p.n)])} />
+    <Inp n="due" l="Due date" t="date" required={false} def={today(2)} />
+  </>, (d) => { todo(db.jobs[+d.job]).push({ t: d.t, who: d.who, due: d.due, done: false }); toast("Task assigned"); });
+}
+
+export function newPerson(k) {
+  const v = k == "vendor";
+  openForm(v ? "Add vendor" : "Add team member", <>
+    <Inp n="n" l="Name" />
+    {v ? <><Opt n="k" l="Type" list={[["Material vendor", "Material vendor"], ["Subcontractor", "Subcontractor"]]} /><Inp n="p" l="Phone" t="tel" required={false} /></> : <Inp n="k" l="Role" />}
+  </>, (d) => { v ? db.vendors.push({ n: d.n, k: d.k, p: d.p }) : db.team.push({ n: d.n, r: d.k }); });
+}
+
+export function newDeck() {
+  openForm("New design presentation", <>
+    <Opt n="job" l="Client" list={db.jobs.map((j, i) => [i, `${short(j.name)} · ${j.place}`])} />
+    <Inp n="title" l="Title" def="Design proposal" />
+  </>, (d) => {
+    const j = db.jobs[+d.job];
+    db.decks.push({ job: +d.job, title: d.title, client: j.name.replace("Sample: ", ""), place: j.place, designer: "", brief: j.lead?.need || "", materials: "Plywood: BWP IS-710 or MR 303, as specified in the quotation\nLaminate and finish: as approved from samples", floor: [], rooms: [], price: true, date: today() });
+    ui.deckPages = null;
+    go("/designs/" + (db.decks.length - 1));
+  });
+}
+
+export function newSch(pre) {
+  openForm("New work schedule", <>
+    <Opt n="job" l="Client" list={db.jobs.map((j, i) => [i, `${short(j.name)} · ${j.place}`])} val={pre} />
+    <Inp n="start" l="Start date" t="date" def={today()} />
+    <Inp n="end" l="Handover date" t="date" def={today(45)} />
+  </>, (d) => {
+    const i = +d.job, j = db.jobs[i];
+    if (d.end < d.start) { toast("Handover date must be after the start date"); return; }
+    if (j.sch) { toast("This client already has a schedule"); go("/schedule/" + i); return; }
+    j.sch = { start: d.start, end: d.end, tasks: [] };
+    autoPlan(j); ui.sday = null;
+    go("/schedule/" + i);
+  });
+}
+
+export function openSch(i) {
+  if (!db.jobs[i].sch) { go("/schedule"); newSch(i); return; }
+  ui.sday = null; go("/schedule/" + i);
+}

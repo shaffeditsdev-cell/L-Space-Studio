@@ -1,0 +1,41 @@
+// Quotation / invoice PDF, ported line for line from the original makeDoc().
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { calc, sumRows, m, r2, dmy, words, termBlocks, SPLIT, PHASES } from "./core.js";
+import { getLogoBytes } from "./fx.js";
+
+export async function makeDoc(q, inv, got) {
+const T=calc(q),D=await PDFDocument.create(),F=await D.embedFont(StandardFonts.Helvetica),B=await D.embedFont(StandardFonts.HelveticaBold),img=await D.embedPng(await getLogoBytes());
+const hex=h=>rgb(...[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255)),pink=hex("#ee3482"),ink=hex("#1e2424"),mute=hex("#626666"),hair=hex("#e2e3e3"),blush=hex("#fdebf3"),white=rgb(1,1,1);
+let P,y;const L=48,R=547;
+const clean=s=>String(s).replace(/₹/g,"Rs. ").replace(/[–—]/g,"-").replace(/[’‘]/g,"'").replace(/[“”]/g,'"').replace(/×/g,"x").replace(/[^\x20-\x7E\xA0-\xFF]/g,"");
+const text=(s,x,yy,o={})=>{s=clean(s);const f=o.b?B:F,z=o.z||8.5;P.drawText(s,{x:o.right?x-f.widthOfTextAtSize(s,z):x,y:yy,size:z,font:f,color:o.c||ink})};
+const wrap=(s,w,z=8.5,f=F)=>{const out=[];for(const p of clean(s).split("\n")){let l="";for(let word of p.split(" ")){while(f.widthOfTextAtSize(word,z)>w){let i=word.length;while(f.widthOfTextAtSize(word.slice(0,i),z)>w)i--;if(l){out.push(l);l=""}out.push(word.slice(0,i));word=word.slice(i)}const t=l?l+" "+word:word;if(f.widthOfTextAtSize(t,z)>w){out.push(l);l=word}else l=t}out.push(l)}return out};
+const box=(x,yy,w,h,c)=>P.drawRectangle({x,y:yy,width:w,height:h,color:c});
+const rule=(yy,c=hair,t=.7)=>P.drawLine({start:{x:L,y:yy},end:{x:R,y:yy},color:c,thickness:t});
+const page=()=>{P=D.addPage([595,842]);box(0,0,10,842,pink);rule(46);text("LSPACE  /  Interior design & construction",L,32,{c:mute,z:7.5});text("www.lspace.in  ·  7550221993  ·  "+D.getPageCount(),R,32,{c:mute,z:7.5,right:1});y=794};
+const need=h=>{if(y-h<60){page();return true}return false};
+const para=(s,o={})=>{for(const l of wrap(s,o.w||R-L,o.z||8.5,o.b?B:F)){need(13);text(l,o.x||L,y,o);y-=o.lh||12.5}};
+const label=(s,x,yy)=>text(s,x,yy,{z:7.5,c:mute});
+page();P.drawImage(img,{x:L-4,y:724,width:80,height:80*img.height/img.width});
+["Chintadripet, Chennai 600002","+91 7550221993","enquiries.lspace@gmail.com","GSTIN 33AAJFL6780H1Z2"].forEach((s,i)=>text(s,R,790-i*12,{right:1,c:mute}));
+const TT=inv?"Tax invoice":"Estimated quote";text(TT,L,684,{z:34,b:1,c:rgb(0,0,0)});text(".",L+B.widthOfTextAtSize(TT,34),684,{z:34,b:1,c:pink});
+[[inv?"Invoice no":"Quote no",q.no+(q.rev?" R"+q.rev:"")],["Date",dmy(q.date)],[inv?"Due date":"Valid till",dmy(q.expiry)],["Place of supply",q.state=="33"?"Tamil Nadu (33)":"Outside Tamil Nadu"]].forEach(([a,b],i)=>{const x=[L,225,320,415][i];label(a,x,655);wrap(b,[165,85,85,130][i],9.5,B).slice(0,2).forEach((l,k)=>text(l,x,641-k*11,{z:9.5,b:1}))});
+rule(620);y=600;label(inv?"Billed to":"Prepared for",L,y);y-=16;
+box(360,523,187,88,ink);label("Grand total",376,590);text("Rs. "+m(T.t),376,556,{z:Math.min(20,150/B.widthOfTextAtSize("Rs. "+m(T.t),1)),b:1,c:white});box(376,541,28,3,pink);
+para(q.client,{b:1,z:12,w:290,lh:15});para(q.addr+(q.gstin?"\nGSTIN "+q.gstin:""),{w:290,c:mute});y=Math.min(y,505)-6;para(q.subject,{z:10,lh:14});y-=12;
+let n=0;
+for(const s of q.sections.filter(s=>s.items.length)){need(100);box(L,y-14,R-L,24,blush);box(L,y-14,3,24,pink);text(s.name,L+12,y-6,{b:1,z:10});text(m(s.items.reduce((a,x)=>a+r2(x.qty*x.rate),0)),R-10,y-6,{b:1,z:10,right:1});y-=36;
+for(const x of s.items){const title=wrap(x.title+(x.hsn?" (HSN "+x.hsn+")":""),270,10,B),pts=x.desc.split("\n").filter(Boolean).flatMap(t=>wrap(t,262,8).map((l,i)=>[l,i]));const h=title.length*13+pts.length*11+20;if(h<600)need(h);else need(80);
+text(String(++n).padStart(2,"0"),L,y,{b:1,z:10,c:pink});text(m(x.qty)+" "+x.unit,420,y,{right:1,z:9});text(m(x.rate),480,y,{right:1,z:9});text(m(r2(x.qty*x.rate)),R,y,{right:1,b:1,z:10});label("Qty",420-F.widthOfTextAtSize("Qty",7.5),y-12);label("Rate",480-F.widthOfTextAtSize("Rate",7.5),y-12);
+for(const l of title){need(13);text(l,L+26,y,{b:1,z:10});y-=13}y-=2;
+for(const[l,i]of pts){need(11);if(!i)box(L+27,y+2,2,2,pink);text(l,L+34,y,{z:8,c:mute});y-=11}
+y-=3;rule(y);y-=17}}
+const rows=sumRows(q,T),last=rows.pop();need(rows.length*16+90);
+for(const[a,b]of rows){text(a,330,y,{c:mute,z:9});text(b,R-10,y,{right:1,z:9});y-=16}
+box(318,y-20,R-318,32,ink);text(last[0],330,y-8,{c:white,b:1,z:10});text("Rs. "+last[1],R-10,y-9,{c:white,b:1,z:14,right:1});y-=40;
+label("Amount in words",L,y);y-=13;para(words(T.t),{b:1});y-=14;
+if(inv){need(50);for(const[k,v]of[["Received",m(got)],["Balance due","Rs. "+m(r2(T.t-got))]]){text(k,L,y,{b:1,z:10});text(v,L+200,y,{b:1,z:10,right:1});y-=15}y-=8;if(q.bank){label("Payment details",L,y);y-=13;para(q.bank);y-=8}}else{need(90);label("Payment schedule",L,y);y-=12;SPLIT.forEach((p,i)=>{const x=L+i*169;box(x,y-52,161,56,blush);text(p+"%",x+10,y-16,{b:1,z:18,c:pink});text("Rs. "+m(T.t*p/100),x+10,y-31,{b:1,z:9.5});text(PHASES[i],x+10,y-43,{z:7.5,c:mute})});y-=74;
+}para(q.notes,{c:mute});y-=28;need(40);text(inv?"Authorised signatory, LSPACE":"For LSPACE",R,y,{right:1,b:1});if(!inv)text("Client acceptance",L,y,{b:1});y-=30;if(!inv)P.drawLine({start:{x:L,y},end:{x:L+150,y},color:ink,thickness:.6});P.drawLine({start:{x:R-150,y},end:{x:R,y},color:ink,thickness:.6});
+page();text("Terms",L,y-14,{z:26,b:1});text(".",L+B.widthOfTextAtSize("Terms",26),y-14,{z:26,b:1,c:pink});y-=46;
+for(const[h,l]of termBlocks(q.terms)){need(40);if(h){text(h,L,y,{b:1,z:9.5,c:pink});y-=14}for(const t of l){const lines=wrap(t.replace(/^-\s*/,""),R-L-12,8.5);need(lines.length*12);box(L,y+2,2,2,ink);for(const w of lines){text(w,L+10,y);y-=12}y-=1}y-=9}
+return D}

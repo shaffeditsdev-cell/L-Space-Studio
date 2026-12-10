@@ -1,0 +1,139 @@
+import { useEffect, useState } from "react";
+import { useParams, Navigate } from "react-router-dom";
+import { db, ui, useStore, commit, refresh } from "../store/db.js";
+import { saveNow } from "../store/sync.js";
+import { request } from "../lib/auth.js";
+import { short, dmy } from "../lib/core.js";
+import { go } from "../lib/nav.js";
+import { toast, party, saveFile, toJpeg, pdfCanvases } from "../lib/fx.js";
+import { H2, H3, In, Area } from "../components/ui.jsx";
+import { IMG, putImg, allFiles, listOf, loadImgs } from "../lib/images.js";
+import { buildDeck } from "../lib/pdfDeck.js";
+import { newDeck } from "../store/actions.jsx";
+
+const ROOMS = ["Living room", "Dining", "Kitchen", "Master bedroom", "Bedroom", "Kids' room", "Office cabin", "Reception", "Shop floor", "Pooja room", "Bathroom"];
+const KINDS = [["views", "3D concept views", "JPG, PNG or PDF"], ["plans", "2D drawings and elevations", "Layouts and dimensioned views"], ["finishes", "Finishes and materials", "One swatch per photo"]];
+const room = (name) => ({ name, note: "", scope: "", views: [], plans: [], finishes: [] });
+
+export function DeckList() {
+  const { decks } = useStore();
+  const open = (i) => { ui.deckPages = null; go("/designs/" + i); };
+  return <>
+    <div className="row"><H2 style={{ margin: 0 }}>Designs</H2><button className="p" onClick={newDeck}>+ New presentation</button></div>
+    <p className="m">Upload 3D views and 2D drawings. The presentation PDF is laid out for you.</p>
+    {decks.length ? decks.map((d, i) => ({ d, i })).reverse().map(({ d, i }) => <button key={i} className="card job" onClick={() => open(i)}>
+      <strong>{d.title}</strong><small style={{ display: "block" }}>{d.client} · {d.place}</small><small style={{ display: "block" }}>{d.rooms.length} rooms · {allFiles(d).length} images</small>
+    </button>) : <div className="card">No presentations yet.</div>}
+  </>;
+}
+
+async function upload(d, files, r, k) {
+  const list = listOf(d, r, k), fs = [...files];
+  if (!fs.length) return;
+  toast("Adding files…");
+  let bad = 0;
+  const add = async (blob, name) => { const id = "i" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); await putImg(id, blob); list.push({ id, name }); };
+  for (const f of fs) {
+    const name = f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 40);
+    try {
+      if (f.type == "application/pdf") { const cs = await pdfCanvases(new Uint8Array(await f.arrayBuffer()), 12, 1800); for (let i = 0; i < cs.length; i++) await add(await toJpeg(cs[i], cs[i].width, cs[i].height), cs.length > 1 ? name + " " + (i + 1) : name); }
+      else { const im = await createImageBitmap(f); await add(await toJpeg(im, im.width, im.height), name); }
+    } catch (e) { bad++; }
+  }
+  toast(bad ? bad + " file could not be read. Use JPG, PNG or PDF" : "Added");
+  commit();
+}
+
+function Bucket({ d, r, k, label, hint }) {
+  const l = listOf(d, r, k);
+  return <>
+    <H3>{label}</H3>
+    <div className="thumbs">
+      {l.map((f, i) => <figure key={f.id}>
+        <img src={IMG.get(f.id)?.url || ""} alt={f.name} />
+        <In aria-label="Caption" value={f.name} onCommit={(v) => { f.name = v; commit(); }} />
+        <span><button aria-label="Move earlier" onClick={() => { if (i) { [l[i - 1], l[i]] = [l[i], l[i - 1]]; commit(); } }}>←</button><button aria-label="Remove" onClick={() => { l.splice(i, 1); commit(); }}>✕</button></span>
+      </figure>)}
+      <label className="add" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); upload(d, e.dataTransfer.files, r, k); }}>
+        <b>+</b><small>{hint}</small><input type="file" accept="image/*,application/pdf" multiple onChange={(e) => { upload(d, e.target.files, r, k); e.target.value = ""; }} />
+      </label>
+    </div>
+  </>;
+}
+
+/** 4. Share: puts this presentation's PDF in the client's portal (only clients linked to this project can open it). */
+function Shared({ d }) {
+  const job = db.jobs[d.job];
+  const [list, setList] = useState(null), [busy, setBusy] = useState("");
+  const load = () => job?.id && request("GET", "/api/admin/shares?job=" + encodeURIComponent(job.id)).then((r) => setList(r.shares), () => setList([]));
+  useEffect(() => { load(); }, [job?.id]);
+  if (!job) return null;
+  const share = async () => {
+    if (!allFiles(d).length) { toast("Add at least one 3D view or drawing first."); return; }
+    setBusy("Laying out and uploading…");
+    try {
+      await saveNow();
+      const bytes = await (await buildDeck(d)).save();
+      await request("POST", `/api/admin/shares?job=${encodeURIComponent(job.id)}&title=${encodeURIComponent(d.title)}`, undefined, { raw: new Blob([bytes], { type: "application/pdf" }) });
+      party(); toast("Shared with the client"); load();
+    } catch (e) { toast(e.message || "Could not share. Try again."); }
+    setBusy("");
+  };
+  const unshare = async (s) => {
+    if (!confirm(`Stop sharing "${s.title}"? The client will no longer see it.`)) return;
+    try { await request("DELETE", "/api/admin/shares/" + encodeURIComponent(s.id)); toast("No longer shared"); load(); } catch (e) { toast(e.message); }
+  };
+  return <>
+    <H2>4. Share with client</H2>
+    <div className="card">
+      <p className="m" style={{ marginTop: 0 }}>Adds this presentation as a PDF to {short(job.name)}'s client portal. Only client logins linked to this project can open it.</p>
+      <button className="p" disabled={!!busy} onClick={share}>{busy || "Share with client"}</button>
+      {(list || []).map((s) => <div key={s.id} className="line"><span>{s.title}<small> · shared {dmy(s.createdAt.slice(0, 10))}</small></span><button onClick={() => unshare(s)}>Stop sharing</button></div>)}
+    </div>
+  </>;
+}
+
+export function DeckDetail() {
+  const { decks } = useStore();
+  const dk = +useParams().id, d = decks[dk];
+  const [msg, setMsg] = useState("");
+  useEffect(() => { if (d) loadImgs(d).then((got) => got && refresh()); }, [dk]);
+  if (!d) return <Navigate to="/designs" replace />;
+  const set = (path, v) => { const p = path.split("."), k = p.pop(); p.reduce((o, x) => o[x], d)[k] = v; commit(); };
+  const f = (l, k) => <label>{l}<In value={d[k]} onCommit={(v) => set(k, v)} /></label>;
+  const a = (l, path, v, n = 3) => <label>{l}<Area rows={n} value={v} onCommit={(x) => set(path, x)} /></label>;
+
+  const makeDeck = async (what) => {
+    if (!allFiles(d).length) { setMsg("Add at least one 3D view or drawing first."); return; }
+    setMsg("Laying out your pages…");
+    try {
+      const D = await buildDeck(d), bytes = await D.save(), name = (d.client + " " + d.title).replace(/[^\w -]/g, "") + ".pdf";
+      if (what == "save") { await saveFile(new Blob([bytes], { type: "application/pdf" }), name); setMsg(D.getPageCount() + " page PDF saved."); party(); }
+      else { const cs = await pdfCanvases(bytes.slice(), 60, 800); ui.deckPages = cs.map((c) => c.toDataURL("image/jpeg", 0.8)); refresh(); setMsg(D.getPageCount() + " pages. Scroll to review."); }
+    } catch (e) { setMsg(what == "save" ? "The PDF was not saved. Try again." : "Preview is not available here. Use Download PDF."); }
+  };
+
+  return <>
+    <button onClick={() => { ui.deckPages = null; go("/designs"); }}>← All presentations</button>
+    <div className="hero banner"><div><small>{d.client}</small><b className="n">{d.title}</b><small>{allFiles(d).length} images · {d.rooms.length} rooms</small></div></div>
+    <H2>1. Add rooms</H2>
+    <div className="chips" style={{ flexWrap: "wrap", padding: 0 }}>{ROOMS.map((n) => <button key={n} onClick={() => { d.rooms.push(room(n)); commit(); }}>+ {n}</button>)}</div>
+    {d.rooms.map((r, n) => <div key={n} className="card">
+      <div className="row" style={{ flexWrap: "nowrap" }}><In aria-label="Room name" value={r.name} onCommit={(v) => set(`rooms.${n}.name`, v)} style={{ fontWeight: 600 }} /><button aria-label="Remove room" onClick={() => { d.rooms.splice(n, 1); commit(); }}>✕</button></div>
+      {KINDS.map(([k, l, h]) => <Bucket key={k} d={d} r={n} k={k} label={l} hint={h} />)}
+      <details><summary>Concept note and scope</summary>{a("Why this design", `rooms.${n}.note`, r.note)}{a("What is included, one per line", `rooms.${n}.scope`, r.scope)}</details>
+    </div>)}
+    <H2>2. Overall floor plan</H2>
+    <div className="card"><Bucket d={d} r={-1} k="floor" label="Floor plans" hint="Full home or office layout" /></div>
+    <details className="card"><summary>Cover, brief and materials</summary>
+      {f("Title", "title")}{f("Client", "client")}{f("Location", "place")}{f("Designer or project lead", "designer")}
+      {a("Design brief", "brief", d.brief)}{a("Materials and hardware, one per line", "materials", d.materials, 4)}
+      <label className="line check"><input type="checkbox" checked={!!d.price} onChange={(e) => set("price", e.target.checked)} /><span>Include price summary from the quotation</span></label>
+    </details>
+    <H2>3. Create</H2>
+    <p><button className="p" onClick={() => makeDeck("preview")}>Preview</button> <button className="p" onClick={() => makeDeck("save")}>Download PDF</button></p>
+    <p id="dmsg" className="m" role="status">{msg}</p>
+    <Shared d={d} />
+    <div id="slides">{(ui.deckPages || []).map((src, i) => <img key={i} className="slide" alt={`Page ${i + 1}`} src={src} />)}</div>
+  </>;
+}
