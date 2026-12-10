@@ -7,7 +7,7 @@ const scrypt = promisify(crypto.scrypt);
 const N = 2 ** 15, R = 8, P = 1, KEYLEN = 64;
 const MAXMEM = 128 * N * R * 2;
 
-export const MIN_PASSWORD = 10;
+export const MIN_PASSWORD = 8;
 
 export function passwordProblem(pw) {
   if (typeof pw !== "string" || pw.length < MIN_PASSWORD) return `Use at least ${MIN_PASSWORD} characters`;

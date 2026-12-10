@@ -37,7 +37,7 @@ export function ProjectList() {
         </span>
         <span className="steps">{STAGES.slice(1).map((_, n) => <i key={n} className={n < j.stage ? "d" : ""} />)}</span>
       </button>
-    )) : <p className="m">No projects here yet.</p>}</div>
+    )) : <p className="m">{jobs.length ? "No projects here yet." : "No projects yet."}</p>}</div>
   </>;
 }
 
@@ -76,7 +76,7 @@ export function ProjectDetail() {
       })}</div>
       <H2 text={`Tasks ${pct(j)}%`}>Tasks <Ring p={pct(j)} /></H2>
       <div className="card">
-        {todo(j).map((t, k) => <label key={k} className="line check"><input type="checkbox" checked={!!t.done} onChange={(e) => tick(i, k, e.target.checked)} /><span className={t.done ? "done" : ""}>{t.t}<small> {short(t.who)} · {dmy(t.due)}</small></span></label>)}
+        {!todo(j).length && <p className="m">No tasks available.</p>}{todo(j).map((t, k) => <label key={k} className="line check"><input type="checkbox" checked={!!t.done} onChange={(e) => tick(i, k, e.target.checked)} /><span className={t.done ? "done" : ""}>{t.t}<small> {short(t.who)} · {dmy(t.due)}</small></span></label>)}
         <p><button onClick={() => newTask(i)}>+ Add task</button></p>
       </div>
     </>}

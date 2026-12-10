@@ -46,9 +46,9 @@ export default function Home() {
       <div className="card tile"><small>Cash in hand</small><b className="n">{K(got - out)}</b></div>
     </div>
     <H2>Needs attention</H2>
-    <div className="card list">{alerts.length ? alerts.slice(0, 8).map(([k, t, f], n) => <button key={n} onClick={f}><span className={`tag ${k == "Overdue" ? "Approved" : "Sent"}`}>{k}</span><span>{t}</span><span>→</span></button>) : <p className="m">Nothing pending.</p>}</div>
+    <div className="card list">{alerts.length ? alerts.slice(0, 8).map(([k, t, f], n) => <button key={n} onClick={f}><span className={`tag ${k == "Overdue" ? "Approved" : "Sent"}`}>{k}</span><span>{t}</span><span>→</span></button>) : <p className="m">{jobs.length || bills.length ? "No pending payments or tasks." : "No recent activity."}</p>}</div>
     <H2>Sites in progress</H2>
-    <div className="cards">{act.length ? act.map(({ j, i }) => <button key={i} className="card job" onClick={() => openP(i)}><span className="row" style={{ flexWrap: "nowrap" }}><Ring p={pct(j)} /><span style={{ flex: 1 }}><JobTitle>{j.q?.title || j.place}</JobTitle><small style={{ display: "block" }}>{short(j.name)} · {STAGES[j.stage]}</small></span></span></button>) : <p className="m">No active sites.</p>}</div>
+    <div className="cards">{act.length ? act.map(({ j, i }) => <button key={i} className="card job" onClick={() => openP(i)}><span className="row" style={{ flexWrap: "nowrap" }}><Ring p={pct(j)} /><span style={{ flex: 1 }}><JobTitle>{j.q?.title || j.place}</JobTitle><small style={{ display: "block" }}>{short(j.name)} · {STAGES[j.stage]}</small></span></span></button>) : <p className="m">{jobs.length ? "No active sites." : "No projects yet."}</p>}</div>
     <H2>Lead pipeline</H2>
     <div className="funnel">{funnel.map(([t, f]) => <button key={t} onClick={() => { ui.lf = t == "Won" ? "Won" : "Open"; go("/leads"); }}><b>{jobs.filter(f).length}</b><small>{t}</small></button>)}</div>
   </>;

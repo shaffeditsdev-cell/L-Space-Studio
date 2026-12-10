@@ -118,24 +118,3 @@ export const wa = (p) => { const d = String(p).replace(/\D/g, ""); return d.leng
 export const when = (d) => (!d ? "No follow-up set" : d < today() ? "Overdue since " + dmy(d) : d == today() ? "Follow up today" : "Follow up " + dmy(d));
 export const jobOpts = (f) => db.jobs.map((j, i) => ({ j, i })).filter((x) => f(x.j)).map((x) => [x.i, `${short(x.j.name)} · ${x.j.place}`]);
 
-/* ---------- sample data used on first run ---------- */
-export const VILLA = [["Carpentry work", [
-  ["Modular kitchen base units in BWP plywood with laminate finish", "sqft", 96, 1850, "BWP IS-710 plywood carcass for all base units\nInner laminate and approved outer laminate finish\nSoft-close hinges and drawer channels\nEdge banding on all exposed edges"],
-  ["Kitchen wall units and loft", "sqft", 110, 1450, "Wall cabinets with lift-up and swing shutters\nLoft storage up to ceiling height\nHandles and soft-close fittings included"],
-  ["Master bedroom wardrobe with loft", "sqft", 98, 1550, "Plywood carcass with laminate finish\nHanging rod, shelves and two lockable drawers\nLoft with matching shutters"],
-  ["Children's bedroom wardrobe", "sqft", 63, 1450, "Plywood carcass with dual-tone laminate\nAdjustable shelves and hanging space"],
-  ["TV unit with wall panelling", "sqft", 72, 1350, "Floating base unit with drawers\nFluted panel backdrop with concealed wiring"],
-  ["Crockery unit with glass shutters", "sqft", 42, 1600, "Tinted glass shutters in aluminium profile\nInternal shelves with provision for lighting"]]],
-["False ceiling", [
-  ["Gypsum false ceiling for living and dining", "sqft", 420, 125, "GI framework with gypsum board\nCove detail for indirect lighting\nJoint taping and levelling"],
-  ["Gypsum false ceiling for bedrooms", "sqft", 360, 115, "Peripheral ceiling with cut-outs for lights\nJoint taping and levelling"]]],
-["Painting", [
-  ["Interior wall painting with premium emulsion", "sqft", 3200, 38, "Surface cleaning and two coats of putty\nOne coat primer and two coats of emulsion"],
-  ["Texture finish on feature walls", "sqft", 140, 160, "Base preparation and approved texture pattern\nProtective top coat"]]],
-["Electrical work", [
-  ["New light and fan points with concealed wiring", "nos", 34, 950, "FR grade copper wiring\nModular switches and plates\nTesting of every point"],
-  ["16A power points for appliances", "nos", 9, 1400, "Dedicated line for kitchen and AC appliances\n16A switch and socket"],
-  ["Supply and fixing of LED profile and spot lights", "nos", 46, 650, "Warm white LED fittings\nDrivers and fixing included"]]],
-["Civil and finishing", [
-  ["Granite kitchen countertop with sink cut-out", "sqft", 48, 520, "Polished granite with moulded front edge\nSink and hob cut-outs"],
-  ["Wall dado tiling for kitchen", "sqft", 85, 210, "Tile fixing with adhesive and matching grout\nTile supply up to approved basic rate"]]]];

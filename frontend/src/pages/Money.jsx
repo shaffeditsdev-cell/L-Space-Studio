@@ -123,7 +123,7 @@ export default function Money() {
   if (s == "scan") body = <ScanView />;
   else if (s == "collect") {
     const l = jobs.map((j, i) => ({ j, i })).filter(({ j }) => dueIn(j));
-    body = <div className="card">{l.length ? l.map(({ j, i }) => <div key={i} className="line"><span>{short(j.name)}<small style={{ display: "block" }}>{j.q?.title || j.place}</small></span><span style={{ textAlign: "right" }}><strong>{rs(dueIn(j))}</strong><br /><button onClick={() => openP(i)}>Record payment</button></span></div>) : <p className="m">Nothing to collect.</p>}</div>;
+    body = <div className="card">{l.length ? l.map(({ j, i }) => <div key={i} className="line"><span>{short(j.name)}<small style={{ display: "block" }}>{j.q?.title || j.place}</small></span><span style={{ textAlign: "right" }}><strong>{rs(dueIn(j))}</strong><br /><button onClick={() => openP(i)}>Record payment</button></span></div>) : <p className="m">No pending payments.</p>}</div>;
   } else if (s == "pay") {
     const l = bills.map((b, n) => ({ b, n })).sort((a, c) => a.b.paid - c.b.paid || String(a.b.due).localeCompare(String(c.b.due)));
     body = <><div className="card">{l.length ? l.map((x) => <BillRow key={x.n} b={x.b} />) : <p className="m">No bills yet.</p>}</div><button className="p" onClick={() => setSeg("scan")}>Scan bills</button> <button onClick={() => newBill()}>Type a bill</button></>;
@@ -132,7 +132,7 @@ export default function Money() {
       if (j.stage < 4) return null;
       const v = totals(j).t / 1.18, c = spentOn(i), p = v ? Math.round(((v - c) / v) * 100) : 0;
       return <div key={i} className="line"><span>{j.q?.title || j.place}<small style={{ display: "block" }}>Work {K(v)} · Bills {K(c)}</small></span><Ring p={Math.max(0, p)} /></div>;
-    })}<small>Margin before GST, counting only bills entered so far.</small></div>;
+    })}{jobs.some((j) => j.stage >= 4) ? null : <p className="m">No won projects yet.</p>}<small>Margin before GST, counting only bills entered so far.</small></div>;
   }
   return <>
     <H2 style={{ marginTop: 0 }}>Money</H2>

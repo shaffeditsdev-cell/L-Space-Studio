@@ -1,0 +1,135 @@
+// Where the backend keeps its data.
+//
+//   Supabase (when SUPABASE_URL and SUPABASE_SECRET_KEY are set):
+//     documents (accounts, sessions, studio data, shares, announcements) -> table public.lspace_documents
+//     files (shared designs, bill photos)                                -> private Storage buckets
+//   Local (otherwise): JSON files in backend/data and files on disk, as before.
+//
+// Documents are loaded into memory once at start-up (initStorage) and written through on every change,
+// so request handling stays synchronous and fast. Run ONE backend instance per database.
+// The table has row-level security on and no policies: only the secret key (server side) can reach it.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createClient } from "@supabase/supabase-js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+export const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(here, "..", "data"));
+export const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || path.join(here, "..", "uploads"));
+const TABLE = "lspace_documents";
+const BUCKETS = { shared: path.join(DATA_DIR, "shared"), uploads: UPLOAD_DIR };
+
+const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+export const mode = url && key ? "supabase" : "local";
+const sb = mode === "supabase" ? createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
+
+if (mode === "local") for (const d of [DATA_DIR, ...Object.values(BUCKETS)]) fs.mkdirSync(d, { recursive: true });
+
+/* ---------- documents ---------- */
+const cache = new Map();
+let ready = mode === "local";
+
+export function docGet(name) {
+  if (!ready) throw new Error(`Storage used before initStorage(): ${name}`);
+  if (cache.has(name)) return cache.get(name);
+  if (mode === "local") {
+    try { const v = JSON.parse(fs.readFileSync(path.join(DATA_DIR, name), "utf8")); cache.set(name, v); return v; }
+    catch (e) { if (e.code !== "ENOENT") throw new Error(`Could not read ${name}: ${e.message}`); }
+  }
+  return undefined;
+}
+
+const queues = new Map();
+/** Saves a document. Writes of the same document run one at a time, in order; failures are retried. */
+export function docSet(name, value) {
+  cache.set(name, value);
+  const snapshot = JSON.stringify(value);
+  const next = (queues.get(name) || Promise.resolve()).then(() => writeDoc(name, snapshot)).catch((e) => console.error(`Could not save ${name}:`, e.message || e));
+  queues.set(name, next);
+  return next;
+}
+
+async function writeDoc(name, snapshot) {
+  if (mode === "local") {
+    const file = path.join(DATA_DIR, name), tmp = file + "." + process.pid + ".tmp";
+    await fs.promises.writeFile(tmp, snapshot, { mode: 0o600 });
+    await fs.promises.rename(tmp, file);
+    return;
+  }
+  for (let attempt = 1; ; attempt++) {
+    const { error } = await sb.from(TABLE).upsert({ key: name, value: JSON.parse(snapshot), updated_at: new Date().toISOString() });
+    if (!error) return;
+    if (attempt >= 4) throw new Error(error.message);
+    await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+  }
+}
+
+/** Waits for every pending write (used on shutdown). */
+export const flushWrites = () => Promise.all([...queues.values()]);
+
+/* ---------- files ---------- */
+const safe = (name) => { if (!/^[\w.-]{1,120}$/.test(name)) throw new Error("Bad file name"); return name; };
+
+export async function blobPut(bucket, name, buf, mime) {
+  if (mode === "local") return fs.promises.writeFile(path.join(BUCKETS[bucket], safe(name)), buf, { mode: 0o600 });
+  const { error } = await sb.storage.from(bucket).upload(safe(name), buf, { contentType: mime, upsert: true });
+  if (error) throw new Error("Could not store the file: " + error.message);
+}
+
+/** The file's bytes, or null if it does not exist. */
+export async function blobGet(bucket, name) {
+  if (mode === "local") {
+    try { return await fs.promises.readFile(path.join(BUCKETS[bucket], safe(name))); }
+    catch (e) { if (e.code === "ENOENT") return null; throw e; }
+  }
+  const { data, error } = await sb.storage.from(bucket).download(safe(name));
+  if (error) { if (/not.?found|404|400/i.test(error.message + (error.statusCode || "") + (error.status || ""))) return null; throw new Error(error.message); }
+  return Buffer.from(await data.arrayBuffer());
+}
+
+export async function blobRemove(bucket, name) {
+  if (mode === "local") return fs.promises.rm(path.join(BUCKETS[bucket], safe(name)), { force: true });
+  const { error } = await sb.storage.from(bucket).remove([safe(name)]);
+  if (error) throw new Error(error.message);
+}
+
+/* ---------- start-up ---------- */
+export async function initStorage() {
+  if (mode === "local") { ready = true; return; }
+
+  const { data, error } = await sb.from(TABLE).select("key,value");
+  if (error) {
+    const missing = /does not exist|schema cache|relation/i.test(error.message);
+    throw new Error(missing
+      ? `Supabase table "${TABLE}" not found. Open your Supabase project > SQL Editor and run backend/supabase/schema.sql once, then restart.`
+      : `Could not reach Supabase: ${error.message}. Check SUPABASE_URL and SUPABASE_SECRET_KEY in backend/.env.`);
+  }
+  for (const b of Object.keys(BUCKETS)) {
+    const { error: e } = await sb.storage.createBucket(b, { public: false });
+    if (e && !/already exists|duplicate/i.test(e.message)) throw new Error(`Could not create Storage bucket "${b}": ${e.message}`);
+  }
+  for (const row of data) cache.set(row.key, row.value);
+  ready = true;
+  if (!data.length) await migrateLocal();
+}
+
+/** First Supabase start with an empty table: copy what this machine already has in backend/data and uploads. */
+async function migrateLocal() {
+  const docs = fs.existsSync(DATA_DIR) ? fs.readdirSync(DATA_DIR).filter((f) => f.endsWith(".json")) : [];
+  let files = 0;
+  for (const f of docs) {
+    try { await writeDoc(f, fs.readFileSync(path.join(DATA_DIR, f), "utf8")); cache.set(f, JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), "utf8"))); }
+    catch (e) { console.error(`Could not copy ${f} to Supabase:`, e.message); }
+  }
+  for (const [bucket, dir] of Object.entries(BUCKETS)) {
+    if (!fs.existsSync(dir)) continue;
+    for (const f of fs.readdirSync(dir)) {
+      if (f.startsWith(".")) continue;
+      const ext = f.split(".").pop(), mime = { pdf: "application/pdf", jpg: "image/jpeg", png: "image/png", webp: "image/webp" }[ext];
+      if (!mime) continue;
+      try { await blobPut(bucket, f, fs.readFileSync(path.join(dir, f)), mime); files++; } catch (e) { console.error(`Could not copy ${f}:`, e.message); }
+    }
+  }
+  if (docs.length || files) console.log(`Copied ${docs.length} data file(s) and ${files} file(s) from this machine to Supabase. The local copies were left in place.`);
+}

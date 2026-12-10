@@ -16,11 +16,15 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const allUsers = () => store.get().users;
 export const findById = (id) => allUsers().find((u) => u.id === id) || null;
 export const findByEmail = (email) => allUsers().find((u) => u.email === normEmail(email)) || null;
+export const findByGoogleSub = (sub) => (sub ? allUsers().find((u) => u.googleSub === sub) || null : null);
+
+/** Connects a Google account (its stable "sub" id) to an existing client account. */
+export function linkGoogle(id, sub) { const u = findById(id); if (u) { u.googleSub = sub; store.save(); } return u; }
 
 /** What may leave the server about a user. Never the hash. */
 export function publicUser(u) {
   if (!u) return null;
-  const out = { id: u.id, role: u.role, email: u.email, name: u.name, active: u.active !== false, createdAt: u.createdAt };
+  const out = { id: u.id, role: u.role, email: u.email, name: u.name, active: u.active !== false, createdAt: u.createdAt, google: !!u.googleSub, hasPassword: !!u.hash };
   if (u.role === "team") out.member = u.member || u.name;
   if (u.role === "client") { out.jobIds = [...(u.jobIds || [])]; out.selfSignup = !!u.selfSignup; out.share = cleanShare(u.share, u.jobIds || []); }
   return out;
@@ -28,16 +32,18 @@ export function publicUser(u) {
 
 function fail(message, status = 400, code = "bad_request") { const e = new Error(message); e.status = status; e.code = code; return e; }
 
-export async function createUser({ role, email, name, password, member, jobIds, selfSignup }) {
+export async function createUser({ role, email, name, password, member, jobIds, selfSignup, googleSub }) {
+  // Google sign-in (clients only) may create an account without a password: it then signs in with Google only.
+  const viaGoogle = role === "client" && typeof googleSub === "string" && !!googleSub && password == null;
   if (!ROLES.includes(role)) throw fail("Unknown role");
   email = normEmail(email);
   if (!EMAIL.test(email)) throw fail("Enter a valid email address");
   if (!String(name || "").trim()) throw fail("Name is required");
-  const pp = passwordProblem(password);
+  const pp = viaGoogle ? null : passwordProblem(password);
   if (pp) throw fail(pp);
   // Hash first (slow, async), then check and save in one synchronous step, so two requests arriving
   // together cannot both pass the checks or overwrite each other's new account.
-  const hash = await hashPassword(password);
+  const hash = viaGoogle ? null : await hashPassword(password);
   const users = allUsers();
   if (findByEmail(email)) throw fail("An account with this email already exists", 409, "conflict");
   if (role === "admin" && users.some((u) => u.role === "admin")) throw fail("There is already an admin account", 409, "conflict");
@@ -48,7 +54,7 @@ export async function createUser({ role, email, name, password, member, jobIds, 
     hash, active: true, createdAt: new Date().toISOString(),
   };
   if (role === "team") u.member = String(member || name).trim().slice(0, 80);
-  if (role === "client") { u.jobIds = cleanIds(jobIds); u.share = cleanShare(null, u.jobIds); if (selfSignup) u.selfSignup = true; }
+  if (role === "client") { u.jobIds = cleanIds(jobIds); u.share = cleanShare(null, u.jobIds); if (selfSignup) u.selfSignup = true; if (googleSub) u.googleSub = googleSub; }
   store.set({ users: [...users, u] });
   return u;
 }

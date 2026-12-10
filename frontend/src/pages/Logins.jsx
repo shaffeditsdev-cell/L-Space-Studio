@@ -37,7 +37,7 @@ function Sheet({ title, children, onSave }) {
 }
 
 const PasswordField = ({ label = "Password (share it privately; they can change it)" }) =>
-  <label>{label}<input name="password" type="text" autoComplete="off" required minLength={10} defaultValue={suggestPassword()} spellCheck={false} /></label>;
+  <label>{label}<input name="password" type="text" autoComplete="off" required minLength={8} defaultValue={suggestPassword()} spellCheck={false} /></label>;
 
 function newTeam() {
   openSheet(function TeamLogin() {

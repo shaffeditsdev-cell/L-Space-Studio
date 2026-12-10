@@ -46,6 +46,13 @@ export async function registerClient(name, email, password) {
   return user;
 }
 
+/** Sign in with Google (clients only): the server verifies Google's ID token. */
+export async function googleSignIn(credential) {
+  const { user } = await request("POST", "/api/auth/client/google", { credential });
+  set({ status: "ready", user });
+  return user;
+}
+
 /** First run: { needed, tokenRequired }. needed is false for good once the admin account exists. */
 export const setupStatus = () => request("GET", "/api/auth/setup").catch(() => ({ needed: false }));
 

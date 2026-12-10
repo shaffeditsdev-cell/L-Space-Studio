@@ -6,6 +6,7 @@ import readline from "node:readline";
 import { allUsers, createUser, updateUser } from "../lib/users.js";
 import { destroyUserSessions } from "../lib/sessions.js";
 import { passwordProblem } from "../lib/passwords.js";
+import { initStorage, flushWrites } from "../lib/storage.js";
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
 const ask = (q) => new Promise((ok) => rl.question(q, ok));
@@ -28,6 +29,7 @@ async function newPassword() {
 }
 
 try {
+  await initStorage();
   const admin = allUsers().find((u) => u.role === "admin");
   if (process.argv.includes("--reset")) {
     if (!admin) throw new Error("There is no admin account yet. Run without --reset.");
@@ -47,5 +49,6 @@ try {
   process.exitCode = 1;
 } finally {
   rl.close();
-  setTimeout(() => process.exit(), 300); // let the atomic file write finish
+  await flushWrites(); // make sure the account is saved (Supabase or disk) before exiting
+  process.exit();
 }

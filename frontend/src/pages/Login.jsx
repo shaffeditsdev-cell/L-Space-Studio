@@ -1,8 +1,8 @@
 // Two separate sign-in screens. Neither mentions or links to the other.
 // Only the client screen offers "Create account"; staff accounts are made by the admin.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { signIn, registerClient, setupStatus, setupAdmin } from "../lib/auth.js";
+import { signIn, registerClient, setupStatus, setupAdmin, googleSignIn, request } from "../lib/auth.js";
 import { logoUrl } from "../lib/fx.js";
 
 function Card({ intro, title, children }) {
@@ -50,8 +50,8 @@ function CreateAccountForm() {
   return <form onSubmit={submit}>
     <label>Your name<input name="name" autoComplete="name" required autoFocus maxLength={80} /></label>
     <label>Email<input name="email" type="email" autoComplete="email" required maxLength={200} /></label>
-    <label>Password (at least 10 characters)<input name="password" type="password" autoComplete="new-password" required minLength={10} maxLength={200} /></label>
-    <label>Repeat password<input name="again" type="password" autoComplete="new-password" required minLength={10} maxLength={200} /></label>
+    <label>Password (at least 8 characters)<input name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={200} /></label>
+    <label>Repeat password<input name="again" type="password" autoComplete="new-password" required minLength={8} maxLength={200} /></label>
     {err && <p className="warn" role="alert">{err}</p>}
     <p className="m">Once the studio links your project, you will see its progress, designs and invoices here.</p>
     <p><button className="p" disabled={busy} style={{ width: "100%" }}>{busy ? "Creating account…" : "Create account"}</button></p>
@@ -74,8 +74,8 @@ function CreateAdminForm({ tokenRequired }) {
     <p className="m" style={{ marginTop: 0 }}>Set up the studio's admin account. This is only possible once. After that, team logins are added by the admin in People › Logins.</p>
     <label>Your name<input name="name" autoComplete="name" required autoFocus maxLength={80} /></label>
     <label>Email<input name="email" type="email" autoComplete="email" required maxLength={200} /></label>
-    <label>Password (at least 10 characters)<input name="password" type="password" autoComplete="new-password" required minLength={10} maxLength={200} /></label>
-    <label>Repeat password<input name="again" type="password" autoComplete="new-password" required minLength={10} maxLength={200} /></label>
+    <label>Password (at least 8 characters)<input name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={200} /></label>
+    <label>Repeat password<input name="again" type="password" autoComplete="new-password" required minLength={8} maxLength={200} /></label>
     {tokenRequired && <label>Setup code (from the server's .env)<input name="token" type="password" autoComplete="off" required /></label>}
     {err && <p className="warn" role="alert">{err}</p>}
     <p><button className="p" disabled={busy} style={{ width: "100%" }}>{busy ? "Creating account…" : "Create admin account"}</button></p>
@@ -95,10 +95,54 @@ export function StaffLogin() {
   </Card>;
 }
 
+/** "Continue with Google" (clients only). Shown only when the server has a Google client id configured.
+ *  Google gives the page a signed ID token; the server verifies it and signs the client in. */
+function GoogleButton() {
+  const navigate = useNavigate();
+  const box = useRef(null);
+  const [err, setErr] = useState(""), [on, setOn] = useState(false);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const { clientId } = await request("GET", "/api/auth/google/config").catch(() => ({}));
+      if (!clientId || !live) return;
+      await loadGsi();
+      if (!live || !window.google?.accounts?.id) return;
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        ux_mode: "popup",
+        callback: async ({ credential }) => {
+          setErr("");
+          try { await googleSignIn(credential); navigate("/client/dashboard", { replace: true }); }
+          catch (x) { setErr(x.message); }
+        },
+      });
+      window.google.accounts.id.renderButton(box.current, { theme: "filled_black", shape: "pill", size: "large", text: "continue_with", width: Math.min(360, box.current.offsetWidth || 320) });
+      setOn(true);
+    })();
+    return () => { live = false; };
+  }, []);
+  return <>
+    <div hidden={!on}>
+      <p className="m" style={{ textAlign: "center", margin: "6px 0" }}>or</p>
+      <div ref={box} style={{ display: "flex", justifyContent: "center", minHeight: on ? 44 : 0 }} />
+    </div>
+    {err && <p className="warn" role="alert">{err}</p>}
+  </>;
+}
+
+let gsi = null;
+const loadGsi = () => (gsi ||= new Promise((ok, no) => {
+  const s = document.createElement("script");
+  s.src = "https://accounts.google.com/gsi/client"; s.async = true; s.onload = ok; s.onerror = no;
+  document.head.appendChild(s);
+}).catch(() => { gsi = null; }));
+
 export function ClientLogin() {
   const [create, setCreate] = useState(false);
   return <Card intro="Your project, designs and invoices" title={create ? "Create your account" : "Client portal"}>
     {create ? <CreateAccountForm key="c" /> : <SignInForm key="s" kind="client" after="/client/dashboard" />}
+    <GoogleButton />
     <p className="m" style={{ textAlign: "center", marginBottom: 0 }}>
       {create ? "Already have an account? " : "New here? "}
       <button type="button" onClick={() => setCreate(!create)}>{create ? "Sign in" : "Create account"}</button>

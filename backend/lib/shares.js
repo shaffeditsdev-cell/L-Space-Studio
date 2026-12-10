@@ -1,13 +1,10 @@
 // Design presentations and files (PDF, JPEG, PNG, WebP) the admin has attached to a project for its clients.
 // Files live outside any public folder. They are served only to a client the project is shared with
 // whose "Designs and files" visibility is turned on.
-import fs from "node:fs";
-import path from "node:path";
-import { DATA_DIR, jsonFile } from "./jsonFile.js";
+import { jsonFile } from "./jsonFile.js";
+import { blobPut, blobGet, blobRemove } from "./storage.js";
 import { newId } from "./studio.js";
 
-const DIR = path.join(DATA_DIR, "shared");
-fs.mkdirSync(DIR, { recursive: true });
 const store = jsonFile("shares.json", () => ({ shares: [] }));
 
 /** Allowed types, checked against the file's own first bytes, not just the header. */
@@ -22,11 +19,13 @@ export const sniff = (mime, bytes) => { const t = TYPES[mime]; return !!t && Buf
 export const allShares = () => store.get().shares;
 export const findShare = (id) => allShares().find((s) => s.id === id) || null;
 export const shareMime = (s) => s.mime || "application/pdf";
-export const shareFile = (s) => path.join(DIR, s.id + "." + TYPES[shareMime(s)].ext);
+export const shareFileName = (s) => s.id + "." + TYPES[shareMime(s)].ext;
+/** The shared file's bytes (Supabase Storage or disk), or null. */
+export const readShare = (s) => blobGet("shared", shareFileName(s));
 
 export async function addShare(jobId, title, bytes, mime = "application/pdf") {
   const s = { id: newId("d_"), jobId, title: String(title || "Design").trim().slice(0, 120), mime, size: bytes.length, createdAt: new Date().toISOString() };
-  await fs.promises.writeFile(shareFile(s), bytes, { mode: 0o600 });
+  await blobPut("shared", shareFileName(s), bytes, mime);
   store.set({ shares: [...allShares(), s] });
   return s;
 }
@@ -35,6 +34,6 @@ export async function removeShare(id) {
   const s = findShare(id);
   if (!s) return false;
   store.set({ shares: allShares().filter((x) => x.id !== id) });
-  await fs.promises.rm(shareFile(s), { force: true });
+  await blobRemove("shared", shareFileName(s));
   return true;
 }

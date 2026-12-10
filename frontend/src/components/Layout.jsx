@@ -25,7 +25,7 @@ export default function Layout() {
   const at = activeTab(pathname);
   return <>
     <main>
-      <header><img src={logoUrl} alt="L-Space" width="52" height="52" /><div><h1>L-Space Studio</h1><small>Prototype with sample clients and rates</small></div><Account /></header>
+      <header><img src={logoUrl} alt="L-Space" width="52" height="52" /><div><h1>L-Space Studio</h1><small>Interior design studio</small></div><Account /></header>
       <div id="view" className="enter" key={pathname}><Outlet /></div>
     </main>
     <nav id="nav">

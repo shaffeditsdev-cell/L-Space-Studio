@@ -32,6 +32,24 @@ The first time the admin signs in, any data the old app saved in that browser (`
 
 If you forget the admin password, run `npm run create-admin -- --reset`.
 
+### Storing data in Supabase (optional)
+
+By default everything is kept on this machine in `backend/data` and `backend/uploads`. To keep it in Supabase instead (Postgres for accounts and studio data, private Storage buckets for shared designs and bill photos):
+
+1. In your Supabase project, open **SQL Editor**, paste `backend/supabase/schema.sql` and click **Run**. This creates one table, `lspace_documents`, with row-level security on and no policies, so the publishable key cannot read it.
+2. In `backend/.env`, set `SUPABASE_URL` and `SUPABASE_SECRET_KEY`. Get the secret key from Project Settings › API Keys › Secret keys (it starts with `sb_secret_`). Keep it out of frontend code and git.
+3. Restart the backend. It creates the `shared` and `uploads` buckets. On the first start with an empty table, it copies this machine's existing data and files to Supabase, leaving the local copies in place. `GET /api/health` shows `"storage": "supabase"`.
+
+Sign-in, roles and sharing work the same either way. The browser never talks to Supabase; only the backend does. Run one backend instance per Supabase project, because it keeps the data in memory and writes changes through.
+
+### Sign in with Google for clients (optional)
+
+1. In Google Cloud Console, go to **APIs & Services › Credentials › Create credentials › OAuth client ID**, application type **Web application**.
+2. Under **Authorized JavaScript origins** add `http://localhost:5173` (and your real site address later, e.g. `https://studio.example.com`). No redirect URI is needed.
+3. Put the client ID in `backend/.env` as `GOOGLE_CLIENT_ID=...apps.googleusercontent.com` and restart the backend. The client ID is not secret.
+
+A **Continue with Google** button then appears on `/client` only. Staff always sign in with a password at `/studio-login`; a staff email is refused through Google. The backend verifies each Google ID token (signature, expiry, issuer, issued for this client ID, verified email). A new Google user gets a client account with nothing shared, the same as **Create account**. A Google account whose verified email matches an existing client account is connected to it. Google-only accounts have no password until the client sets one from the header.
+
 ### Turning on the AI features (optional)
 
 AI powers three features: reading bill photos, importing old quotations, and "Fix spelling". To turn them on, give the backend credentials:
@@ -69,7 +87,7 @@ When `frontend/dist` exists, the API also serves the app on http://localhost:500
 ### Security
 
 - Every `/api` route checks the session and the role on the server (`backend/middleware/auth.js`). Hiding screens in the frontend is only for convenience.
-- Passwords are hashed with scrypt and a per-password salt, minimum 10 characters. A wrong email and a wrong password get the same answer in the same time, and repeated failures are rate limited.
+- Passwords are hashed with scrypt and a per-password salt, minimum 8 characters. A wrong email and a wrong password get the same answer in the same time, and repeated failures are rate limited.
 - Sessions use a random 256-bit token in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` in production). The server stores only its SHA-256 hash. Sessions last 12 hours for staff and 7 days for clients, and end at once when the password changes or the account is disabled or removed.
 - There are separate sign-in endpoints: `/api/auth/staff/login` accepts only admin and team accounts, and `/api/auth/client/login` accepts only client accounts.
 - Data isolation: the team and client APIs return views the server builds from that account's own projects. For clients, each category is added only when its switch is on for that client and project; anything hidden is never sent. Clients never receive internal fields such as costs, vendor bills, measurements, quotation history, private notes or other clients' data. Shared files are stored outside any public folder and served only to clients whose project and Designs switch allow it. Bill photos (`/uploads`) are staff only.
@@ -105,7 +123,9 @@ backend/
   middleware/              also input checks and JSON errors
   lib/                     users, passwords (scrypt), sessions, studio data and per-role views, shared designs
   scripts/create-admin.js  creates the admin or resets its password
-  data/                    accounts, sessions, studio data, shared PDFs (git-ignored; back it up)
+  lib/storage.js           Supabase (Postgres + Storage) or local files, chosen by .env
+  supabase/schema.sql      one-time table setup for Supabase
+  data/                    local mode: accounts, sessions, studio data, shared files (git-ignored; back it up)
   uploads/                 stored bill photos (git-ignored)
 ```
 
@@ -131,6 +151,7 @@ backend/
 | Method | Path | Who | Purpose |
 |---|---|---|---|
 | POST | `/api/auth/staff/login`, `/api/auth/client/login` | anyone | `{email, password}`. Sets the session cookie |
+| GET, POST | `/api/auth/google/config`, `/api/auth/client/google` | anyone | Google client ID (or null); `{credential}` signs a client in with Google |
 | POST | `/api/auth/client/register` | anyone | `{name, email, password}`. Creates a client account with no projects and signs it in |
 | POST, GET, POST | `/api/auth/logout`, `/api/auth/me`, `/api/auth/password` | signed in | Sign out, current user, change password |
 | GET, PUT | `/api/studio` | admin | The studio data, as a whole document with a revision number |

@@ -20,6 +20,7 @@ export default function People() {
     <div className="row"><H2 style={{ margin: 0 }}>People</H2>{s != "logins" && s != "sharing" && <button className="p" onClick={add}>+ Add</button>}</div>
     <Seg value={s} options={[["clients", "Clients"], ["vendors", "Vendors"], ["team", "Team"], ["logins", "Logins"], ["sharing", "Sharing"]]} onChange={(v) => { ui.seg.people = v; commit(); }} />
     {s == "logins" ? <Logins /> : s == "sharing" ? <Sharing /> : <div className="card">
+      {s == "clients" ? (names.length ? null : <p className="m">No clients yet.</p>) : s == "vendors" ? (vendors.length ? null : <p className="m">No vendors yet.</p>) : team.length ? null : <p className="m">No team members yet.</p>}
       {s == "clients" ? names.map((n) => {
         const l = jobs.map((j, i) => ({ j, i })).filter((x) => x.j.name == n), d = sum(l, (x) => dueIn(x.j));
         return <Row key={n} n={n} sub={`${l.length} project${l.length > 1 ? "s" : ""}${l[0].j.phone ? " · " + l[0].j.phone : ""}${d ? " · owes " + rs(d) : ""}`} right={<button onClick={() => openP(l[0].i)}>Open</button>} />;

@@ -12,7 +12,7 @@ function LeadCards() {
   const list = jobs.map((j, i) => ({ j, i, l: info(j) }))
     .filter((x) => F[ui.lf](x.j) && (ui.lt == "All" || x.l.type == ui.lt) && [x.j.name, x.j.phone, x.l.space, x.j.place, x.l.source].join(" ").toLowerCase().includes(ui.find.toLowerCase()))
     .sort((a, b) => String(a.l.next || "9").localeCompare(String(b.l.next || "9")));
-  if (!list.length) return <p className="m">No leads match.</p>;
+  if (!list.length) return <p className="m">{jobs.length ? "No leads match." : "No leads yet."}</p>;
   return list.map(({ j, i, l }) => (
     <button key={i} className="card job" onClick={() => openL(i)}>
       <span className="row" style={{ flexWrap: "nowrap" }}>

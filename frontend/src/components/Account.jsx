@@ -7,6 +7,7 @@ import { openSheet, closeSheet } from "./Sheet.jsx";
 const ROLE = { admin: "Admin", team: "Team", client: "Client" };
 
 function PasswordSheet() {
+  const { user } = useAuth(), has = user?.hasPassword !== false; // Google-only accounts set a first password
   const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   async function submit(e) {
     e.preventDefault();
@@ -17,11 +18,12 @@ function PasswordSheet() {
     catch (x) { setErr(x.message); setBusy(false); }
   }
   return <>
-    <h2 style={{ marginTop: 0 }}>Change password</h2>
+    <h2 style={{ marginTop: 0 }}>{has ? "Change password" : "Set a password"}</h2>
+    {!has && <p className="m">You sign in with Google. Add a password if you also want to sign in with your email.</p>}
     <form onSubmit={submit}>
-      <label>Current password<input name="current" type="password" autoComplete="current-password" required /></label>
-      <label>New password (at least 10 characters)<input name="next" type="password" autoComplete="new-password" minLength={10} required /></label>
-      <label>Repeat new password<input name="again" type="password" autoComplete="new-password" minLength={10} required /></label>
+      {has && <label>Current password<input name="current" type="password" autoComplete="current-password" required /></label>}
+      <label>New password (at least 8 characters)<input name="next" type="password" autoComplete="new-password" minLength={8} required /></label>
+      <label>Repeat new password<input name="again" type="password" autoComplete="new-password" minLength={8} required /></label>
       {err && <p className="warn" role="alert">{err}</p>}
       <p className="m">Other devices signed in to this account will be signed out.</p>
       <p className="row"><button type="button" onClick={closeSheet}>Cancel</button><button className="p" disabled={busy}>Save</button></p>
