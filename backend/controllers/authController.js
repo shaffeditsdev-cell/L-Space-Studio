@@ -1,7 +1,8 @@
 // Sign in, sign out, who am I, change password.
 // Staff and clients sign in through separate endpoints. Each endpoint accepts only its own roles and gives
 // the same "wrong email or password" answer otherwise, so neither login reveals that the other kind of account exists.
-import { findByEmail, normEmail, publicUser, updateUser, createUser, STAFF } from "../lib/users.js";
+import crypto from "node:crypto";
+import { findByEmail, normEmail, publicUser, updateUser, createUser, allUsers, STAFF } from "../lib/users.js";
 import { verifyPassword, burnTime } from "../lib/passwords.js";
 import { createSession, destroySession, destroyUserSessions } from "../lib/sessions.js";
 import { setSessionCookie, clearSessionCookie, sessionToken, loginLimit, signupAllowed } from "../middleware/auth.js";
@@ -55,6 +56,35 @@ export async function clientRegister(req, res, next) {
     destroySession(sessionToken(req));
     const { token, maxAge } = createSession(u);
     setSessionCookie(res, token, maxAge);
+    res.status(201).json({ user: publicUser(u) });
+  } catch (e) { next(e); }
+}
+
+/* ---------- first-run setup: create the one admin account from the studio sign-in page ----------
+ * Only possible while no admin exists. After that these routes answer 404, so the studio sign-in
+ * offers no account creation and team logins can only be made by the admin.
+ * If SETUP_TOKEN is set in .env, the setup form must also be given that token (use this on a public server). */
+const adminExists = () => allUsers().some((u) => u.role === "admin");
+const SETUP_TOKEN = process.env.SETUP_TOKEN || "";
+
+export function setupStatus(req, res) {
+  res.set("Cache-Control", "no-store").json({ needed: !adminExists(), tokenRequired: !adminExists() && !!SETUP_TOKEN });
+}
+
+export async function setupAdmin(req, res, next) {
+  try {
+    if (adminExists()) return res.status(404).json({ error: "Not found", code: "not_found" });
+    const { name, email, password, token } = req.body || {};
+    if ([name, email, password].some((v) => typeof v !== "string" || v.length > 200)) return res.status(400).json({ error: "Fill in your name, email and password", code: "bad_request" });
+    if (SETUP_TOKEN && !(typeof token === "string" && token.length === SETUP_TOKEN.length && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(SETUP_TOKEN)))) {
+      return res.status(403).json({ error: "The setup code is not right", code: "forbidden" });
+    }
+    let u;
+    try { u = await createUser({ role: "admin", email, name, password }); }
+    catch (e) { if (e.code === "conflict") return res.status(404).json({ error: "Not found", code: "not_found" }); throw e; } // someone finished setup first
+    destroySession(sessionToken(req));
+    const { token: sid, maxAge } = createSession(u);
+    setSessionCookie(res, sid, maxAge);
     res.status(201).json({ user: publicUser(u) });
   } catch (e) { next(e); }
 }

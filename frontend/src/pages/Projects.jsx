@@ -7,6 +7,7 @@ import { STAGES, SPLIT, K, rs, dmy, short, totals, paid, spentOn, live, todo, pc
 import { openP, openQ, openI, convert, record, newTask, newBill, openSch } from "../store/actions.jsx";
 import { useLogins } from "../lib/logins.js";
 import { newClient } from "./Logins.jsx";
+import { openSharing } from "./Sharing.jsx";
 
 /** One vendor bill row, used on project detail and Money > To pay. */
 export function BillRow({ b }) {
@@ -119,7 +120,7 @@ function Access({ j }) {
         {team.length ? team.map((u) => <button key={u.id} className={(j.crew || []).includes(u.id) ? "on" : ""} aria-pressed={(j.crew || []).includes(u.id)} onClick={() => toggle(u)}>{u.name}{viaTask(u) ? " · has tasks" : ""}</button>) : <span className="m">No team logins yet. Add them in People › Logins.</span>}
       </div>
       <small>Client portal</small>
-      {clients.length ? clients.map((u) => <div key={u.id} className="line"><span>{u.name}<small> · {u.email}{u.active ? "" : " · disabled"}</small></span></div>)
+      {clients.length ? clients.map((u) => <div key={u.id} className="line"><span>{u.name}<small> · {u.email}{u.active ? "" : " · disabled"} · {Object.values(u.share[j.id] || {}).filter(Boolean).length} of 8 categories shared</small></span><button onClick={() => { openSharing(u.id); go("/people"); }}>Sharing</button></div>)
         : <p className="row" style={{ margin: "6px 0 0" }}><span className="m">No client login for this project.</span><button onClick={() => newClient(j.id)}>+ Client login</button></p>}
     </div>
   </>;

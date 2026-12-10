@@ -13,7 +13,7 @@ export const ui = {
   qf: "All", lf: "Open", lt: "All", find: "", billFind: "",
   mode: "Edit", open: "", laid: [0, 5, 10],
   queue: [], sday: null, copyFrom: "", copyStart: "", deckPages: null,
-  shown: 0,
+  shown: 0, shareClient: "",
 };
 
 let version = 0;

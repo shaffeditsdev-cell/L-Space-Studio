@@ -17,7 +17,6 @@ You need Node 18 or newer.
 cd lspace-studio-react\backend
 npm install
 copy .env.example .env
-npm run create-admin   # once: creates the admin account (asks for email, name and password)
 npm run dev
 ```
 
@@ -27,7 +26,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173/studio-login and sign in as the admin. Vite forwards `/api` and `/uploads` to the API on port 5000.
+Then open http://localhost:5173/studio-login. On a fresh install it shows **Create admin account**: fill it in once and you are signed in as the admin. After that the option disappears, and team logins are added by the admin in People › Logins. (You can also run `npm run create-admin` in `backend` instead.) On a public server, set `SETUP_TOKEN` in `.env` first, so the form also asks for that code and nobody else can claim the admin account. Vite forwards `/api` and `/uploads` to the API on port 5000.
 
 The first time the admin signs in, any data the old app saved in that browser (`localStorage`) is uploaded to the server. If there is none, the sample data is used. After that the server holds the only copy, so back up `backend/data/`.
 
@@ -58,13 +57,14 @@ When `frontend/dist` exists, the API also serves the app on http://localhost:500
 |---|---|---|
 | Admin (one) | `/studio-login` | The full studio app, plus **People › Logins** to manage team and client logins |
 | Team (up to 3) | `/studio-login` | Only the projects they are assigned to (Project › Access) or have a task on: tasks, work schedule and site diary. No money, leads or billing. They can tick their own tasks and add diary notes |
-| Client | `/client` (or **Create account** there) | `/client/dashboard`, with their own projects only: progress, work schedule, shared designs, updates the studio chose to share, the invoice, the payment schedule and payment details |
+| Client | `/client` (or **Create account** there) | A client version of the studio dashboard (same look, dock and cards) at `/client/dashboard`: Home, Projects, Designs, Billing, Updates, Schedule. It starts empty and shows only what the admin shares with that account |
 
 - `/studio-login` is not linked from anywhere. A signed-in client who opens it gets a plain 404. Staff who open `/client` are sent to their workspace. Signed-out visitors to studio pages are sent to the client sign-in.
-- Clients can create their own account on `/client`. It can sign in straight away, but the dashboard stays empty until the admin links a project in People › Logins. There, self sign-ups are tagged **Signed up** and listed first, with a **Link project** button. Sign-up always creates a client account. Staff accounts can only be made by the admin, and sign-ups are limited to 5 per IP address per hour.
+- Clients can create their own account on `/client` and sign in straight away. Their dashboard shows empty states ("No projects shared yet", "No invoices available"...) until the admin shares something.
+- **People › Sharing** (admin): pick a client, share projects, and switch each category on or off per project: project progress, designs and files, quotation, invoice, payment information, updates and announcements, tasks, work schedule. A newly shared project starts with every category hidden. Changes are saved on the server and appear on the client's devices within about 20 seconds. Unsharing removes the item from their dashboard. You can also attach PDFs and images to a project and post announcements to one client, either general or about one project (shown when that project's Updates are on). Clients can only read; they cannot change anything.
 - The admin creates team logins (picked from People › Team, which is how tasks are matched to them) and client logins (linked to one or more projects), and gives each person a starting password privately. Anyone can change their own password from the header.
-- Site diary: an update added on a project page can be shown to the client with **Share** / **Client sees**. Conversation notes from the lead page, and diary notes written before this change, stay internal until shared.
-- Designs: **Share with client** on a presentation uploads its PDF to that project's client portal. **Stop sharing** removes it.
+- Site diary: an update added on a project page can be marked **Client sees**. It appears on the dashboard of clients who have that project's Updates switched on. Conversation notes from the lead page, and diary notes written before this change, stay internal until shared.
+- Designs: **Share with client** on a presentation uploads its PDF to that project. Clients see it when Designs and files is on for them. **Stop sharing** removes it.
 
 ### Security
 
@@ -72,7 +72,7 @@ When `frontend/dist` exists, the API also serves the app on http://localhost:500
 - Passwords are hashed with scrypt and a per-password salt, minimum 10 characters. A wrong email and a wrong password get the same answer in the same time, and repeated failures are rate limited.
 - Sessions use a random 256-bit token in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` in production). The server stores only its SHA-256 hash. Sessions last 12 hours for staff and 7 days for clients, and end at once when the password changes or the account is disabled or removed.
 - There are separate sign-in endpoints: `/api/auth/staff/login` accepts only admin and team accounts, and `/api/auth/client/login` accepts only client accounts.
-- Data isolation: the team and client APIs return views the server builds from that account's own projects. Clients never receive internal fields such as costs, vendor bills, measurements, quotation history, private notes or other clients' data. Shared design PDFs are stored outside any public folder and served only after an ownership check. Bill photos (`/uploads`) are staff only.
+- Data isolation: the team and client APIs return views the server builds from that account's own projects. For clients, each category is added only when its switch is on for that client and project; anything hidden is never sent. Clients never receive internal fields such as costs, vendor bills, measurements, quotation history, private notes or other clients' data. Shared files are stored outside any public folder and served only to clients whose project and Designs switch allow it. Bill photos (`/uploads`) are staff only.
 - Writes must come from the app's own origin (a CSRF check on top of `SameSite`).
 
 ## Structure
@@ -97,7 +97,7 @@ frontend/
     pages/                 Home, Leads, Projects, Designs, Schedule, Billing (+ item library), Money, People,
                            Logins, Login (sign-in pages), NotFound
     pages/team/            team workspace
-    pages/client/          client portal
+    pages/client/          client dashboard
 backend/
   server.js                Express app
   routes/, controllers/    auth, studio, team, client, admin, ai, uploads
@@ -114,7 +114,7 @@ backend/
 | URL | Screen |
 |---|---|
 | `/studio-login` | Staff sign-in (admin, team) |
-| `/client`, `/client/dashboard` | Client sign-in and client portal |
+| `/client`, `/client/dashboard`, `/client/projects(/:id)`, `/client/designs`, `/client/billing`, `/client/updates`, `/client/schedule` | Client sign-in and client dashboard |
 | `/` | Home (admin) or My work (team) |
 | `/leads`, `/leads/:id` | Leads list and lead detail |
 | `/projects`, `/projects/:id` | Projects list and project detail |
@@ -137,8 +137,8 @@ backend/
 | GET | `/api/studio/changes?since=` | admin | Team changes since a revision |
 | GET | `/api/team/overview` | team | Assigned projects and tasks |
 | POST | `/api/team/jobs/:id/tasks/:k`, `/api/team/jobs/:id/diary` | team | Tick own task, add a site diary note |
-| GET | `/api/client/overview`, `/api/client/designs/:id` | client | Own projects; a shared design PDF |
-| GET, POST, PATCH, DELETE | `/api/admin/users`, `/api/admin/shares` | admin | Team and client logins; shared designs |
+| GET | `/api/client/overview`, `/api/client/files/:id` | client | Shared projects, filtered by the categories switched on; a shared file |
+| GET, POST, PATCH, DELETE | `/api/admin/users` (incl. `jobIds` and per-project `share` switches), `/api/admin/shares`, `/api/admin/announcements` | admin | Logins and client sharing; shared files; announcements |
 | GET | `/api/ai/status` | staff | `{enabled}`: whether AI credentials work |
 | POST | `/api/ai/json` | staff | `{prompt, images?: dataURL[]}` returns `{data}`. Used for bill reading and quotation import. |
 | POST | `/api/ai/text` | staff | `{prompt}` returns `{text}`. Used for spelling fixes. |

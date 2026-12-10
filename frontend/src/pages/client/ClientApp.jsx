@@ -1,114 +1,247 @@
-// Client portal: the client's own projects, shared designs, site updates, invoices and payment details.
-// Everything comes from GET /api/client/overview, which the server builds from this client's own projects only.
-import { useEffect, useState } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+// Client dashboard: a client-specific view of the L-Space Studio dashboard. Same frame, dock, cards and icons
+// as the studio app, filled only with what the admin has shared with this account.
+// Everything comes from GET /api/client/overview, which the server builds from this client's shared projects and
+// the categories switched on for each one. Nothing here can change data: the client API is read-only.
+import { useEffect, useSyncExternalStore, useState } from "react";
+import { Routes, Route, Navigate, useNavigate, useLocation, useParams } from "react-router-dom";
 import { request } from "../../lib/auth.js";
 import { logoUrl, toast, saveFile } from "../../lib/fx.js";
 import { dmy, rs, K, sumRows } from "../../lib/core.js";
 import { Sheet } from "../../components/Sheet.jsx";
 import { Toast } from "../../components/Toast.jsx";
 import { Account } from "../../components/Account.jsx";
-import { H2, Ring, Seg } from "../../components/ui.jsx";
+import { H2, JobTitle, Ring, Seg, Ico } from "../../components/ui.jsx";
 
-const STEPS = ["Approved", "Advance paid", "Mid payment paid", "Handed over"];
-const TAG = { received: ["Received", "Approved"], due: ["Due now", "Sent"], later: ["Later", ""] };
+/* ---------- data: refreshed every 20 s and on focus, so sharing changes appear on every device ---------- */
+let data = null, err = "";
+const subs = new Set();
+const emit = () => subs.forEach((f) => f());
+async function load() {
+  try { data = await request("GET", "/api/client/overview"); err = ""; }
+  catch (e) { if (e.status !== 401) err = e.message; }
+  emit();
+}
+const useClient = () => useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb); }, () => data);
 
-function Overview({ j }) {
+const fileUrl = (f) => "/api/client/files/" + encodeURIComponent(f.id);
+const isImg = (f) => f.mime.startsWith("image/");
+const Empty = ({ children }) => <div className="card"><p className="m" style={{ margin: 0 }}>{children}</p></div>;
+const day = (s) => String(s || "").slice(0, 10);
+
+/** Updates (site diary entries shared with the client) and announcements, newest first. */
+function feed(d, jobId) {
+  const items = [];
+  for (const j of d.jobs) if (!jobId || j.id === jobId) for (const u of j.updates || []) items.push({ key: "u" + u.id, title: "", text: u.t, d: u.d, job: j.title });
+  for (const a of d.announcements) if (!jobId || a.jobId === jobId) items.push({ key: "a" + a.id, title: a.title, text: a.text, d: day(a.createdAt), job: d.jobs.find((j) => j.id === a.jobId)?.title || "", news: true });
+  return items.sort((a, b) => String(b.d).localeCompare(String(a.d)));
+}
+
+const FeedList = ({ items }) => <div className="card">{items.map((x) => <div key={x.key} className="line">
+  <span>{x.news && <span className="tag Sent" style={{ marginRight: 6 }}>Announcement</span>}{x.title && <b>{x.title} </b>}{x.text}<small style={{ display: "block" }}>{x.job}</small></span><small>{dmy(x.d)}</small>
+</div>)}</div>;
+
+async function downloadDoc(doc, inv, got) {
+  try {
+    const { makeDoc } = await import("../../lib/pdfQuote.js");
+    const D = await makeDoc(doc, inv, got);
+    await saveFile(new Blob([await D.save()], { type: "application/pdf" }), `${inv ? "Invoice" : "Quotation"} ${doc.no || ""}.pdf`.replace(/[^\w .-]/g, ""));
+  } catch { toast("The PDF could not be made. Try again."); }
+}
+
+/* ---------- Home ---------- */
+function Home() {
+  const d = useClient(), navigate = useNavigate(), h = new Date().getHours();
+  const pays = d.jobs.filter((j) => j.payments), files = d.jobs.flatMap((j) => j.files || []);
+  const bal = pays.reduce((s, j) => s + j.payments.balance, 0), total = pays.reduce((s, j) => s + j.payments.total, 0), got = pays.reduce((s, j) => s + j.payments.received, 0);
+  const news = feed(d);
+  const alerts = [
+    ...pays.filter((j) => j.payments.balance > 0).map((j) => ["Payment", `${j.title} · ${rs(j.payments.balance)} balance`, () => navigate("/client/billing?tab=payments")]),
+    ...news.slice(0, 3).map((x) => [x.news ? "News" : "Update", (x.title ? x.title + " · " : "") + x.text, () => navigate("/client/updates")]),
+  ];
+  const quick = [["Projects", "/client/projects", "projects"], ["Designs", "/client/designs", "designs"], ["Invoices", "/client/billing", "billing"], ["Updates", "/client/updates", "alert"]];
   return <>
-    <div className="tiles three">
-      <div className="card tile"><small>Stage</small><b>{j.stageName}</b></div>
-      <div className="card tile"><small>Progress</small><b>{j.progress}%</b></div>
-      <div className="card tile"><small>Balance</small><b>{j.balance == null ? "—" : K(j.balance)}</b></div>
+    <div className="hello"><div><h2>{h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}, {d.name.split(" ")[0]}</h2><small>{d.jobs.length ? "Here is where your project stands." : "Nothing has been shared with you yet."}</small></div></div>
+    <div className="quick">{quick.map(([t, p, ic]) => <button key={t} onClick={() => navigate(p)}><Ico n={ic} /><b>+</b>{t}</button>)}</div>
+    <div className="tiles">
+      <button className="hero" onClick={() => navigate("/client/billing?tab=payments")}>
+        <small>Balance due</small><b className="n">{pays.length ? K(bal) : "—"}</b>
+        <div className="meter"><i style={{ width: `${total ? (got / total) * 100 : 0}%` }} /></div>
+        <small>{pays.length ? `${K(got)} paid of ${K(total)}` : "No invoices available."}</small>
+      </button>
+      <button className="card tile" onClick={() => navigate("/client/projects")}><small>Projects shared</small><b className="n">{d.jobs.length}</b></button>
+      <button className="card tile" onClick={() => navigate("/client/designs")}><small>Designs shared</small><b className="n">{files.length}</b></button>
     </div>
-    {j.stage >= 4 && <div className="card"><span className="steps">{STEPS.map((s, n) => <i key={s} className={n <= j.stage - 4 ? "d" : ""} title={s} />)}</span><small style={{ display: "block", marginTop: 6 }}>{STEPS.map((s, n) => (n <= j.stage - 4 ? "✓ " : "") + s).join("  ·  ")}</small></div>}
-    {j.schedule ? <>
-      <H2>Work schedule</H2>
-      <div className="card works">
-        <p className="m" style={{ marginTop: 0 }}>{dmy(j.schedule.start)} to {dmy(j.schedule.end)}</p>
-        {j.schedule.works.map((w, n) => <div key={n} className="line"><span style={{ flex: 1 }}>{w.name}<div className="work-bar"><i style={{ width: w.done + "%" }} /></div></span><small>{dmy(w.from)} – {dmy(w.to)}</small></div>)}
-      </div>
-    </> : <p className="m">Your work schedule will appear here once it is planned.</p>}
-    {j.updates.length > 0 && <><H2>Latest update</H2><div className="card"><div className="line"><span>{j.updates[0].t}</span><small>{dmy(j.updates[0].d)}</small></div></div></>}
+    <H2>Needs attention</H2>
+    <div className="card list">{alerts.length ? alerts.map(([k, t, f], n) => <button key={n} onClick={f}><span className="tag Sent">{k}</span><span>{t}</span><span>→</span></button>) : <p className="m">Nothing pending.</p>}</div>
+    <H2>Your projects</H2>
+    <ProjectCards jobs={d.jobs} />
+    <H2>Latest updates</H2>
+    {news.length ? <FeedList items={news.slice(0, 5)} /> : <Empty>No updates available.</Empty>}
   </>;
 }
 
-function Designs({ j }) {
-  if (!j.designs.length) return <div className="card"><p className="m" style={{ margin: 0 }}>No designs have been shared with you yet.</p></div>;
-  return <div className="card">{j.designs.map((d) => {
-    const url = `/api/client/designs/${encodeURIComponent(d.id)}`;
-    return <div key={d.id} className="line">
-      <span>{d.title}<small style={{ display: "block" }}>Shared {dmy(d.createdAt.slice(0, 10))} · {(d.size / 1048576).toFixed(1)} MB</small></span>
-      <span className="acct"><a className="btn" href={url} target="_blank" rel="noopener">View</a><a className="btn" href={url + "?download=1"}>Download</a></span>
-    </div>;
-  })}</div>;
+function ProjectCards({ jobs }) {
+  const navigate = useNavigate();
+  if (!jobs.length) return <Empty>No projects shared yet.</Empty>;
+  return <div className="cards">{jobs.map((j) => <button key={j.id} className="card job" onClick={() => navigate("/client/projects/" + encodeURIComponent(j.id))}>
+    <span className="row" style={{ flexWrap: "nowrap" }}>
+      {j.progress != null && <Ring p={j.progress} />}
+      <span style={{ flex: 1 }}><JobTitle>{j.title}</JobTitle><small style={{ display: "block" }}>{j.place}{j.stageName ? " · " + j.stageName : ""}</small></span>
+    </span>
+  </button>)}</div>;
 }
 
-function Updates({ j }) {
-  return <div className="card">{j.updates.length ? j.updates.map((u) => <div key={u.id} className="line"><span>{u.t}</span><small>{dmy(u.d)}</small></div>) : <p className="m" style={{ margin: 0 }}>No updates yet.</p>}</div>;
+/* ---------- Projects ---------- */
+const Projects = () => <><div className="row"><H2 style={{ margin: 0 }}>Projects</H2></div><ProjectCards jobs={useClient().jobs} /></>;
+
+const STEPS = ["Approved", "Advance paid", "Mid payment paid", "Handed over"];
+
+function Works({ s }) {
+  return <div className="card works">
+    <p className="m" style={{ marginTop: 0 }}>{dmy(s.start)} to {dmy(s.end)}</p>
+    {s.works.map((w, n) => <div key={n} className="line"><span style={{ flex: 1 }}>{w.name}<div className="work-bar"><i style={{ width: w.done + "%" }} /></div></span><small>{dmy(w.from)} – {dmy(w.to)}</small></div>)}
+  </div>;
+}
+const Tasks = ({ list }) => <div className="card">{list.length ? list.map((t, k) => <label key={k} className="line check"><input type="checkbox" checked={t.done} disabled readOnly aria-label={t.t} /><span className={t.done ? "done" : ""}>{t.t}<small>{t.due ? " · " + dmy(t.due) : ""}</small></span></label>) : <p className="m">No tasks yet.</p>}</div>;
+
+function ProjectDetail() {
+  const d = useClient(), navigate = useNavigate(), { id } = useParams();
+  const j = d.jobs.find((x) => x.id === id);
+  if (!j) return <><button onClick={() => navigate("/client/projects")}>← All projects</button><Empty>This project is not shared with you.</Empty></>;
+  const news = feed(d, j.id);
+  return <>
+    <button onClick={() => navigate("/client/projects")}>← All projects</button>
+    <div className="hero banner"><div><small>{j.stageName || "Your project"}</small><b className="n">{j.title}</b><small>{j.place}</small></div>{j.progress != null && <Ring p={j.progress} />}</div>
+    {j.stage >= 4 && <div className="card"><span className="steps">{STEPS.map((s, n) => <i key={s} className={n <= j.stage - 4 ? "d" : ""} title={s} />)}</span><small style={{ display: "block", marginTop: 6 }}>{STEPS.map((s, n) => (n <= j.stage - 4 ? "✓ " : "") + s).join("  ·  ")}</small></div>}
+    {j.payments && <div className="tiles three">
+      <div className="card tile"><small>Value</small><b>{K(j.payments.total)}</b></div>
+      <div className="card tile"><small>Paid</small><b>{K(j.payments.received)}</b></div>
+      <div className="card tile"><small>Balance</small><b>{K(j.payments.balance)}</b></div>
+    </div>}
+    {j.schedule && <><H2>Work schedule</H2><Works s={j.schedule} /></>}
+    {j.tasks && <><H2>Tasks</H2><Tasks list={j.tasks} /></>}
+    {j.files && <><H2>Designs and files</H2>{j.files.length ? <Files files={j.files} /> : <Empty>No designs shared yet.</Empty>}</>}
+    {(j.quotation || j.invoice) && <><H2>Billing</H2><div className="card">
+      {j.quotation && <div className="line"><span>Quotation {j.quotation.doc.no}<small style={{ display: "block" }}>{rs(j.quotation.totals.t)}</small></span><button onClick={() => navigate("/client/billing?tab=quotations")}>Open</button></div>}
+      {j.invoice && <div className="line"><span>Invoice {j.invoice.doc.no}<small style={{ display: "block" }}>{rs(j.invoice.totals.t)}</small></span><button onClick={() => navigate("/client/billing?tab=invoices")}>Open</button></div>}
+    </div></>}
+    {(j.updates || news.length > 0) && <><H2>Updates</H2>{news.length ? <FeedList items={news} /> : <Empty>No updates available.</Empty>}</>}
+    {!j.visible.length && <Empty>The studio will share progress, designs and invoices for this project here.</Empty>}
+  </>;
+}
+
+/* ---------- Designs ---------- */
+function Files({ files }) {
+  const imgs = files.filter(isImg), docs = files.filter((f) => !isImg(f));
+  return <>
+    {imgs.length > 0 && <div className="card"><div className="thumbs">{imgs.map((f) => <figure key={f.id}>
+      <a href={fileUrl(f)} target="_blank" rel="noopener"><img src={fileUrl(f)} alt={f.title} loading="lazy" /></a>
+      <small style={{ display: "block" }}>{f.title}</small>
+    </figure>)}</div></div>}
+    {docs.length > 0 && <div className="card">{docs.map((f) => <div key={f.id} className="line">
+      <span>{f.title}<small style={{ display: "block" }}>Shared {dmy(day(f.createdAt))} · {(f.size / 1048576).toFixed(1)} MB</small></span>
+      <span className="acct"><a className="btn" href={fileUrl(f)} target="_blank" rel="noopener">View</a><a className="btn" href={fileUrl(f) + "?download=1"}>Download</a></span>
+    </div>)}</div>}
+  </>;
+}
+
+function Designs() {
+  const d = useClient(), list = d.jobs.filter((j) => j.files?.length);
+  return <>
+    <div className="row"><H2 style={{ margin: 0 }}>Designs</H2></div>
+    {list.length ? list.map((j) => <div key={j.id}><h3>{j.title}</h3><Files files={j.files} /></div>) : <Empty>No designs shared yet.</Empty>}
+  </>;
+}
+
+/* ---------- Billing ---------- */
+const TAG = { received: ["Received", "Approved"], due: ["Due now", "Sent"], later: ["Later", ""] };
+
+function DocCard({ j, kind }) {
+  const x = j[kind], inv = kind === "invoice", [busy, setBusy] = useState(false);
+  return <div className="card">
+    <div className="line"><span><b>{inv ? "Invoice" : "Quotation"} {x.doc.no}{x.doc.rev ? " R" + x.doc.rev : ""}</b><small style={{ display: "block" }}>{j.title} · {dmy(x.doc.date)}{x.doc.expiry ? (inv ? " · due " : " · valid till ") + dmy(x.doc.expiry) : ""}</small></span>
+      <button className="p" disabled={busy} onClick={async () => { setBusy(true); await downloadDoc(x.doc, inv, x.received || 0); setBusy(false); }}>{busy ? "Preparing…" : "Download PDF"}</button></div>
+    {x.doc.sections.filter((s) => s.items.length).map((s) => <div key={s.name} className="line"><span>{s.name}<small> · {s.items.length} item{s.items.length > 1 ? "s" : ""}</small></span><span>{rs(s.items.reduce((a, i) => a + i.qty * i.rate, 0))}</span></div>)}
+    {sumRows(x.doc, x.totals).map(([a, b]) => <div key={a} className="line"><span>{a}</span><span>{b}</span></div>)}
+    {inv && <><div className="line"><span>Received</span><strong>{rs(x.received)}</strong></div><div className="line"><span>Balance due</span><strong>{rs(Math.max(0, x.totals.t - x.received))}</strong></div></>}
+  </div>;
 }
 
 function Payments({ j }) {
-  const [busy, setBusy] = useState(false);
-  if (j.total == null) return <div className="card"><p className="m" style={{ margin: 0 }}>Payment details will appear here once your quotation is approved.</p></div>;
-  const inv = j.invoice;
-  const pdf = async () => {
-    setBusy(true);
-    try {
-      const { makeDoc } = await import("../../lib/pdfQuote.js");
-      const D = await makeDoc(inv.doc, true, inv.received);
-      await saveFile(new Blob([await D.save()], { type: "application/pdf" }), `Invoice ${inv.doc.no}.pdf`.replace(/[^\w .-]/g, ""));
-    } catch { toast("The PDF could not be made. Try again."); }
-    setBusy(false);
-  };
+  const p = j.payments;
   return <>
-    <div className="tiles">
-      <div className="hero"><small>Balance due</small><b className="n">{rs(j.balance)}</b><div className="meter"><i style={{ width: `${j.total ? (j.received / j.total) * 100 : 0}%` }} /></div><small>{rs(j.received)} paid of {rs(j.total)}</small></div>
+    <h3>{j.title}</h3>
+    <div className="tiles"><div className="hero"><small>Balance due</small><b className="n">{rs(p.balance)}</b><div className="meter"><i style={{ width: `${p.total ? (p.received / p.total) * 100 : 0}%` }} /></div><small>{rs(p.received)} paid of {rs(p.total)}</small></div></div>
+    <div className="card">{p.milestones.map((m) => <div key={m.name} className="line"><span>{m.name} {m.pct}%<small> {rs(m.amount)}</small></span>{TAG[m.status][1] ? <span className={"tag " + TAG[m.status][1]}>{TAG[m.status][0]}</span> : <small>{TAG[m.status][0]}</small>}</div>)}
+      {p.bank && <><p className="m" style={{ marginBottom: 2 }}>How to pay</p><p style={{ whiteSpace: "pre-line", marginTop: 0 }}>{p.bank}</p>{p.invoiceNo && <p className="m">Please quote invoice number {p.invoiceNo} with your payment.</p>}</>}
     </div>
-    <H2>Payment schedule</H2>
-    <div className="card">{j.payments.map((p) => <div key={p.name} className="line"><span>{p.name} {p.pct}%<small> {rs(p.amount)}</small></span>{TAG[p.status][1] ? <span className={"tag " + TAG[p.status][1]}>{TAG[p.status][0]}</span> : <small>{TAG[p.status][0]}</small>}</div>)}</div>
-    <H2>Invoice</H2>
-    {inv ? <div className="card">
-      <div className="line"><span>Invoice {inv.doc.no}{inv.doc.rev ? " R" + inv.doc.rev : ""}<small style={{ display: "block" }}>Dated {dmy(inv.doc.date)}{inv.doc.expiry ? " · due " + dmy(inv.doc.expiry) : ""}</small></span><button className="p" disabled={busy} onClick={pdf}>{busy ? "Preparing…" : "Download PDF"}</button></div>
-      {sumRows(inv.doc, inv.totals).map(([a, b]) => <div key={a} className="line"><span>{a}</span><span>{b}</span></div>)}
-      <div className="line"><span>Received</span><strong>{rs(inv.received)}</strong></div>
-      <div className="line"><span>Balance due</span><strong>{rs(Math.max(0, inv.totals.t - inv.received))}</strong></div>
-      {inv.doc.bank && <><H2>How to pay</H2><p style={{ whiteSpace: "pre-line", margin: 0 }}>{inv.doc.bank}</p><p className="m">Please quote invoice number {inv.doc.no} with your payment.</p></>}
-    </div> : <div className="card"><p className="m" style={{ margin: 0 }}>Your invoice will appear here once it is issued.</p></div>}
   </>;
 }
 
-const TABS = [["overview", "Overview"], ["designs", "Designs"], ["updates", "Updates"], ["payments", "Invoices"]];
-
-function Dashboard() {
-  const [d, setD] = useState(null), [err, setErr] = useState(""), [pick, setPick] = useState(0), [tab, setTab] = useState("overview");
-  const load = () => request("GET", "/api/client/overview").then((x) => { setD(x); setErr(""); }, (e) => e.status !== 401 && setErr(e.message));
-  useEffect(() => { load(); addEventListener("focus", load); return () => removeEventListener("focus", load); }, []);
-  if (err) return <div className="card"><p>{err}</p><button className="p" onClick={load}>Try again</button></div>;
-  if (!d) return <p className="m pulse" role="status">Loading…</p>;
-  const j = d.jobs[Math.min(pick, d.jobs.length - 1)];
+function Billing() {
+  const d = useClient(), loc = useLocation(), navigate = useNavigate();
+  const tab = new URLSearchParams(loc.search).get("tab") || "invoices";
+  const inv = d.jobs.filter((j) => j.invoice), quo = d.jobs.filter((j) => j.quotation), pay = d.jobs.filter((j) => j.payments);
   return <>
-    <div className="hello"><div><h2>Welcome, {d.name.split(" ")[0]}</h2><small>{d.jobs.length ? "Here is where your project stands." : "Your project will appear here soon."}</small></div></div>
-    {!j ? <div className="card"><p className="m" style={{ margin: 0 }}>We have not linked a project to your account yet. Please contact the studio.</p></div> : <>
-      {d.jobs.length > 1 && <Seg value={String(pick)} options={d.jobs.map((x, i) => [String(i), x.title])} onChange={(v) => setPick(+v)} />}
-      <div className="hero banner"><div><small>{j.stageName}</small><b className="n">{j.title}</b><small>{j.place}</small></div><Ring p={j.progress} /></div>
-      <Seg value={tab} options={TABS} onChange={setTab} />
-      {tab == "overview" ? <Overview j={j} /> : tab == "designs" ? <Designs j={j} /> : tab == "updates" ? <Updates j={j} /> : <Payments j={j} />}
-    </>}
+    <div className="row"><H2 style={{ margin: 0 }}>Billing</H2></div>
+    <Seg value={tab} options={[["invoices", "Invoices"], ["quotations", "Quotations"], ["payments", "Payments"]]} onChange={(v) => navigate("/client/billing?tab=" + v, { replace: true })} />
+    {tab == "invoices" ? (inv.length ? inv.map((j) => <DocCard key={j.id} j={j} kind="invoice" />) : <Empty>No invoices available.</Empty>)
+      : tab == "quotations" ? (quo.length ? quo.map((j) => <DocCard key={j.id} j={j} kind="quotation" />) : <Empty>No quotations shared yet.</Empty>)
+      : (pay.length ? pay.map((j) => <Payments key={j.id} j={j} />) : <Empty>No payment information shared yet.</Empty>)}
   </>;
 }
+
+/* ---------- Updates ---------- */
+function Updates() {
+  const items = feed(useClient());
+  return <><div className="row"><H2 style={{ margin: 0 }}>Updates</H2></div>{items.length ? <FeedList items={items} /> : <Empty>No updates available.</Empty>}</>;
+}
+
+/* ---------- Schedule ---------- */
+function Schedule() {
+  const d = useClient(), list = d.jobs.filter((j) => j.schedule || j.tasks);
+  return <>
+    <div className="row"><H2 style={{ margin: 0 }}>Schedule</H2></div>
+    {list.length ? list.map((j) => <div key={j.id}>
+      <h3>{j.title}</h3>
+      {j.schedule && <Works s={j.schedule} />}
+      {j.tasks && <Tasks list={j.tasks} />}
+    </div>) : <Empty>No schedules or tasks shared yet.</Empty>}
+  </>;
+}
+
+/* ---------- frame (same markup and classes as the studio Layout) ---------- */
+const NAV = [["Home", "/client/dashboard", "home"], ["Projects", "/client/projects", "projects"], ["Designs", "/client/designs", "designs"], ["Billing", "/client/billing", "billing"], ["Updates", "/client/updates", "alert"], ["Schedule", "/client/schedule", "schedule"]];
 
 export default function ClientApp() {
-  useEffect(() => { document.title = "Client portal · L-Space Studio"; }, []);
+  const d = useClient(), navigate = useNavigate(), { pathname } = useLocation();
+  useEffect(() => {
+    document.title = "L-Space Studio";
+    load();
+    const t = setInterval(load, 20000);
+    addEventListener("focus", load);
+    return () => { clearInterval(t); removeEventListener("focus", load); };
+  }, []);
+  useEffect(() => { scrollTo(0, 0); }, [pathname]);
+  const at = (NAV.slice(1).find(([, p]) => pathname.startsWith(p)) || NAV[0])[0];
   return <>
     <main>
-      <header><img src={logoUrl} alt="L-Space" width="52" height="52" /><div><h1>L-Space Studio</h1><small>Client portal</small></div><Account /></header>
-      <div id="view" className="enter">
-        <Routes>
-          <Route path="dashboard" element={<Dashboard />} />
-          <Route path="*" element={<Navigate to="/client/dashboard" replace />} />
-        </Routes>
+      <header><img src={logoUrl} alt="L-Space" width="52" height="52" /><div><h1>L-Space Studio</h1><small>Client dashboard</small></div><Account /></header>
+      <div id="view" className="enter" key={pathname}>
+        {!d ? (err ? <div className="card"><p>{err}</p><button className="p" onClick={load}>Try again</button></div> : <p className="m pulse" role="status">Loading…</p>) :
+          <Routes>
+            <Route path="dashboard" element={<Home />} />
+            <Route path="projects" element={<Projects />} />
+            <Route path="projects/:id" element={<ProjectDetail />} />
+            <Route path="designs" element={<Designs />} />
+            <Route path="billing" element={<Billing />} />
+            <Route path="updates" element={<Updates />} />
+            <Route path="schedule" element={<Schedule />} />
+            <Route path="*" element={<Navigate to="/client/dashboard" replace />} />
+          </Routes>}
       </div>
     </main>
+    <nav id="nav">{NAV.map(([t, p, ic]) => <button key={t} className={t == at ? "on" : ""} onClick={() => navigate(p)}><b aria-hidden="true"><Ico n={ic} /></b>{t}</button>)}</nav>
     <Sheet />
     <Toast />
   </>;

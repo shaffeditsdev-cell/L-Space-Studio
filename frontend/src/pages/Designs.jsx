@@ -86,7 +86,7 @@ function Shared({ d }) {
   return <>
     <H2>4. Share with client</H2>
     <div className="card">
-      <p className="m" style={{ marginTop: 0 }}>Adds this presentation as a PDF to {short(job.name)}'s client portal. Only client logins linked to this project can open it.</p>
+      <p className="m" style={{ marginTop: 0 }}>Adds this presentation as a PDF to the {short(job.name)} project. Clients see it once the project is shared with them and "Designs and files" is on (People › Sharing).</p>
       <button className="p" disabled={!!busy} onClick={share}>{busy || "Share with client"}</button>
       {(list || []).map((s) => <div key={s.id} className="line"><span>{s.title}<small> · shared {dmy(s.createdAt.slice(0, 10))}</small></span><button onClick={() => unshare(s)}>Stop sharing</button></div>)}
     </div>

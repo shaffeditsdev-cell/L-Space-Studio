@@ -3,6 +3,7 @@ import { H2, Seg } from "../components/ui.jsx";
 import { rs, short, sum, dueIn, live, todo } from "../lib/core.js";
 import { newLead, newPerson, openP } from "../store/actions.jsx";
 import Logins from "./Logins.jsx";
+import Sharing from "./Sharing.jsx";
 
 const Row = ({ n, sub, right }) => (
   <div className="line">
@@ -16,9 +17,9 @@ export default function People() {
   const s = ui.seg.people, names = [...new Set(jobs.map((j) => j.name))];
   const add = s == "clients" ? newLead : s == "vendors" ? () => newPerson("vendor") : () => newPerson("team");
   return <>
-    <div className="row"><H2 style={{ margin: 0 }}>People</H2>{s != "logins" && <button className="p" onClick={add}>+ Add</button>}</div>
-    <Seg value={s} options={[["clients", "Clients"], ["vendors", "Vendors"], ["team", "Team"], ["logins", "Logins"]]} onChange={(v) => { ui.seg.people = v; commit(); }} />
-    {s == "logins" ? <Logins /> : <div className="card">
+    <div className="row"><H2 style={{ margin: 0 }}>People</H2>{s != "logins" && s != "sharing" && <button className="p" onClick={add}>+ Add</button>}</div>
+    <Seg value={s} options={[["clients", "Clients"], ["vendors", "Vendors"], ["team", "Team"], ["logins", "Logins"], ["sharing", "Sharing"]]} onChange={(v) => { ui.seg.people = v; commit(); }} />
+    {s == "logins" ? <Logins /> : s == "sharing" ? <Sharing /> : <div className="card">
       {s == "clients" ? names.map((n) => {
         const l = jobs.map((j, i) => ({ j, i })).filter((x) => x.j.name == n), d = sum(l, (x) => dueIn(x.j));
         return <Row key={n} n={n} sub={`${l.length} project${l.length > 1 ? "s" : ""}${l[0].j.phone ? " · " + l[0].j.phone : ""}${d ? " · owes " + rs(d) : ""}`} right={<button onClick={() => openP(l[0].i)}>Open</button>} />;

@@ -22,7 +22,7 @@ export function publicUser(u) {
   if (!u) return null;
   const out = { id: u.id, role: u.role, email: u.email, name: u.name, active: u.active !== false, createdAt: u.createdAt };
   if (u.role === "team") out.member = u.member || u.name;
-  if (u.role === "client") { out.jobIds = [...(u.jobIds || [])]; out.selfSignup = !!u.selfSignup; }
+  if (u.role === "client") { out.jobIds = [...(u.jobIds || [])]; out.selfSignup = !!u.selfSignup; out.share = cleanShare(u.share, u.jobIds || []); }
   return out;
 }
 
@@ -35,20 +35,33 @@ export async function createUser({ role, email, name, password, member, jobIds, 
   if (!String(name || "").trim()) throw fail("Name is required");
   const pp = passwordProblem(password);
   if (pp) throw fail(pp);
-  if (findByEmail(email)) throw fail("An account with this email already exists", 409, "conflict");
+  // Hash first (slow, async), then check and save in one synchronous step, so two requests arriving
+  // together cannot both pass the checks or overwrite each other's new account.
+  const hash = await hashPassword(password);
   const users = allUsers();
+  if (findByEmail(email)) throw fail("An account with this email already exists", 409, "conflict");
   if (role === "admin" && users.some((u) => u.role === "admin")) throw fail("There is already an admin account", 409, "conflict");
   if (role === "team" && users.filter((u) => u.role === "team").length >= MAX_TEAM) throw fail(`Only ${MAX_TEAM} team logins are allowed`, 409, "conflict");
   const u = {
     id: "u_" + crypto.randomBytes(9).toString("base64url"),
     role, email, name: String(name).trim().slice(0, 80),
-    hash: await hashPassword(password),
-    active: true, createdAt: new Date().toISOString(),
+    hash, active: true, createdAt: new Date().toISOString(),
   };
   if (role === "team") u.member = String(member || name).trim().slice(0, 80);
-  if (role === "client") { u.jobIds = cleanIds(jobIds); if (selfSignup) u.selfSignup = true; }
+  if (role === "client") { u.jobIds = cleanIds(jobIds); u.share = cleanShare(null, u.jobIds); if (selfSignup) u.selfSignup = true; }
   store.set({ users: [...users, u] });
   return u;
+}
+
+/** What a client can be shown for each shared project. Everything starts hidden; the admin turns each one on. */
+export const SHARE_KEYS = ["progress", "designs", "quotation", "invoice", "payments", "updates", "tasks", "schedule"];
+function cleanShare(map, jobIds) {
+  const out = {};
+  for (const id of jobIds) {
+    const m = map && typeof map === "object" ? map[id] : null;
+    out[id] = Object.fromEntries(SHARE_KEYS.map((k) => [k, !!(m && m[k] === true)]));
+  }
+  return out;
 }
 
 const cleanIds = (l) => [...new Set((Array.isArray(l) ? l : []).filter((x) => typeof x === "string" && /^[\w-]{1,40}$/.test(x)))];
@@ -69,7 +82,11 @@ export async function updateUser(id, patch) {
     u.pwChangedAt = new Date().toISOString();
   }
   if (u.role === "team" && patch.member != null) u.member = String(patch.member).trim().slice(0, 80);
-  if (u.role === "client" && patch.jobIds != null) u.jobIds = cleanIds(patch.jobIds);
+  if (u.role === "client" && (patch.jobIds != null || patch.share != null)) {
+    if (patch.jobIds != null) u.jobIds = cleanIds(patch.jobIds);
+    // Unsharing a project also drops its category settings; a project shared again starts hidden.
+    u.share = cleanShare(patch.share != null ? { ...(u.share || {}), ...patch.share } : u.share, u.jobIds || []);
+  }
   store.save();
   return u;
 }

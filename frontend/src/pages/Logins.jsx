@@ -5,6 +5,7 @@ import { toast } from "../lib/fx.js";
 import { short } from "../lib/core.js";
 import { useLogins, saveLogin, removeLogin, suggestPassword } from "../lib/logins.js";
 import { saveNow } from "../store/sync.js";
+import { openSharing } from "./Sharing.jsx";
 import { openSheet, closeSheet } from "../components/Sheet.jsx";
 import { H2 } from "../components/ui.jsx";
 
@@ -57,7 +58,7 @@ function newClient(preJob) {
       <label>Name<input name="name" required defaultValue={first ? short(first.name) : ""} key={first?.id} /></label>
       <label>Email<input name="email" type="email" required autoComplete="off" /></label>
       <PasswordField />
-      <h3>Projects they can see</h3>
+      <h3>Projects to share</h3><p className="m">Each starts with everything hidden. Choose what they see in People › Sharing.</p>
       <JobPicker value={jobs} onChange={setJobs} />
     </Sheet>;
   }, "New client login");
@@ -102,7 +103,7 @@ export default function Logins() {
   if (!users) return <p className="m pulse">Loading…</p>;
   const team = users.filter((u) => u.role === "team"), clients = users.filter((u) => u.role === "client").sort((a, b) => (a.jobIds.length ? 1 : 0) - (b.jobIds.length ? 1 : 0)), admin = users.find((u) => u.role === "admin");
   return <>
-    <p className="m">Staff sign in at the studio sign-in page. Clients sign in or create their own account at <b>/client</b>. They only see the projects you link to them here.</p>
+    <p className="m">Staff sign in at the studio sign-in page. Clients sign in or create their own account at <b>/client</b>. They only see what you share with them under People › Sharing.</p>
     <div className="row"><H2 style={{ margin: "16px 0 0" }} text="Team">Team logins <small>{team.length} of {maxTeam}</small></H2>{team.length < maxTeam && <button className="p" onClick={newTeam}>+ Team login</button>}</div>
     <div className="card">
       {admin && <div className="line"><span className="row" style={{ flexWrap: "nowrap" }}><span className="av">{admin.name[0]}</span><span>{admin.name} <span className="tag Sent">Admin</span><small style={{ display: "block" }}>{admin.email}</small></span></span></div>}
@@ -111,7 +112,7 @@ export default function Logins() {
     </div>
     <div className="row"><H2 style={{ margin: "16px 0 0" }} text="Clients">Client logins</H2><button className="p" onClick={() => newClient()}>+ Client login</button></div>
     <div className="card">
-      {clients.map((u) => <Row key={u.id} u={u} sub={u.jobIds.map(jobLabel).join(", ") || "no project linked yet"} extra={<button className={u.jobIds.length ? "" : "p"} onClick={() => editProjects(u)}>{u.jobIds.length ? "Projects" : "Link project"}</button>} />)}
+      {clients.map((u) => <Row key={u.id} u={u} sub={u.jobIds.map(jobLabel).join(", ") || "nothing shared yet"} extra={<button className={u.jobIds.length ? "" : "p"} onClick={() => openSharing(u.id)}>{u.jobIds.length ? "Sharing" : "Share a project"}</button>} />)}
       {!clients.length && <p className="m">No client logins yet.</p>}
     </div>
   </>;

@@ -46,6 +46,16 @@ export async function registerClient(name, email, password) {
   return user;
 }
 
+/** First run: { needed, tokenRequired }. needed is false for good once the admin account exists. */
+export const setupStatus = () => request("GET", "/api/auth/setup").catch(() => ({ needed: false }));
+
+/** First run only: creates the admin account and signs it in. */
+export async function setupAdmin(fields) {
+  const { user } = await request("POST", "/api/auth/setup", fields);
+  set({ status: "ready", user });
+  return user;
+}
+
 /** Signs out and reloads, so nothing from the session stays in memory. */
 export async function signOut() {
   const was = state.user;

@@ -2,7 +2,7 @@
 // Only the client screen offers "Create account"; staff accounts are made by the admin.
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { signIn, registerClient } from "../lib/auth.js";
+import { signIn, registerClient, setupStatus, setupAdmin } from "../lib/auth.js";
 import { logoUrl } from "../lib/fx.js";
 
 function Card({ intro, title, children }) {
@@ -58,7 +58,42 @@ function CreateAccountForm() {
   </form>;
 }
 
-export const StaffLogin = () => <Card intro="Team workspace" title="Studio sign in"><SignInForm kind="staff" after="/" /></Card>;
+/** First run only: create the admin account. Shown while the server says no admin exists yet. */
+function CreateAdminForm({ tokenRequired }) {
+  const navigate = useNavigate();
+  const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  async function submit(e) {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    if (f.password !== f.again) { setErr("The passwords do not match"); return; }
+    setBusy(true); setErr("");
+    try { await setupAdmin({ name: f.name, email: f.email, password: f.password, token: f.token }); navigate("/", { replace: true }); }
+    catch (x) { setErr(x.status === 404 ? "The admin account has already been created. Please sign in." : x.message); setBusy(false); }
+  }
+  return <form onSubmit={submit}>
+    <p className="m" style={{ marginTop: 0 }}>Set up the studio's admin account. This is only possible once. After that, team logins are added by the admin in People › Logins.</p>
+    <label>Your name<input name="name" autoComplete="name" required autoFocus maxLength={80} /></label>
+    <label>Email<input name="email" type="email" autoComplete="email" required maxLength={200} /></label>
+    <label>Password (at least 10 characters)<input name="password" type="password" autoComplete="new-password" required minLength={10} maxLength={200} /></label>
+    <label>Repeat password<input name="again" type="password" autoComplete="new-password" required minLength={10} maxLength={200} /></label>
+    {tokenRequired && <label>Setup code (from the server's .env)<input name="token" type="password" autoComplete="off" required /></label>}
+    {err && <p className="warn" role="alert">{err}</p>}
+    <p><button className="p" disabled={busy} style={{ width: "100%" }}>{busy ? "Creating account…" : "Create admin account"}</button></p>
+  </form>;
+}
+
+export function StaffLogin() {
+  const [setup, setSetup] = useState(null), [create, setCreate] = useState(false);
+  useEffect(() => { setupStatus().then((s) => { setSetup(s); setCreate(!!s.needed); }); }, []);
+  if (!setup) return <Card intro="Team workspace" title="Studio sign in"><p className="m pulse">Loading…</p></Card>;
+  return <Card intro="Team workspace" title={create ? "Create admin account" : "Studio sign in"}>
+    {create ? <CreateAdminForm key="c" tokenRequired={setup.tokenRequired} /> : <SignInForm key="s" kind="staff" after="/" />}
+    {setup.needed && <p className="m" style={{ textAlign: "center", marginBottom: 0 }}>
+      {create ? "Already set up? " : "No admin account yet? "}
+      <button type="button" onClick={() => setCreate(!create)}>{create ? "Sign in" : "Create account"}</button>
+    </p>}
+  </Card>;
+}
 
 export function ClientLogin() {
   const [create, setCreate] = useState(false);

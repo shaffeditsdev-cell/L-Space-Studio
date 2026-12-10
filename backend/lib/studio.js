@@ -110,36 +110,47 @@ export function teamAddDiary(u, jobId, text) {
   return pushOp({ kind: "log", job: j.id, entry });
 }
 
-/* ---------- client: only their own projects, only client-facing fields ---------- */
+/* ---------- client: only projects shared with them, only the categories turned on ----------
+ * Each block is added only when its visibility switch is on for this client and project.
+ * Anything not switched on is never sent, so hiding is decided here and not in the browser. */
 const DOC_FIELDS = ["no", "rev", "date", "expiry", "state", "client", "addr", "gstin", "subject", "discType", "disc", "notes", "terms", "bank"];
-function invoiceDoc(inv) {
+function cleanDoc(q) {
   const out = {};
-  for (const k of DOC_FIELDS) if (inv[k] != null) out[k] = inv[k];
-  out.sections = (inv.sections || []).map((s) => ({ name: s.name, items: (s.items || []).map(({ title, desc, unit, qty, rate, gst, hsn }) => ({ title, desc: desc || "", unit, qty, rate, gst, hsn: hsn || "" })) }));
+  for (const k of DOC_FIELDS) if (q[k] != null) out[k] = q[k];
+  out.sections = (q.sections || []).map((s) => ({ name: s.name, items: (s.items || []).map(({ title, desc, unit, qty, rate, gst, hsn }) => ({ title, desc: desc || "", unit, qty, rate, gst, hsn: hsn || "" })) }));
   return out;
 }
+const fileInfo = (s) => ({ id: s.id, title: s.title, mime: s.mime || "application/pdf", size: s.size, createdAt: s.createdAt });
 
-export function clientView(u, shares) {
+export function clientView(u, shares, announcements) {
   const ids = new Set(u.jobIds || []);
   const jobs = (store.get().data?.jobs || []).filter((j) => ids.has(j.id)).map((j) => {
-    const T = totals(j), approved = j.stage >= 4, got = approved ? r2(paid(j)) : 0;
-    return {
-      id: j.id,
-      title: j.q?.title || j.place || "Your project",
-      place: j.place || "",
-      stage: j.stage, stageName: STAGES[j.stage] || "",
-      progress: j.sch ? overall(j.sch) : pct(j),
-      total: approved ? T.t : null,
-      received: got,
-      balance: approved ? Math.max(0, r2(T.t - got)) : null,
-      payments: approved ? ["Advance", "Running", "Final"].map((name, k) => ({ name, pct: SPLIT[k], amount: r2((T.t * SPLIT[k]) / 100), status: j.stage >= 5 + k ? "received" : j.stage == 4 + k ? "due" : "later" })) : [],
-      invoice: j.inv ? { doc: invoiceDoc(j.inv), totals: calc(j.inv), received: got } : null,
-      updates: (j.log || []).filter((l) => l.client).map((l) => ({ id: l.id, t: l.t, d: l.d })),
-      schedule: j.sch ? { start: j.sch.start, end: j.sch.end, works: (j.sch.tasks || []).map((t) => ({ name: t.name, from: t.from, to: t.to, done: t.done })) } : null,
-      designs: shares.filter((s) => s.jobId === j.id).map((s) => ({ id: s.id, title: s.title, size: s.size, createdAt: s.createdAt })),
-    };
+    const on = (u.share && u.share[j.id]) || {};
+    const out = { id: j.id, title: j.q?.title || j.place || "Your project", place: j.place || "", visible: Object.keys(on).filter((k) => on[k]) };
+    if (on.progress) Object.assign(out, { stage: j.stage, stageName: STAGES[j.stage] || "", progress: j.sch ? overall(j.sch) : pct(j) });
+    if (on.schedule && j.sch) out.schedule = { start: j.sch.start, end: j.sch.end, works: (j.sch.tasks || []).map((t) => ({ name: t.name, from: t.from, to: t.to, done: t.done })) };
+    if (on.tasks) out.tasks = (j.todo || []).map((t) => ({ t: t.t, due: t.due || "", done: !!t.done }));
+    if (on.quotation && j.q) out.quotation = { doc: { ...cleanDoc(j.q), bank: undefined }, totals: calc(j.q) }; // bank details only travel with invoices/payments
+    if (on.invoice && j.inv) out.invoice = { doc: cleanDoc(j.inv), totals: calc(j.inv), received: r2(paid(j)) };
+    if (on.payments && j.stage >= 4) {
+      const T = totals(j), got = r2(paid(j));
+      out.payments = {
+        total: T.t, received: got, balance: Math.max(0, r2(T.t - got)), bank: j.inv?.bank || "", invoiceNo: j.inv?.no || "",
+        milestones: ["Advance", "Running", "Final"].map((name, k) => ({ name, pct: SPLIT[k], amount: r2((T.t * SPLIT[k]) / 100), status: j.stage >= 5 + k ? "received" : j.stage == 4 + k ? "due" : "later" })),
+      };
+    }
+    if (on.updates) out.updates = (j.log || []).filter((l) => l.client).map((l) => ({ id: l.id, t: l.t, d: l.d }));
+    if (on.designs) out.files = shares.filter((s) => s.jobId === j.id).map(fileInfo);
+    return out;
   });
-  return { name: u.name, jobs };
+  const updatesOn = new Set(jobs.filter((j) => j.updates).map((j) => j.id));
+  const news = announcements
+    .filter((a) => !a.jobId || updatesOn.has(a.jobId)) // a project's announcements follow its "Updates" switch
+    .map((a) => ({ id: a.id, jobId: a.jobId, title: a.title, text: a.text, createdAt: a.createdAt }));
+  return { name: u.name, jobs, announcements: news };
 }
+
+/** May this client open this shared file? Project shared with them and "Designs and files" on. */
+export const clientMayOpen = (u, s) => !!s && (u.jobIds || []).includes(s.jobId) && u.share?.[s.jobId]?.designs === true;
 
 export const jobExists = (id) => !!store.get().data?.jobs?.some((j) => j.id === id);
