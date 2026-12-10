@@ -28,7 +28,14 @@ async function newPassword() {
   }
 }
 
+// The running server keeps accounts in memory and would overwrite a change made here, so it must be stopped first.
+async function serverRunning() {
+  try { const r = await fetch(`http://localhost:${process.env.PORT || 5000}/api/health`, { signal: AbortSignal.timeout(1500) }); return r.ok; }
+  catch { return false; }
+}
+
 try {
+  if (await serverRunning()) throw new Error("The backend is running. Stop it first (Ctrl+C in its terminal), run this again, then start the backend.");
   await initStorage();
   const admin = allUsers().find((u) => u.role === "admin");
   if (process.argv.includes("--reset")) {
