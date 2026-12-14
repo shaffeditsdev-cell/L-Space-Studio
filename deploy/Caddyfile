@@ -1,0 +1,6 @@
+# Caddy gets and renews the HTTPS certificate for the domain by itself.
+# Replace studio.lspace.in if the app lives at another address.
+studio.lspace.in {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:5000
+}

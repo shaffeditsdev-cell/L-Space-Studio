@@ -77,7 +77,7 @@ try {
   process.exit(1);
 }
 const server = app.listen(PORT, () => {
-  console.log(`L-Space Studio API on http://localhost:${PORT} (data: ${storageMode === "supabase" ? "Supabase" : "local files in backend/data"})`);
+  console.log(`L-Space Studio API on http://localhost:${PORT} (data: ${{ s3: "Amazon S3", supabase: "Supabase" }[storageMode] || "local files in backend/data"})`);
   if (!allUsers().some((u) => u.role === "admin")) console.log("No admin account yet. Create it at /studio-login, or run: npm run create-admin");
 });
 // Finish pending saves before exiting.

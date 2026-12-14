@@ -1,0 +1,20 @@
+[Unit]
+Description=L-Space Studio
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=lspace
+WorkingDirectory=/opt/lspace-studio/backend
+EnvironmentFile=/opt/lspace-studio/backend/.env
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+# Lets pending saves finish on stop (server.js flushes writes on SIGTERM).
+TimeoutStopSec=15
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

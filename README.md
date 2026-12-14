@@ -42,6 +42,10 @@ By default everything is kept on this machine in `backend/data` and `backend/upl
 
 Sign-in, roles and sharing work the same either way. The browser never talks to Supabase; only the backend does. Run one backend instance per Supabase project, because it keeps the data in memory and writes changes through.
 
+### Storing data in Amazon S3 and hosting on AWS (optional)
+
+Set `S3_BUCKET` (plus `AWS_REGION`, default `ap-south-1`, and credentials) in `backend/.env` and the backend keeps accounts, studio data and files in that private bucket: `docs/` for data, `shared/` and `uploads/` for files. `S3_BUCKET` takes priority over the Supabase settings. Turn on bucket versioning for history. Like Supabase mode, run one backend instance per bucket. The full step-by-step setup on AWS Lightsail (server, bucket, HTTPS at studio.lspace.in) is in `deploy/DEPLOY_AWS.md`.
+
 ### Sign in with Google for clients (optional)
 
 1. In Google Cloud Console, go to **APIs & Services › Credentials › Create credentials › OAuth client ID**, application type **Web application**.

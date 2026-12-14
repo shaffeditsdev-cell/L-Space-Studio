@@ -3,6 +3,11 @@
 //   Supabase (when SUPABASE_URL and SUPABASE_SECRET_KEY are set):
 //     documents (accounts, sessions, studio data, shares, announcements) -> table public.lspace_documents
 //     files (shared designs, bill photos)                                -> private Storage buckets
+//   Amazon S3 (when S3_BUCKET is set): one private bucket
+//     documents -> docs/<name>      files -> shared/<name>, uploads/<name>
+//     Turn on bucket versioning so every save is kept (free history and backups).
+//     Credentials come from the standard AWS chain: the instance's attached access, or AWS_ACCESS_KEY_ID /
+//     AWS_SECRET_ACCESS_KEY in .env. Region from AWS_REGION (default ap-south-1, Mumbai).
 //   Local (otherwise): JSON files in backend/data and files on disk, as before.
 //
 // Documents are loaded into memory once at start-up (initStorage) and written through on every change,
@@ -12,6 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
+import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, HeadBucketCommand } from "@aws-sdk/client-s3";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(here, "..", "data"));
@@ -21,8 +27,15 @@ const BUCKETS = { shared: path.join(DATA_DIR, "shared"), uploads: UPLOAD_DIR };
 
 const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
-export const mode = url && key ? "supabase" : "local";
+const S3_BUCKET = process.env.S3_BUCKET || "";
+export const mode = S3_BUCKET ? "s3" : url && key ? "supabase" : "local";
 const sb = mode === "supabase" ? createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
+// S3_ENDPOINT is only for testing against a local S3-compatible server; leave it unset on AWS.
+const s3 = mode === "s3"
+  ? new S3Client({ region: process.env.AWS_REGION || "ap-south-1", ...(process.env.S3_ENDPOINT ? { endpoint: process.env.S3_ENDPOINT, forcePathStyle: true } : {}) })
+  : null;
+const DOC_PREFIX = "docs/";
+const isMissing = (e) => e?.name === "NoSuchKey" || e?.name === "NotFound" || e?.$metadata?.httpStatusCode === 404;
 
 if (mode === "local") for (const d of [DATA_DIR, ...Object.values(BUCKETS)]) fs.mkdirSync(d, { recursive: true });
 
@@ -57,6 +70,17 @@ async function writeDoc(name, snapshot) {
     await fs.promises.rename(tmp, file);
     return;
   }
+  if (mode === "s3") {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await s3.send(new PutObjectCommand({ Bucket: S3_BUCKET, Key: DOC_PREFIX + name, Body: snapshot, ContentType: "application/json" }));
+        return;
+      } catch (e) {
+        if (attempt >= 4) throw e;
+        await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+      }
+    }
+  }
   for (let attempt = 1; ; attempt++) {
     const { error } = await sb.from(TABLE).upsert({ key: name, value: JSON.parse(snapshot), updated_at: new Date().toISOString() });
     if (!error) return;
@@ -73,6 +97,11 @@ const safe = (name) => { if (!/^[\w.-]{1,120}$/.test(name)) throw new Error("Bad
 
 export async function blobPut(bucket, name, buf, mime) {
   if (mode === "local") return fs.promises.writeFile(path.join(BUCKETS[bucket], safe(name)), buf, { mode: 0o600 });
+  if (mode === "s3") {
+    if (!BUCKETS[bucket]) throw new Error("Unknown bucket");
+    await s3.send(new PutObjectCommand({ Bucket: S3_BUCKET, Key: `${bucket}/${safe(name)}`, Body: buf, ContentType: mime }));
+    return;
+  }
   const { error } = await sb.storage.from(bucket).upload(safe(name), buf, { contentType: mime, upsert: true });
   if (error) throw new Error("Could not store the file: " + error.message);
 }
@@ -83,6 +112,13 @@ export async function blobGet(bucket, name) {
     try { return await fs.promises.readFile(path.join(BUCKETS[bucket], safe(name))); }
     catch (e) { if (e.code === "ENOENT") return null; throw e; }
   }
+  if (mode === "s3") {
+    if (!BUCKETS[bucket]) throw new Error("Unknown bucket");
+    try {
+      const r = await s3.send(new GetObjectCommand({ Bucket: S3_BUCKET, Key: `${bucket}/${safe(name)}` }));
+      return Buffer.from(await r.Body.transformToByteArray());
+    } catch (e) { if (isMissing(e)) return null; throw e; }
+  }
   const { data, error } = await sb.storage.from(bucket).download(safe(name));
   if (error) { if (/not.?found|404|400/i.test(error.message + (error.statusCode || "") + (error.status || ""))) return null; throw new Error(error.message); }
   return Buffer.from(await data.arrayBuffer());
@@ -90,6 +126,11 @@ export async function blobGet(bucket, name) {
 
 export async function blobRemove(bucket, name) {
   if (mode === "local") return fs.promises.rm(path.join(BUCKETS[bucket], safe(name)), { force: true });
+  if (mode === "s3") {
+    if (!BUCKETS[bucket]) throw new Error("Unknown bucket");
+    await s3.send(new DeleteObjectCommand({ Bucket: S3_BUCKET, Key: `${bucket}/${safe(name)}` }));
+    return;
+  }
   const { error } = await sb.storage.from(bucket).remove([safe(name)]);
   if (error) throw new Error(error.message);
 }
@@ -97,6 +138,7 @@ export async function blobRemove(bucket, name) {
 /* ---------- start-up ---------- */
 export async function initStorage() {
   if (mode === "local") { ready = true; return; }
+  if (mode === "s3") return initS3();
 
   const { data, error } = await sb.from(TABLE).select("key,value");
   if (error) {
@@ -114,13 +156,36 @@ export async function initStorage() {
   if (!data.length) await migrateLocal();
 }
 
+async function initS3() {
+  try { await s3.send(new HeadBucketCommand({ Bucket: S3_BUCKET })); }
+  catch (e) {
+    const code = e?.$metadata?.httpStatusCode;
+    throw new Error(code === 404
+      ? `S3 bucket "${S3_BUCKET}" not found. Create it (private, region ${process.env.AWS_REGION || "ap-south-1"}) or fix S3_BUCKET in backend/.env.`
+      : `Could not reach S3 bucket "${S3_BUCKET}": ${e.name || e.message}. Check this server's AWS access and AWS_REGION.`);
+  }
+  const keys = [];
+  let token;
+  do {
+    const r = await s3.send(new ListObjectsV2Command({ Bucket: S3_BUCKET, Prefix: DOC_PREFIX, ContinuationToken: token }));
+    for (const o of r.Contents || []) keys.push(o.Key);
+    token = r.IsTruncated ? r.NextContinuationToken : undefined;
+  } while (token);
+  for (const k of keys) {
+    const r = await s3.send(new GetObjectCommand({ Bucket: S3_BUCKET, Key: k }));
+    cache.set(k.slice(DOC_PREFIX.length), JSON.parse(await r.Body.transformToString()));
+  }
+  ready = true;
+  if (!keys.length) await migrateLocal();
+}
+
 /** First Supabase start with an empty table: copy what this machine already has in backend/data and uploads. */
 async function migrateLocal() {
   const docs = fs.existsSync(DATA_DIR) ? fs.readdirSync(DATA_DIR).filter((f) => f.endsWith(".json")) : [];
   let files = 0;
   for (const f of docs) {
     try { await writeDoc(f, fs.readFileSync(path.join(DATA_DIR, f), "utf8")); cache.set(f, JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), "utf8"))); }
-    catch (e) { console.error(`Could not copy ${f} to Supabase:`, e.message); }
+    catch (e) { console.error(`Could not copy ${f} to ${mode}:`, e.message); }
   }
   for (const [bucket, dir] of Object.entries(BUCKETS)) {
     if (!fs.existsSync(dir)) continue;
@@ -131,5 +196,5 @@ async function migrateLocal() {
       try { await blobPut(bucket, f, fs.readFileSync(path.join(dir, f)), mime); files++; } catch (e) { console.error(`Could not copy ${f}:`, e.message); }
     }
   }
-  if (docs.length || files) console.log(`Copied ${docs.length} data file(s) and ${files} file(s) from this machine to Supabase. The local copies were left in place.`);
+  if (docs.length || files) console.log(`Copied ${docs.length} data file(s) and ${files} file(s) from this machine to ${mode === "s3" ? "S3" : "Supabase"}. The local copies were left in place.`);
 }
