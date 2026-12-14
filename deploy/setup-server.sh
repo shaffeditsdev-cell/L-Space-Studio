@@ -42,7 +42,7 @@ if [ ! -f "$APP/backend/.env" ]; then
   cat > "$APP/backend/.env" <<ENV
 NODE_ENV=production
 PORT=5000
-TRUST_PROXY=1
+TRUST_PROXY=loopback
 CORS_ORIGIN=https://studio.lspace.in
 # Code needed to create the admin account on first visit. Keep it private.
 SETUP_TOKEN=$TOKEN

@@ -49,6 +49,10 @@ After that the option disappears. Add team and client logins from People › Log
 
 If Google sign-in is used: Google Cloud Console › the OAuth client › Authorized JavaScript origins › add `https://studio.lspace.in`.
 
+## Storage use
+Versioning keeps a copy of the data on every save (the app saves a moment after each edit), so the bucket grows over time.
+Check the bucket's **Metrics** tab every few months; if it nears 5 GB, delete old versions or move to the next plan.
+
 ## Updating later
 After changes are pushed to `main`, in the server's SSH terminal:
 ```bash
