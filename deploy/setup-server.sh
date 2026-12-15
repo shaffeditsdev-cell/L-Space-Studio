@@ -51,6 +51,7 @@ AWS_REGION=ap-south-1
 AWS_ACCESS_KEY_ID=
 AWS_SECRET_ACCESS_KEY=
 ANTHROPIC_API_KEY=
+GEMINI_API_KEY=
 GOOGLE_CLIENT_ID=
 ENV
   echo "Created $APP/backend/.env  (setup code: $TOKEN)"
