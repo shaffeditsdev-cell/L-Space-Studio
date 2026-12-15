@@ -24,7 +24,7 @@ export async function editUser(req, res, next) {
     const { name, active, password, member, jobIds, share } = req.body || {};
     if (share != null && (typeof share !== "object" || Array.isArray(share))) return res.status(400).json({ error: "share must be an object", code: "bad_request" });
     if (jobIds != null && !(Array.isArray(jobIds) && jobIds.every(jobExists))) return res.status(400).json({ error: "Pick projects that exist", code: "bad_request" });
-    const u = await updateUser(req.params.id, { name, active, password, member, jobIds, share });
+    const u = await updateUser(req.params.id, { name, active, password, member, jobIds, share, ...(password != null && req.params.id !== req.user.id ? { mustChange: true } : {}) });
     if (active === false || password != null) destroyUserSessions(u.id);
     res.json({ user: publicUser(u) });
   } catch (e) { next(e); }

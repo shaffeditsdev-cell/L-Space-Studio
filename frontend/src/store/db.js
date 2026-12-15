@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 import { ITEMS, today, info, live, todo } from "../lib/core.js";
 import { seedLib } from "../lib/catalog.js";
 
-export const db = { jobs: [], bills: [], lib: {}, vendors: [], team: [], decks: [] };
+export const db = { jobs: [], bills: [], lib: {}, vendors: [], team: [], decks: [], clients: [] };
 
 /** Screen state that the original kept in module variables (filters, open panels, scan queue...). */
 export const ui = {
@@ -35,12 +35,13 @@ function normalise() {
   db.decks.forEach((d) => { if (d && !d.id) d.id = newRefId("dk"); });
   db.team.forEach((p) => { if (p && !p.id) p.id = newRefId("tm"); });
   db.vendors.forEach((v) => { if (v && !v.id) v.id = newRefId("vn"); });
+  db.clients.forEach((c) => { if (c && !c.id) c.id = newRefId("cl"); });
 }
 
 /** The document sent to the server. Unsaved local image URLs are dropped, as before. */
 export function snapshot() {
   normalise();
-  return JSON.parse(JSON.stringify({ jobs: db.jobs, bills: db.bills, lib: db.lib, vendors: db.vendors, team: db.team, decks: db.decks }, (k, v) => (k == "img" && String(v).startsWith("blob:") ? "" : v)));
+  return JSON.parse(JSON.stringify({ jobs: db.jobs, bills: db.bills, lib: db.lib, vendors: db.vendors, team: db.team, decks: db.decks, clients: db.clients }, (k, v) => (k == "img" && String(v).startsWith("blob:") ? "" : v)));
 }
 
 export function persist() {
@@ -50,7 +51,7 @@ export function persist() {
 
 /** Replaces all data in place with a document from the server. */
 export function loadDoc(d) {
-  Object.assign(db, { jobs: d.jobs, bills: d.bills, lib: d.lib, vendors: d.vendors, team: d.team, decks: d.decks || [] });
+  Object.assign(db, { jobs: d.jobs, bills: d.bills, lib: d.lib, vendors: d.vendors, team: d.team, decks: d.decks || [], clients: d.clients || [] });
   seedLib();
 }
 

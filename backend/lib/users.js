@@ -25,7 +25,7 @@ export function linkGoogle(id, sub) { const u = findById(id); if (u) { u.googleS
 /** What may leave the server about a user. Never the hash. */
 export function publicUser(u) {
   if (!u) return null;
-  const out = { id: u.id, role: u.role, email: u.email, name: u.name, active: u.active !== false, createdAt: u.createdAt, google: !!u.googleSub, hasPassword: !!u.hash };
+  const out = { id: u.id, role: u.role, email: u.email, name: u.name, active: u.active !== false, createdAt: u.createdAt, google: !!u.googleSub, hasPassword: !!u.hash, mustChange: !!u.mustChange };
   if (u.role === "team") out.member = u.member || u.name;
   if (u.role === "client") { out.jobIds = [...(u.jobIds || [])]; out.selfSignup = !!u.selfSignup; out.share = cleanShare(u.share, u.jobIds || []); }
   return out;
@@ -89,6 +89,9 @@ export async function updateUser(id, patch) {
     u.hash = await hashPassword(patch.password);
     u.pwChangedAt = new Date().toISOString();
   }
+  // Set when someone else chose the password (an admin reset, or scripts/set-accounts.js): the app then asks
+  // the person to pick their own. Cleared when they change it themselves.
+  if (patch.mustChange != null) u.mustChange = !!patch.mustChange;
   if (u.role === "team" && patch.member != null) u.member = String(patch.member).trim().slice(0, 80);
   if (u.role === "client" && (patch.jobIds != null || patch.share != null)) {
     if (patch.jobIds != null) u.jobIds = cleanIds(patch.jobIds);

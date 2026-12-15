@@ -34,6 +34,7 @@ function validDoc(d) {
   return d && typeof d === "object" && !Array.isArray(d) &&
     ["jobs", "bills", "vendors", "team", "decks"].every((k) => Array.isArray(d[k])) &&
     d.lib && typeof d.lib === "object" &&
+    (d.clients == null || (Array.isArray(d.clients) && d.clients.length <= 2000)) &&
     d.jobs.every((j) => j && typeof j === "object" && typeof j.id === "string" && j.id.length <= 40);
 }
 
@@ -149,7 +150,20 @@ export function clientView(u, shares, announcements, docsFor = () => []) {
   const news = announcements
     .filter((a) => !a.jobId || updatesOn.has(a.jobId)) // a project's announcements follow its "Updates" switch
     .map((a) => ({ id: a.id, jobId: a.jobId, title: a.title, text: a.text, createdAt: a.createdAt }));
-  return { name: u.name, jobs, announcements: news };
+  return { name: u.name, email: u.email, profile: clientProfile(u), jobs, announcements: news };
+}
+
+/** The client profile the admin made for this login (People › Clients), matched by the login's email only.
+ *  Internal notes never leave the server. */
+const PROFILE_FIELDS = ["name", "logo", "contact", "phone", "email", "address", "city", "gstin", "website", "instagram"];
+export function clientProfile(u) {
+  const mail = String(u.email || "").trim().toLowerCase();
+  const list = store.get().data?.clients || [];
+  const c = list.find((x) => x && String(x.login || "").trim().toLowerCase() === mail) || list.find((x) => x && !x.login && String(x.email || "").trim().toLowerCase() === mail);
+  if (!c) return null;
+  const out = {};
+  for (const k of PROFILE_FIELDS) if (typeof c[k] === "string" && c[k]) out[k] = k === "logo" && !/^data:image\/(png|jpeg|webp);base64,/.test(c[k]) ? undefined : c[k];
+  return out;
 }
 
 /** May this client open this shared file? Project shared with them and "Designs and files" on. */

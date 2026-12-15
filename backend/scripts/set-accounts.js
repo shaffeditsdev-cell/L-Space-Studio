@@ -37,7 +37,7 @@ try {
         first = false;
         const was = owner.email;
         owner.email = r.email;
-        await updateUser(owner.id, { password: r.password, active: true });
+        await updateUser(owner.id, { password: r.password, active: true, mustChange: true });
         destroyUserSessions(owner.id);
         console.log(`admin  ${r.email}  password set${was !== r.email ? ` (email changed from ${was})` : ""}`);
         continue;
@@ -47,7 +47,7 @@ try {
         if (existing.role === "client") throw new Error(`${r.email} is a client login; it cannot become an admin.`);
         const promoted = existing.role === "team";
         existing.role = "admin"; delete existing.member;
-        await updateUser(existing.id, { password: r.password, active: true, ...(r.name ? { name: r.name } : {}) });
+        await updateUser(existing.id, { password: r.password, active: true, mustChange: true, ...(r.name ? { name: r.name } : {}) });
         destroyUserSessions(existing.id);
         console.log(`admin  ${r.email}  ${promoted ? "changed from team to admin" : "password updated"}`);
       } else {
@@ -56,7 +56,7 @@ try {
       }
     } else if (existing) {
       if (existing.role !== r.role) throw new Error(`${r.email} is already a ${existing.role} login, not ${r.role}.`);
-      await updateUser(existing.id, { password: r.password, active: true, ...(r.name ? { name: r.name, member: r.name } : {}) });
+      await updateUser(existing.id, { password: r.password, active: true, mustChange: true, ...(r.name ? { name: r.name, member: r.name } : {}) });
       destroyUserSessions(existing.id);
       console.log(`${r.role.padEnd(6)} ${r.email}  password updated`);
     } else {

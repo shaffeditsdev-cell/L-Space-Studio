@@ -106,3 +106,9 @@ main button.datebtn,button.datebtn{display:block;width:100%;text-align:left;marg
 .billsel{justify-content:space-between;flex-wrap:wrap;gap:8px;padding:6px 0 10px;border-bottom:1px solid var(--line)}.billsel .check{display:flex;gap:8px;align-items:center;font-size:14px}
 .billline input[type=checkbox]{width:18px;height:18px;flex:none}.billline>.row{gap:12px;align-items:center}.billline .photo.mini{margin-right:10px;overflow:hidden;border-radius:10px}
 .paidtag{margin-top:4px;font-size:12px!important;padding:3px 10px!important;border-radius:20px!important;background:color-mix(in srgb,#ee3482 14%,transparent)!important;color:#ee3482!important;border:0!important;box-shadow:none!important}.paidtag.on{background:color-mix(in srgb,#1e9e5a 15%,transparent)!important;color:#1e9e5a!important}
+/* Client profiles, Forgot password */
+.cl-logo{border-radius:12px;object-fit:contain;background:#fff;border:1px solid var(--line);flex:none}
+.cl-logo-pick{justify-content:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:6px}.cl-logo-pick .btn{display:inline-flex;align-items:center;cursor:pointer;border:1px solid var(--line);border-radius:12px;padding:8px 14px;font-weight:600;font-size:14px}
+.clform .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.forgot{text-align:center;margin-top:4px}.forgot .linkish{background:none;border:0;box-shadow:none;color:#ee3482;font-weight:600;padding:4px;cursor:pointer;text-decoration:underline}.forgot p{text-align:left;font-size:13px}
+.profile-card .line small{flex:none}

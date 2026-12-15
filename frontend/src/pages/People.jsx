@@ -4,6 +4,7 @@ import { rs, short, sum, dueIn, live, todo } from "../lib/core.js";
 import { newLead, newPerson, openP } from "../store/actions.jsx";
 import Logins from "./Logins.jsx";
 import Sharing from "./Sharing.jsx";
+import Clients, { openClient } from "./Clients.jsx";
 import { openSheet, closeSheet } from "../components/Sheet.jsx";
 import { Docs } from "../components/Docs.jsx";
 
@@ -29,11 +30,11 @@ const Row = ({ n, sub, right }) => (
 export default function People() {
   const { jobs, bills, vendors, team } = useStore();
   const s = ui.seg.people, names = [...new Set(jobs.map((j) => j.name))];
-  const add = s == "clients" ? newLead : s == "vendors" ? () => newPerson("vendor") : () => newPerson("team");
+  const add = s == "clients" ? () => openClient(null) : s == "vendors" ? () => newPerson("vendor") : () => newPerson("team");
   return <>
     <div className="row"><H2 style={{ margin: 0 }}>People</H2>{s != "logins" && s != "sharing" && <button className="p" onClick={add}>+ Add</button>}</div>
     <Seg value={s} options={[["clients", "Clients"], ["vendors", "Vendors"], ["team", "Team"], ["logins", "Logins"], ["sharing", "Sharing"]]} onChange={(v) => { ui.seg.people = v; commit(); }} />
-    {s == "logins" ? <Logins /> : s == "sharing" ? <Sharing /> : <div className="card">
+    {s == "logins" ? <Logins /> : s == "sharing" ? <Sharing /> : s == "clients" ? <Clients /> : <div className="card">
       {s == "clients" ? (names.length ? null : <p className="m">No clients yet.</p>) : s == "vendors" ? (vendors.length ? null : <p className="m">No vendors yet.</p>) : team.length ? null : <p className="m">No team members yet.</p>}
       {s == "clients" ? names.map((n) => {
         const l = jobs.map((j, i) => ({ j, i })).filter((x) => x.j.name == n), d = sum(l, (x) => dueIn(x.j));
