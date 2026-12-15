@@ -110,7 +110,7 @@ export async function changePassword(req, res, next) {
     const { current, next: pw } = req.body || {};
     // Accounts made with Google have no password yet: they may set one without a current password.
     if (req.user.hash && !(await verifyPassword(String(current || ""), req.user.hash))) return res.status(400).json({ error: "Your current password is not right", code: "bad_credentials" });
-    await updateUser(req.user.id, { password: pw });
+    await updateUser(req.user.id, { password: pw, mustChange: false });
     destroyUserSessions(req.user.id, sessionToken(req)); // sign out other devices
     res.json({ ok: true });
   } catch (e) { next(e); }

@@ -33,7 +33,19 @@ function SignInForm({ kind, after }) {
     <label>Password<input name="password" type="password" autoComplete="current-password" required maxLength={200} /></label>
     {err && <p className="warn" role="alert">{err}</p>}
     <p><button className="p" disabled={busy} style={{ width: "100%" }}>{busy ? "Signing in…" : "Sign in"}</button></p>
+    <Forgot kind={kind} />
   </form>;
+}
+
+/** "Forgot password?": the app sends no emails, so a reset is done by a person who can set passwords. */
+function Forgot({ kind }) {
+  const [open, setOpen] = useState(false);
+  return <div className="forgot">
+    <button type="button" className="linkish" onClick={() => setOpen(!open)} aria-expanded={open}>Forgot password?</button>
+    {open && <p className="m">{kind === "staff"
+      ? <>Ask another admin to sign in and open <b>People › Logins</b>, then press <b>Reset password</b> next to your name. Sign in with the new password and the app will ask you to choose your own.</>
+      : <>Contact the L-Space team and they will set a new password for you. Sign in with it and you will be asked to choose your own. If your account uses Google, use <b>Continue with Google</b> instead.</>}</p>}
+  </div>;
 }
 
 function CreateAccountForm() {

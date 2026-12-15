@@ -210,8 +210,27 @@ function Schedule() {
   </>;
 }
 
+/* ---------- Profile: what the studio keeps about this client (People › Clients), read-only here ---------- */
+const PROFILE_ROWS = [["contact", "Contact person"], ["phone", "Phone"], ["email", "Email"], ["address", "Address"], ["city", "City"], ["gstin", "GSTIN"], ["website", "Website"], ["instagram", "Instagram"]];
+function Profile() {
+  const d = useClient(), p = d.profile;
+  return <>
+    <div className="row"><H2 style={{ margin: 0 }}>Profile</H2></div>
+    <div className="card profile-card">
+      <div className="row" style={{ justifyContent: "flex-start", gap: 16, flexWrap: "nowrap" }}>
+        {p?.logo ? <img className="cl-logo" src={p.logo} alt={p.name + " logo"} width="72" height="72" /> : <span className="av" style={{ width: 72, height: 72, fontSize: 28 }}>{(p?.name || d.name || "?")[0]}</span>}
+        <span><b style={{ fontSize: 20 }}>{p?.name || d.name}</b><small style={{ display: "block" }}>Signed in as {d.email}</small></span>
+      </div>
+      {p ? PROFILE_ROWS.filter(([k]) => p[k]).map(([k, l]) => <div key={k} className="line"><small>{l}</small><span style={{ textAlign: "right" }}>{k === "website" ? <a href={/^https?:/.test(p[k]) ? p[k] : "https://" + p[k]} target="_blank" rel="noreferrer">{p[k]}</a> : p[k]}</span></div>)
+        : <p className="m">The studio has not set up your profile yet.</p>}
+      <div className="line"><small>Projects</small><span>{d.jobs.length ? d.jobs.map((j) => j.title).join(", ") : "None shared yet"}</span></div>
+    </div>
+    <p className="m">To change these details, contact the L-Space team. To change your password, use <b>Password</b> at the top.</p>
+  </>;
+}
+
 /* ---------- frame (same markup and classes as the studio Layout) ---------- */
-const NAV = [["Home", "/client/dashboard", "home"], ["Projects", "/client/projects", "projects"], ["Designs", "/client/designs", "designs"], ["Billing", "/client/billing", "billing"], ["Updates", "/client/updates", "alert"], ["Schedule", "/client/schedule", "schedule"]];
+const NAV = [["Home", "/client/dashboard", "home"], ["Projects", "/client/projects", "projects"], ["Designs", "/client/designs", "designs"], ["Billing", "/client/billing", "billing"], ["Updates", "/client/updates", "alert"], ["Schedule", "/client/schedule", "schedule"], ["Profile", "/client/profile", "people"]];
 
 export default function ClientApp() {
   const d = useClient(), navigate = useNavigate(), { pathname } = useLocation();
@@ -237,6 +256,7 @@ export default function ClientApp() {
             <Route path="billing" element={<Billing />} />
             <Route path="updates" element={<Updates />} />
             <Route path="schedule" element={<Schedule />} />
+            <Route path="profile" element={<Profile />} />
             <Route path="*" element={<Navigate to="/client/dashboard" replace />} />
           </Routes>}
       </div>
