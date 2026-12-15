@@ -53,14 +53,19 @@ const BUYER = /bill(ed)?\s*to|buyer|customer|consignee|ship(ped)?\s*to|recipient
 function findGstins(lines) {
   const found = [];
   lines.forEach((line, i) => {
-    const up = line.toUpperCase().replace(/GSTIN|GST\s*NO|GST\s*NUMBER|GST/g, " ");
+    const up = line.toUpperCase().replace(/GSTIN|GST\s*NO|GST\s*NUMBER|GST/g, " ").replace(/(?<=[A-Z0-9])[\]|!](?=\s?[A-Z0-9])/g, "1");
     // 15 characters, sometimes broken by a stray space
     const joined = up.replace(/[^A-Z0-9 ]/g, " ");
+    const add = (g, repaired) => { if (!found.some((f) => f.g === g)) found.push({ g, i, repaired, buyer: BUYER.test(line) || (i > 0 && BUYER.test(lines[i - 1])) }); };
     for (const m of joined.matchAll(/(?=([A-Z0-9](?: ?[A-Z0-9]){14}))/g)) {
       const raw = m[1].replace(/ /g, "");
       if (raw.length !== 15 || !/\d/.test(raw.slice(0, 2))) continue;
       const g = fixGstin(raw);
-      if (gstinValid(g) && !found.some((f) => f.g === g)) found.push({ g, i, buyer: BUYER.test(line) || (i > 0 && BUYER.test(lines[i - 1])) });
+      if (gstinValid(g)) add(g, false);
+    }
+    // One extra character read in ("...B17Z4" for "...B1Z4"): the check digit tells which one.
+    if (!found.some((f) => f.i === i)) for (const m of joined.matchAll(/(?=(\d{2}[A-Z0-9]{14}))/g)) {
+      for (let k = 2; k < 16; k++) { const g = fixGstin(m[1].slice(0, k) + m[1].slice(k + 1)); if (gstinValid(g)) { add(g, true); break; } }
     }
   });
   return found;
@@ -112,6 +117,38 @@ const NOT_VENDOR = /tax\s*invoice|invoice|bill\s*of\s*supply|cash\s*memo|cash\s*
 const COMPANY = /traders|trading|enterprises?|hardwares?|stores?|agenc(y|ies)|pvt|private|ltd|limited|llp|&\s*co\b|industries|company|corporation|mart|centre|center|suppliers?|electricals?|electronics|paints?|glass|plywoods?|ply\b|steels?|timbers?|marbles?|granites?|tiles|sanitary|interiors?|furnitures?|lightings?|decor|associates|solutions|depot|emporium|works|sons\b|brothers|bros\b/i;
 const NOT_ITEM = /road|street|nagar|lane|main|cross|floor|building|chennai|bangalore|bengaluru|mumbai|delhi|hyderabad|kochi|\b\d{6}\b|\bnet\b|amount|payable|round|total|tax|gst|cgst|sgst|igst|round|invoice|bill\s*no|date|gstin|phone|mob|email|bank|ifsc|a\/c|account|signature|authori[sz]ed|thank|terms|rupees|amount\s*in\s*words|discount|balance|paid|cash|upi|description|particulars|hsn|qty|rate|amount$/i;
 
+/** Removes OCR junk around a name: stray symbols, and lone letters before it ("2 ) Chai Sutta" -> "Chai Sutta"). */
+function cleanName(l) {
+  const w = l.replace(/[^A-Za-z0-9&().,'\- ]/g, " ").replace(/\s+/g, " ").trim().split(" ");
+  while (w.length > 1 && (!/[A-Za-z]{2}/.test(w[0]) || (/^[a-z]{1,2}$/.test(w[0]) && /^[A-Z]/.test(w[1] || "")))) w.shift();
+  return w.join(" ").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9.)]+$/g, "").replace(/\)$/, (m) => (/\(/.test(w.join(" ")) ? m : ""));
+}
+/** The name part of an item line: number columns dropped, kept only if it is made of real words. */
+function itemName(l, strong = false) {
+  const words = cleanName(l).split(" ");
+  while (words.length && !/^\d+(\.\d+)?[x×]\d+/i.test(words[words.length - 1]) && /^([\d,.₹%/@x×*\-]+|rs\.?|inr|nos?\.?|pcs?\.?|kgs?|sqft|mtrs?)$/i.test(words[words.length - 1])) words.pop();
+  const name = words.join(" ").replace(/^[\d.)\-\s]+/, "").replace(/[.,\-\s]+$/, "").trim();
+  const toks = name.split(" ").filter(Boolean);
+  const real = toks.filter((t) => /[a-z]/i.test(t) && /[aeiouy]/i.test(t) && t.replace(/[^a-z]/gi, "").length >= 3);
+  const word = toks.some((t) => /^[A-Za-z][a-z]{3,}/.test(t) || /^[A-Z]{4,}$/.test(t));
+  // Junk from a dotted line ("A VA EAP IIE SE") has no real word; short names ("MCB 32A") need a priced line.
+  if (!word && !(strong && /[A-Za-z]{2,}/.test(name) && toks.length <= 4)) return "";
+  return name;
+}
+
+/** Two readings of the same bill (different page modes) -> one: the first wins, the second fills gaps. */
+export function mergeBills(a, b) {
+  const adds = (x) => x.total && x.subtotal && Math.abs(x.subtotal + x.gst - x.total) <= Math.max(2, x.total * 0.002);
+  const r = { ...a };
+  if (!adds(a) && adds(b)) Object.assign(r, { subtotal: b.subtotal, gst: b.gst, total: b.total }); // the reading whose numbers add up
+  for (const k of ["vendor", "billNo", "date", "due", "gstin"]) if (!r[k] && b[k]) r[k] = b[k];
+  for (const k of ["subtotal", "gst", "total"]) if (!r[k] && b[k]) r[k] = b[k];
+  if ((b.what || "").split(", ").length > (r.what || "").split(", ").filter(Boolean).length) r.what = b.what;
+  r.unsure = [...new Set([...(a.unsure || []).filter((k) => !r[k] || k === "what" || k === "vendor"), ...(r.what ? ["what"] : [])])];
+  r.isBill = a.isBill || b.isBill;
+  return r;
+}
+
 /** Text read off a bill -> { vendor, billNo, date, due, subtotal, gst, total, gstin, what, unsure[], isBill } */
 export function parseBill(text) {
   const lines = String(text || "").split(/\r?\n/).map((l) => l.replace(/[|]/g, " ").replace(/\s+/g, " ").trim()).filter((l) => l.length > 1);
@@ -119,12 +156,12 @@ export function parseBill(text) {
 
   // GSTIN: the seller's is the first one that is not next to "Bill to / Buyer".
   const gs = findGstins(lines);
-  const seller = gs.find((g) => !g.buyer) || gs[0];
+  const seller = gs.find((g) => !g.buyer); // never the buyer's (LSPACE's) own GSTIN
   if (seller) r.gstin = seller.g;
 
   // Bill number
   for (const l of lines) {
-    const m = l.match(/(?:invoice|inv|bill|receipt|memo|voucher)\s*(?:no|number|num|#)\s*\.?\s*[:.\-]?\s*#?\s*([A-Z0-9][A-Z0-9/\-]{0,24}(?: \d[\d/\-]*)?)/i)
+    const m = l.match(/(?:invoice|inv|bill|receipt|memo|voucher)\s*(?:n[o0aeu]|number|num|#)\s*\.?\s*[:.\-]?\s*#?\s*([A-Z0-9][A-Z0-9/\-]{0,24}(?: \d[\d/\-]*)?)/i)
       || l.match(/(?:invoice|bill)\s*#\s*([A-Z0-9][A-Z0-9/\-]{0,24})/i);
     if (m && /\d/.test(m[1]) && !/^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$/.test(m[1])) { r.billNo = m[1].replace(/[-/]+$/, ""); break; }
   }
@@ -158,40 +195,51 @@ export function parseBill(text) {
   const unsure = new Set();
   if (r.total && r.gst >= r.total) { r.gst = 0; unsure.add("gst"); }
   if (r.total && r.subtotal > r.total) { r.subtotal = 0; unsure.add("subtotal"); }
-  if (r.total && r.gst && !r.subtotal) r.subtotal = Math.round((r.total - r.gst) * 100) / 100;
+  if (r.total && r.gst && !r.subtotal) {
+    const want = r.total - r.gst, printed = lines.flatMap(amountsIn).filter((v) => Math.abs(v - want) <= 1).sort((a, b) => Math.abs(a - want) - Math.abs(b - want));
+    r.subtotal = printed.length ? printed[0] : Math.round(want * 100) / 100; // e.g. 298.30 + 14.92 GST, rounded off to 313
+  }
   else if (r.total && r.subtotal && !r.gst && r.total > r.subtotal) r.gst = Math.round((r.total - r.subtotal) * 100) / 100;
   else if (r.total && !r.gst && !r.subtotal) r.subtotal = r.total; // no tax on the bill (bill of supply, cash bill)
   else if (!r.total && r.subtotal) { r.total = Math.round((r.subtotal + r.gst) * 100) / 100; unsure.add("total"); }
-  if (r.total && r.subtotal && r.gst && !near(r.subtotal + r.gst, r.total)) { unsure.add("subtotal"); unsure.add("gst"); }
+  if (r.total && r.subtotal && r.gst && !near(r.subtotal + r.gst, r.total)) {
+    // The total is the most clearly printed figure: when only part of the tax was read (CGST without SGST), trust it.
+    if (r.total > r.subtotal && r.total - r.subtotal < r.subtotal) r.gst = Math.round((r.total - r.subtotal) * 100) / 100;
+    unsure.add("gst");
+  }
 
   // Vendor: near the top, looks like a business name.
   let best = null;
-  lines.slice(0, 8).forEach((l, i) => {
+  lines.slice(0, 8).map(cleanName).forEach((l, i) => {
     const letters = (l.match(/[a-z]/gi) || []).length;
     if (l.length < 3 || l.length > 60 || letters / l.length < 0.6 || NOT_VENDOR.test(l) && !COMPANY.test(l)) return;
     if (/invoice|gstin|bill\s*to|phone|date/i.test(l)) return;
     const score = (COMPANY.test(l) ? 4 : 0) + (l === l.toUpperCase() ? 2 : 0) + (8 - i) * 0.5;
     if (!best || score > best.score) best = { l, score, company: COMPANY.test(l) };
   });
-  if (best) r.vendor = best.l.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9.)]+$/g, "");
+  if (best) r.vendor = cleanName(best.l);
   if (!best || !best.company) unsure.add("vendor");
 
   // What was bought: words from the item lines (lines with a name and an amount).
-  // Items come after the table heading (Description / Particulars / Item) when there is one.
-  const head = lines.findIndex((l) => /description|particulars|item\s*(name)?\b|product/i.test(l));
-  const items = [];
+  // Items come after the table heading (Description / Particulars / Item) and stop at the totals.
+  const head = lines.findIndex((l) => /description|particulars|\bit[e3]m|product|\bqty\b/i.test(l));
   const tail = lines.findIndex((l, i) => i > head && (SUBTOTAL.test(l) || TOTAL.some((re) => re.test(l)) || /\b[cs]\s*gst\b|igst/i.test(l)));
-  for (const l of lines.slice(head + 1, tail > head ? tail : undefined)) {
-    if (items.length >= 3 || NOT_ITEM.test(l) || !amountsIn(l).length) continue;
-    // Drop the number columns at the end (qty, rate, amount), keep sizes like "18mm" in the name.
-    const words = l.split(" ");
-    while (words.length && !/^\d+(\.\d+)?[x×]\d+/i.test(words[words.length - 1]) && /^([\d,.₹%/@x×*\-]+|rs\.?|inr|nos?\.?|pcs?\.?|kgs?|sqft|mtrs?)$/i.test(words[words.length - 1])) words.pop();
-    const name = words.join(" ").replace(/^[\d.)\-\s]+/, "").replace(/\s+/g, " ").trim();
-    if (name.length >= 3 && /[a-z]{3}/i.test(name) && name !== r.vendor) items.push(name);
-  }
+  const body = lines.slice(head + 1, tail > head ? tail : undefined);
+  const items = [];
+  body.forEach((l, i) => {
+    if (items.length >= 3 || NOT_ITEM.test(l)) return;
+    const amts = amountsIn(l);
+    if (!amts.length || !(amts.length >= 2 || /\d\.\d\d\b/.test(l))) return; // an item line ends in prices
+    let name = itemName(l, amts.length >= 2 && /\d\.\d\d\b/.test(l));
+    // a long name wrapped onto the next line ("Lotus Biscoff" / "Shake")
+    const next = body[i + 1];
+    if (name && next && !amountsIn(next).length && !NOT_ITEM.test(next)) { const more = itemName(next); if (more && more.split(" ").length <= 3) name += " " + more; }
+    if (name && name !== r.vendor) items.push(name);
+  });
   r.what = items.join(", ").slice(0, 120);
 
   for (const k of ["billNo", "date", "total", "gstin"]) if (!r[k]) unsure.add(k);
+  if (seller && seller.repaired) unsure.add("gstin");
   if (r.what) unsure.add("what");
   r.unsure = [...unsure];
   r.isBill = !!(r.total || r.gstin || lines.some((l) => /invoice|bill|receipt|gst|total/i.test(l)));
