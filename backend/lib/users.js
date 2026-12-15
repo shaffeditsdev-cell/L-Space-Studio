@@ -1,4 +1,5 @@
-// User accounts: one admin, up to MAX_TEAM team members, and any number of clients.
+// User accounts: admins (full access; the first is made at set-up, more only by scripts/set-accounts.js),
+// up to MAX_TEAM team members, and any number of clients.
 // Roles: "admin" | "team" | "client". Staff = admin + team.
 import crypto from "node:crypto";
 import { jsonFile } from "./jsonFile.js";
@@ -32,7 +33,8 @@ export function publicUser(u) {
 
 function fail(message, status = 400, code = "bad_request") { const e = new Error(message); e.status = status; e.code = code; return e; }
 
-export async function createUser({ role, email, name, password, member, jobIds, selfSignup, googleSub }) {
+/** extraAdmin: allow an admin when one already exists (only scripts/set-accounts.js passes it). */
+export async function createUser({ role, email, name, password, member, jobIds, selfSignup, googleSub, extraAdmin = false }) {
   // Google sign-in (clients only) may create an account without a password: it then signs in with Google only.
   const viaGoogle = role === "client" && typeof googleSub === "string" && !!googleSub && password == null;
   if (!ROLES.includes(role)) throw fail("Unknown role");
@@ -46,7 +48,7 @@ export async function createUser({ role, email, name, password, member, jobIds, 
   const hash = viaGoogle ? null : await hashPassword(password);
   const users = allUsers();
   if (findByEmail(email)) throw fail("An account with this email already exists", 409, "conflict");
-  if (role === "admin" && users.some((u) => u.role === "admin")) throw fail("There is already an admin account", 409, "conflict");
+  if (role === "admin" && !extraAdmin && users.some((u) => u.role === "admin")) throw fail("There is already an admin account", 409, "conflict");
   if (role === "team" && users.filter((u) => u.role === "team").length >= MAX_TEAM) throw fail(`Only ${MAX_TEAM} team logins are allowed`, 409, "conflict");
   const u = {
     id: "u_" + crypto.randomBytes(9).toString("base64url"),

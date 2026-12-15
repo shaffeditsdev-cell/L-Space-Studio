@@ -101,12 +101,12 @@ export default function Logins() {
   const { users, maxTeam, err } = useLogins();
   if (err && !users) return <div className="card"><p>{err}</p></div>;
   if (!users) return <p className="m pulse">Loading…</p>;
-  const team = users.filter((u) => u.role === "team"), clients = users.filter((u) => u.role === "client").sort((a, b) => (a.jobIds.length ? 1 : 0) - (b.jobIds.length ? 1 : 0)), admin = users.find((u) => u.role === "admin");
+  const team = users.filter((u) => u.role === "team"), clients = users.filter((u) => u.role === "client").sort((a, b) => (a.jobIds.length ? 1 : 0) - (b.jobIds.length ? 1 : 0)), admins = users.filter((u) => u.role === "admin");
   return <>
     <p className="m">Staff sign in at the studio sign-in page. Clients sign in or create their own account at <b>/client</b>. They only see what you share with them under People › Sharing.</p>
     <div className="row"><H2 style={{ margin: "16px 0 0" }} text="Team">Team logins <small>{team.length} of {maxTeam}</small></H2>{team.length < maxTeam && <button className="p" onClick={newTeam}>+ Team login</button>}</div>
     <div className="card">
-      {admin && <div className="line"><span className="row" style={{ flexWrap: "nowrap" }}><span className="av">{admin.name[0]}</span><span>{admin.name} <span className="tag Sent">Admin</span><small style={{ display: "block" }}>{admin.email}</small></span></span></div>}
+      {admins.map((admin) => <div key={admin.id} className="line"><span className="row" style={{ flexWrap: "nowrap" }}><span className="av">{admin.name[0]}</span><span>{admin.name} <span className="tag Sent">Admin</span><small style={{ display: "block" }}>{admin.email}</small></span></span></div>)}
       {team.map((u) => <Row key={u.id} u={u} sub={"tasks for " + short(u.member)} />)}
       {!team.length && <p className="m">No team logins yet.</p>}
     </div>
