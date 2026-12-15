@@ -31,6 +31,20 @@ function PasswordSheet() {
   </>;
 }
 
+/** Sidebar version: avatar, name, role, password and sign out. */
+export function AccountCard() {
+  const { user } = useAuth();
+  if (!user) return null;
+  return <div className="ov-me">
+    <span className="ov-av" aria-hidden="true">{(user.name || "?").trim().charAt(0).toUpperCase()}</span>
+    <span className="ov-me-t"><b>{user.name}</b><small>{ROLE[user.role]}</small></span>
+    <span className="ov-me-b">
+      <button onClick={() => openSheet(PasswordSheet, "Change password")}>Password</button>
+      <button onClick={signOut}>Sign out</button>
+    </span>
+  </div>;
+}
+
 export function Account() {
   const { user } = useAuth();
   if (!user) return null;

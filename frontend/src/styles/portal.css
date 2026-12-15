@@ -9,10 +9,10 @@ header .who button{padding:7px 12px;font-size:13px}
 .tag.Off{background:var(--line);color:var(--mute)}
 .pill-list{display:flex;flex-wrap:wrap;gap:6px}
 .pill-list button{border-radius:99px;font-size:13px;padding:6px 12px}
-.pill-list button.on{background:linear-gradient(170deg,#ff6aab,#d9206f);border-color:#ee3482;color:#fff}
+.pill-list button.on{background:linear-gradient(170deg,color-mix(in srgb,#ee3482 75%,#ffffff),color-mix(in srgb,#ee3482 85%,#000000));border-color:#ee3482;color:#fff}
 .works .line small{white-space:nowrap}
 .work-bar{height:6px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:6px}
-.work-bar i{display:block;height:100%;background:linear-gradient(90deg,#ff7ab6,#ee3482)}
+.work-bar i{display:block;height:100%;background:linear-gradient(90deg,color-mix(in srgb,#ee3482 75%,#ffffff),#ee3482)}
 .diary-entry{display:flex;justify-content:space-between;gap:10px;align-items:center}
 .diary-entry>span{flex:1}
 @media(max-width:520px){header .who small{display:none}}

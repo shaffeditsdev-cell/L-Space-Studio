@@ -10,6 +10,7 @@ import { dmy, today, short, inRs } from "../lib/core.js";
 import { dnum, dstr, dshort, overall, finished, okDate, normalise, phases, payPlan, drawSch } from "../lib/schedule.js";
 import { schIcons, ICON_NAMES } from "../lib/icons.js";
 import { newSch, openSch } from "../store/actions.jsx";
+import { Docs } from "../components/Docs.jsx";
 
 export function ScheduleList() {
   const { jobs } = useStore();
@@ -235,5 +236,6 @@ export function ScheduleDetail() {
       </div>)}
     </div>
     <button onClick={() => { s.tasks.push({ name: "New work", from: s.end, to: s.end, done: 0 }); applySch(s, "Work added at the bottom"); }}>+ Add work</button> <button className="p" onClick={() => applySch(s)}>Update chart</button>
+    {j.id && <Docs section="schedule" jobId={j.id} title="Meeting and activity documents" cats={["Meeting", ...new Set(s.tasks.map((t) => t.name).filter(Boolean))]} hint="Pick the meeting or work the PDF belongs to, then upload. Minutes, approvals, method statements…" />}
   </>;
 }

@@ -88,6 +88,23 @@ When `frontend/dist` exists, the API also serves the app on http://localhost:500
 - Site diary: an update added on a project page can be marked **Client sees**. It appears on the dashboard of clients who have that project's Updates switched on. Conversation notes from the lead page, and diary notes written before this change, stay internal until shared.
 - Designs: **Share with client** on a presentation uploads its PDF to that project. Clients see it when Designs and files is on for them. **Stop sharing** removes it.
 
+### PDF documents
+
+Each section has a **Documents** box with an **Upload PDF** button. You can pick several PDFs at once or drop them on the box, up to 50 MB each. Every file shows its name, type, upload date and size, with **Preview** (pages drawn in the app, which also works on phones), **Download** and **Delete**.
+
+| Section | Where | Filed under |
+|---|---|---|
+| Leads | Lead page, "Client brief and enquiry documents" | the lead |
+| Projects | Project page, "Documents": every PDF of the project, from all sections | the project |
+| Designs | Designs list (general) and each presentation | the presentation and its project |
+| Schedule | Schedule page: pick "Meeting" or one of the works | the project |
+| Billing | Quotation and invoice editor: invoice, quotation, receipt | the project |
+| Money | Money page; can be linked to a project | the project, or "General or office" |
+| People | Team and Vendors: **Documents** on each person | the person |
+
+- Documents are admin only. A document linked to a project can be marked **Client can see this**. The client then sees it under "Designs and files", but only while the matching switch is on for them in People › Sharing: Designs and files (lead, project and design PDFs), Work schedule, Quotation, Invoice, or Payment information (receipts and Money). People documents are never shown to clients.
+- The PDFs are kept in the same storage as everything else: `backend/data/documents/` with the list in `backend/data/documents.json`, or the `documents/` prefix in S3, or a private `documents` bucket in Supabase. They are there after a refresh and on any device. Only real PDFs are accepted: the file's first bytes are checked.
+
 ### Security
 
 - Every `/api` route checks the session and the role on the server (`backend/middleware/auth.js`). Hiding screens in the frontend is only for convenience.
@@ -164,6 +181,9 @@ backend/
 | POST | `/api/team/jobs/:id/tasks/:k`, `/api/team/jobs/:id/diary` | team | Tick own task, add a site diary note |
 | GET | `/api/client/overview`, `/api/client/files/:id` | client | Shared projects, filtered by the categories switched on; a shared file |
 | GET, POST, PATCH, DELETE | `/api/admin/users` (incl. `jobIds` and per-project `share` switches), `/api/admin/shares`, `/api/admin/announcements` | admin | Logins and client sharing; shared files; announcements |
+| GET, POST | `/api/docs?section=&job=&ref=&all=1` | admin | List PDF documents; upload one (raw `application/pdf` body, plus `cat` and `name`) |
+| PATCH, DELETE | `/api/docs/:id` | admin | `{name?, cat?, client?}`; delete the document and its file |
+| GET | `/api/docs/:id/file[?download=1]` | admin | The PDF, inline for preview or as a download |
 | GET | `/api/ai/status` | staff | `{enabled}`: whether AI credentials work |
 | POST | `/api/ai/json` | staff | `{prompt, images?: dataURL[]}` returns `{data}`. Used for bill reading and quotation import. |
 | POST | `/api/ai/text` | staff | `{prompt}` returns `{text}`. Used for spelling fixes. |

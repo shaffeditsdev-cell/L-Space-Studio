@@ -8,6 +8,7 @@ import { openP, openQ, openI, convert, record, newTask, newBill, openSch } from 
 import { useLogins } from "../lib/logins.js";
 import { newClient } from "./Logins.jsx";
 import { openSharing } from "./Sharing.jsx";
+import { Docs } from "../components/Docs.jsx";
 
 /** One vendor bill row, used on project detail and Money > To pay. */
 export function BillRow({ b }) {
@@ -92,6 +93,7 @@ export function ProjectDetail() {
         <button type="button" className={l.client ? "p" : ""} aria-pressed={!!l.client} title={l.client ? "The client can see this. Tap to hide." : "Only the studio sees this. Tap to show the client."} onClick={() => { l.client = !l.client; if (l.client) l.site = true; commit(); }}>{l.client ? "Client sees" : "Share"}</button>
       </div>)}
     </form>
+    {j.id && <Docs section="projects" jobId={j.id} all title="Documents" cats={["Agreement", "Drawing", "Site report", "Handover", "Other"]} hint="Every PDF for this project, including those added on its lead, designs, schedule and billing. Choose one or more PDFs, or drop them here." />}
     <Access j={j} />
   </>;
 }

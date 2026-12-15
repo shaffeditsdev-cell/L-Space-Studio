@@ -4,6 +4,20 @@ import { rs, short, sum, dueIn, live, todo } from "../lib/core.js";
 import { newLead, newPerson, openP } from "../store/actions.jsx";
 import Logins from "./Logins.jsx";
 import Sharing from "./Sharing.jsx";
+import { openSheet, closeSheet } from "../components/Sheet.jsx";
+import { Docs } from "../components/Docs.jsx";
+
+/** Agreements and other PDFs for one team member or vendor, filed under their stable id. Admin only, never shown to clients. */
+const PERSON_CATS = { team: ["Employment agreement", "Offer letter", "ID or KYC", "Other"], vendor: ["Vendor agreement", "Rate card", "GST or KYC", "Other"] };
+function DocsButton({ p, kind }) {
+  if (!p.id) return null;
+  return <button onClick={() => openSheet(function PersonDocs() {
+    return <>
+      <div className="row"><h2 style={{ margin: 0 }}>{short(p.n)}<small style={{ display: "block", fontSize: 13, fontWeight: 400 }}>{kind == "team" ? p.r || "Team" : p.k || "Vendor"} · documents</small></h2><button onClick={closeSheet}>Close</button></div>
+      <Docs section="people" refId={p.id} heading={false} title={`Documents for ${short(p.n)}`} cats={PERSON_CATS[kind]} hint="Agreements, offer letters and ID documents. Only the admin can see these." />
+    </>;
+  }, `Documents for ${short(p.n)}`)}>Documents</button>;
+}
 
 const Row = ({ n, sub, right }) => (
   <div className="line">
@@ -26,10 +40,10 @@ export default function People() {
         return <Row key={n} n={n} sub={`${l.length} project${l.length > 1 ? "s" : ""}${l[0].j.phone ? " · " + l[0].j.phone : ""}${d ? " · owes " + rs(d) : ""}`} right={<button onClick={() => openP(l[0].i)}>Open</button>} />;
       }) : s == "vendors" ? vendors.map((v, k) => {
         const d = sum(bills.filter((b) => b.v == v.n && !b.paid), (b) => b.a);
-        return <Row key={k} n={v.n} sub={`${v.k}${v.p ? " · " + v.p : ""}`} right={d ? <strong>{rs(d)}</strong> : <small>Settled</small>} />;
+        return <Row key={k} n={v.n} sub={`${v.k}${v.p ? " · " + v.p : ""}`} right={<span className="row" style={{ flexWrap: "nowrap" }}>{d ? <strong>{rs(d)}</strong> : <small>Settled</small>}<DocsButton p={v} kind="vendor" /></span>} />;
       }) : team.map((p, k) => {
         const n = sum(jobs.filter(live), (j) => todo(j).filter((t) => !t.done && t.who == p.n).length);
-        return <Row key={k} n={p.n} sub={p.r} right={<small>{n} open task{n == 1 ? "" : "s"}</small>} />;
+        return <Row key={k} n={p.n} sub={p.r} right={<span className="row" style={{ flexWrap: "nowrap" }}><small>{n} open task{n == 1 ? "" : "s"}</small><DocsButton p={p} kind="team" /></span>} />;
       })}
     </div>}
   </>;

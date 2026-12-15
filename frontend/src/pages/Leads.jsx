@@ -5,6 +5,7 @@ import { toast, party } from "../lib/fx.js";
 import { H2, JobTitle, Chip, In, Fld, DateIn } from "../components/ui.jsx";
 import { LS, SRC, today, dmy, short, info, status, isOpen, wa, when, calc } from "../lib/core.js";
 import { newLead, openQ, openP, openL } from "../store/actions.jsx";
+import { Docs } from "../components/Docs.jsx";
 
 function LeadCards() {
   const { jobs } = db;
@@ -102,5 +103,6 @@ export function LeadDetail() {
       <button className="p">Add note</button>
       {(j.log || []).map((x, n) => <div key={n} className="line"><span>{x.t}</span><small>{dmy(x.d)}</small></div>)}
     </form>
+    {j.id && <Docs section="leads" jobId={j.id} title="Client brief and enquiry documents" cats={["Client brief", "Enquiry", "Drawings or photos", "Other"]} hint="Briefs, enquiry forms, floor plans or reference PDFs from the client." />}
   </>;
 }

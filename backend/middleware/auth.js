@@ -1,7 +1,7 @@
 // Authentication (who is this?) and authorization (may they do this?) for every protected route.
 // The frontend hides screens by role too, but that is only for comfort: these checks are the real gate.
 import { COOKIE, readSession } from "../lib/sessions.js";
-import { findById } from "../lib/users.js";
+import { findById, allUsers } from "../lib/users.js";
 
 const isProd = process.env.NODE_ENV === "production";
 // Secure cookies need HTTPS. On by default in production; COOKIE_SECURE=false only for plain-http testing.
@@ -28,6 +28,15 @@ export function clearSessionCookie(res) {
   res.append("Set-Cookie", `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure ? "; Secure" : ""}`);
 }
 
+/* ---------- local development: no sign-in on localhost ----------
+ * LOCAL_NO_LOGIN=true in .env signs every request from this computer in as the admin.
+ * Never active with NODE_ENV=production or TRUST_PROXY (behind a proxy every request looks local),
+ * and only for requests whose socket is loopback AND whose Host is localhost/127.0.0.1. */
+export const localNoLogin = /^(1|true|yes)$/i.test(process.env.LOCAL_NO_LOGIN || "") && !isProd && !process.env.TRUST_PROXY;
+const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+const isLocalRequest = (req) => LOOPBACK.has(req.socket?.remoteAddress) && LOCAL_HOSTS.has(String(req.hostname || "").toLowerCase());
+
 /** Reads the session cookie. Sets req.user (fresh from the user store) or null. Never rejects. */
 export function authenticate(req, res, next) {
   req.user = null;
@@ -35,6 +44,9 @@ export function authenticate(req, res, next) {
   if (s) {
     const u = findById(s.uid);
     if (u && u.active !== false && u.role === s.role) req.user = u;
+  }
+  if (!req.user && localNoLogin && isLocalRequest(req)) {
+    req.user = allUsers().find((u) => u.role === "admin" && u.active !== false) || null;
   }
   next();
 }
