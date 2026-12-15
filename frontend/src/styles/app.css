@@ -100,3 +100,9 @@ main button.datebtn,button.datebtn{display:block;width:100%;text-align:left;marg
 .wheel::-webkit-scrollbar{display:none}.wheel>div{height:40px;line-height:40px;scroll-snap-align:center;font-size:17px;color:var(--mute);transform:scale(.88);opacity:.6;transition:transform .15s,opacity .15s}
 .wheel>div.near{transform:scale(.95);opacity:.85}.wheel>div.sel{transform:scale(1.15);opacity:1;font-weight:700;color:var(--ink)}
 .gantt{overflow-x:auto;-webkit-overflow-scrolling:touch}.gantt img.slide{width:auto;max-width:none;height:460px}
+/* Scan bills: paid question, bill storage filters and selection */
+.paidq{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:10px 0;display:flex;gap:18px;flex-wrap:wrap;align-items:center}.paidq legend{font-weight:700;font-size:14px;padding:0 4px}.paidq .check{display:flex;gap:6px;align-items:center;font-size:14px}
+.billbar{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:10px}.billbar label{display:grid;gap:4px;font-size:12px;min-width:140px}
+.billsel{justify-content:space-between;flex-wrap:wrap;gap:8px;padding:6px 0 10px;border-bottom:1px solid var(--line)}.billsel .check{display:flex;gap:8px;align-items:center;font-size:14px}
+.billline input[type=checkbox]{width:18px;height:18px;flex:none}.billline>.row{gap:12px;align-items:center}.billline .photo.mini{margin-right:10px;overflow:hidden;border-radius:10px}
+.paidtag{margin-top:4px;font-size:12px!important;padding:3px 10px!important;border-radius:20px!important;background:color-mix(in srgb,#ee3482 14%,transparent)!important;color:#ee3482!important;border:0!important;box-shadow:none!important}.paidtag.on{background:color-mix(in srgb,#1e9e5a 15%,transparent)!important;color:#1e9e5a!important}
