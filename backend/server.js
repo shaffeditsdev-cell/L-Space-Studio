@@ -54,13 +54,8 @@ app.use("/api/uploads", requireRole(...STAFF), uploadRoutes);
 app.get("/uploads/:name", hideUnless(...STAFF), getImage);
 app.use("/uploads", hideUnless(...STAFF), notFound);
 
-// The site is the single-page prototype (prototype/index.html) for now: every page address shows it.
-// To bring back the React app, delete prototype/index.html (or set SITE=app in .env) and run deploy/update.sh.
-const proto = path.join(here, "..", "prototype", "index.html");
 const dist = path.join(here, "..", "frontend", "dist");
-if (process.env.SITE !== "app" && fs.existsSync(proto)) {
-  app.get(/^\/(?!api\/).*/, (req, res) => res.set("Cache-Control", "no-cache").sendFile(proto));
-} else if (fs.existsSync(dist)) {
+if (fs.existsSync(dist)) {
   const indexHtml = path.join(dist, "index.html");
   app.use(express.static(dist, { index: false }));
   app.get(/^\/(?!api\/|uploads\/).*/, (req, res) => {
