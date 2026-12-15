@@ -30,6 +30,8 @@ async function gem(path, body) {
   const d = await r.json().catch(() => ({}));
   if (r.ok) return d;
   const msg = d?.error?.message || r.statusText;
+  // Google refuses the free tier to some accounts/projects: only billing (or a key from another account) helps.
+  if (/free tier is not available|set up billing|billing to upgrade/i.test(msg)) { probe = null; console.error("Gemini:", msg); throw aiError("Google's free AI tier is not available for this key. Turn on billing in Google AI Studio, or use a key from another Google account.", 503, "no_free_tier"); }
   if (r.status === 429) throw aiError("Too many requests. Wait a moment and try again.", 429, "rate_limited");
   if (r.status === 401 || r.status === 403 || /api key/i.test(msg)) { probe = null; console.error("Gemini key problem:", msg); throw aiError("AI is not set up on the server", 503, "not_granted"); }
   if (r.status === 400) { console.error("Gemini 400:", msg); throw aiError("The file or text could not be read", 400, "bad_request"); }
@@ -59,7 +61,9 @@ async function enabled() {
     if (Date.now() - probedAt < (ok ? 10 * 60e3 : 60e3)) return ok; // re-check a failure after a minute
   }
   probedAt = Date.now();
-  const check = gemini ? (GEMINI_KEY ? gem(`/models/${encodeURIComponent(MODEL)}`) : Promise.reject(new Error("GEMINI_API_KEY is not set"))) : client.models.list({ limit: 1 });
+  const check = gemini
+    ? (GEMINI_KEY ? gem(`/models/${encodeURIComponent(MODEL)}:generateContent`, { contents: [{ role: "user", parts: [{ text: "Reply with: ok" }] }], generationConfig: { maxOutputTokens: 200 } }) : Promise.reject(new Error("GEMINI_API_KEY is not set")))
+    : client.models.list({ limit: 1 });
   probe = check.then(() => true, (e) => {
     console.warn("AI is not available:", e?.status || "", e?.message || e);
     return false;

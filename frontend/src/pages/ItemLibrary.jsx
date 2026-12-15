@@ -89,12 +89,12 @@ export function ImportSheet() {
   const readText = async () => {
     const t = paste.current.value.trim();
     if (!t) { setMsg("Paste some lines first."); return; }
-    if (!(await aiAvailable())) { setMsg("Automatic reading is not available. Add ANTHROPIC_API_KEY to the backend."); return; }
+    if (!(await aiAvailable())) { setMsg("Automatic reading is off: the server has no working AI key (Gemini or Claude)."); return; }
     setMsg("Reading…");
     try { collect(await aiJson(ASK() + "\n<<<\n" + t.slice(0, 12000) + "\n>>>")); show(); } catch (e) { setMsg("Could not read that. Try fewer lines."); }
   };
   const importFiles = async (files) => {
-    if (!(await aiAvailable())) { setMsg("Automatic reading is not available. Add ANTHROPIC_API_KEY to the backend."); return; }
+    if (!(await aiAvailable())) { setMsg("Automatic reading is off: the server has no working AI key (Gemini or Claude)."); return; }
     let failed = 0, n = 0;
     for (const f of [...files]) {
       let pages = [];

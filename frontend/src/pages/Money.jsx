@@ -36,7 +36,7 @@ async function readNext() {
     Object.assign(d, { vendor: String(r.vendor || ""), billNo: String(r.billNo || ""), date: isDate(r.date), due: isDate(r.due), subtotal: num(r.subtotal), gst: num(r.gst), total: num(r.total), gstin: String(r.gstin || ""), what: String(r.what || ""), unsure: Array.isArray(r.unsure) ? r.unsure.map(String) : [] });
     if (r.isBill === false) d.note = "This may not be a bill. Check before saving.";
   } catch (e) {
-    d.note = e.code == "none" || e.code == "not_granted" ? "Automatic reading needs the backend AI key (ANTHROPIC_API_KEY). Type the details for now." : "Could not read this photo. Type the details, or remove it and retake in better light.";
+    d.note = e.code == "none" ? "Automatic reading is off: the server has no working AI key. Type the details for now." : e.code == "not_granted" || e.code == "no_free_tier" ? e.message + " Type the details for now." : "Could not read this photo. Type the details, or remove it and retake in better light.";
   }
   d.state = "Check"; reading = false;
   if (!document.activeElement?.closest(".review")) commit();
