@@ -10,6 +10,7 @@ import { H2, H3, In, Area } from "../components/ui.jsx";
 import { IMG, putImg, allFiles, listOf, loadImgs } from "../lib/images.js";
 import { buildDeck } from "../lib/pdfDeck.js";
 import { newDeck } from "../store/actions.jsx";
+import { Docs } from "../components/Docs.jsx";
 
 const ROOMS = ["Living room", "Dining", "Kitchen", "Master bedroom", "Bedroom", "Kids' room", "Office cabin", "Reception", "Shop floor", "Pooja room", "Bathroom"];
 const KINDS = [["views", "3D concept views", "JPG, PNG or PDF"], ["plans", "2D drawings and elevations", "Layouts and dimensioned views"], ["finishes", "Finishes and materials", "One swatch per photo"]];
@@ -24,6 +25,7 @@ export function DeckList() {
     {decks.length ? decks.map((d, i) => ({ d, i })).reverse().map(({ d, i }) => <button key={i} className="card job" onClick={() => open(i)}>
       <strong>{d.title}</strong><small style={{ display: "block" }}>{d.client} · {d.place}</small><small style={{ display: "block" }}>{d.rooms.length} rooms · {allFiles(d).length} images</small>
     </button>) : <div className="card">No presentations yet.</div>}
+    <Docs section="designs" title="Design PDFs" cats={["Design proposal", "Presentation", "Proof", "Other"]} hint="Proposals, presentations and proofs from outside this app. Open a presentation to file a PDF under it." />
   </>;
 }
 
@@ -94,7 +96,7 @@ function Shared({ d }) {
 }
 
 export function DeckDetail() {
-  const { decks } = useStore();
+  const { decks, jobs } = useStore();
   const dk = +useParams().id, d = decks[dk];
   const [msg, setMsg] = useState("");
   useEffect(() => { if (d) loadImgs(d).then((got) => got && refresh()); }, [dk]);
@@ -135,5 +137,6 @@ export function DeckDetail() {
     <p id="dmsg" className="m" role="status">{msg}</p>
     <Shared d={d} />
     <div id="slides">{(ui.deckPages || []).map((src, i) => <img key={i} className="slide" alt={`Page ${i + 1}`} src={src} />)}</div>
+    {d.id && <Docs section="designs" refId={d.id} jobId={jobs[d.job]?.id || ""} title="Design PDFs for this presentation" cats={["Design proposal", "Presentation", "Proof", "Other"]} />}
   </>;
 }

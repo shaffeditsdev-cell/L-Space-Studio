@@ -6,6 +6,7 @@ import { showImg } from "../components/Sheet.jsx";
 import { K, rs, dmy, today, short, sum, dueIn, totals, spentOn, jobOpts } from "../lib/core.js";
 import { openP, newBill } from "../store/actions.jsx";
 import { BillRow } from "./Projects.jsx";
+import { Docs } from "../components/Docs.jsx";
 
 /* ---------- bill scanning (ported from the original addFiles / readNext / saveBill) ---------- */
 let reading = false, qid = 0;
@@ -138,5 +139,6 @@ export default function Money() {
     <H2 style={{ marginTop: 0 }}>Money</H2>
     <Seg value={s} options={[["collect", "To collect " + K(col)], ["pay", "To pay " + K(pay)], ["scan", "Scan bills"], ["profit", "Profit"]]} onChange={setSeg} />
     {body}
+    <Docs section="money" title="Financial documents" cats={["Bank statement", "Payment proof", "Financial statement", "Tax or GST", "Other"]} jobs={jobs.filter((x) => x.id).map((x) => [x.id, short(x.name) + " · " + (x.q?.title || x.place || "")])} hint="Statements and payment documents. Link one to a project to keep it with that client." />
   </>;
 }

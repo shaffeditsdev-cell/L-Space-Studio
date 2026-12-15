@@ -23,7 +23,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(here, "..", "data"));
 export const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || path.join(here, "..", "uploads"));
 const TABLE = "lspace_documents";
-const BUCKETS = { shared: path.join(DATA_DIR, "shared"), uploads: UPLOAD_DIR };
+// documents: PDFs the admin attaches to leads, projects, designs, schedules, billing, money and people (lib/documents.js).
+const BUCKETS = { shared: path.join(DATA_DIR, "shared"), uploads: UPLOAD_DIR, documents: path.join(DATA_DIR, "documents") };
 
 const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "";

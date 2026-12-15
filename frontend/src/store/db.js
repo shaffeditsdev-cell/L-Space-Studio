@@ -25,9 +25,16 @@ export const setSaver = (f) => { saver = f; };
 
 const newJobId = () => "j" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
-/** Gives every project a stable id (used for client and team access) and its task list once it is live. */
+const newRefId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/** Gives every project a stable id (used for client and team access) and its task list once it is live.
+ *  Presentations, team members and vendors get one too: their PDF documents are filed under it, so they stay
+ *  attached when the list is reordered or a name changes. */
 function normalise() {
   db.jobs.forEach((j) => { info(j); if (!j.id) j.id = newJobId(); if (live(j)) todo(j); });
+  db.decks.forEach((d) => { if (d && !d.id) d.id = newRefId("dk"); });
+  db.team.forEach((p) => { if (p && !p.id) p.id = newRefId("tm"); });
+  db.vendors.forEach((v) => { if (v && !v.id) v.id = newRefId("vn"); });
 }
 
 /** The document sent to the server. Unsaved local image URLs are dropped, as before. */

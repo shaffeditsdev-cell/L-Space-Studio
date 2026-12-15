@@ -18,12 +18,14 @@ import uploadRoutes from "./routes/uploads.js";
 import authRoutes from "./routes/auth.js";
 import clientRoutes from "./routes/client.js";
 import adminRoutes from "./routes/admin.js";
+import docRoutes from "./routes/documents.js";
 import { studio, team } from "./routes/studio.js";
 import { notFound, errorHandler } from "./middleware/errorHandler.js";
-import { authenticate, requireRole, hideUnless, sameOrigin } from "./middleware/auth.js";
+import { authenticate, requireRole, hideUnless, sameOrigin, localNoLogin } from "./middleware/auth.js";
+import crypto from "node:crypto";
 import { getImage } from "./controllers/uploadController.js";
 import { initStorage, flushWrites, mode as storageMode } from "./lib/storage.js";
-import { allUsers, STAFF } from "./lib/users.js";
+import { allUsers, createUser, STAFF } from "./lib/users.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -49,6 +51,7 @@ app.use("/api/studio", studio);
 app.use("/api/team", team);
 app.use("/api/client", clientRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/docs", docRoutes);
 app.use("/api/ai", requireRole(...STAFF), aiRoutes);
 app.use("/api/uploads", requireRole(...STAFF), uploadRoutes);
 app.get("/uploads/:name", hideUnless(...STAFF), getImage);
@@ -77,6 +80,12 @@ try {
   console.error(e.message);
   process.exit(1);
 }
+// Local no-login mode needs an admin to sign requests in as: make one with a random password if there is none.
+if (localNoLogin && !allUsers().some((u) => u.role === "admin")) {
+  await createUser({ role: "admin", email: "admin@local.test", name: "Local admin", password: crypto.randomBytes(24).toString("base64url") });
+  console.log("LOCAL_NO_LOGIN: created admin account admin@local.test (reset its password with: npm run create-admin -- --reset)");
+}
+if (localNoLogin) console.log("LOCAL_NO_LOGIN is on: requests from localhost are signed in as the admin, no login page.");
 const server = app.listen(PORT, () => {
   console.log(`L-Space Studio API on http://localhost:${PORT} (data: ${{ s3: "Amazon S3", supabase: "Supabase" }[storageMode] || "local files in backend/data"})`);
   if (!allUsers().some((u) => u.role === "admin")) console.log("No admin account yet. Create it at /studio-login, or run: npm run create-admin");

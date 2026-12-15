@@ -10,6 +10,7 @@ import { makeDoc } from "../lib/pdfQuote.js";
 import { calc, m, r2, dmy, words, sumRows, sectionTotal, termBlocks, snap, tagOf, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, PHASES } from "../lib/core.js";
 import { getDoc, openQ, openI, convert, toInvoice, approve, newQuoteForm } from "../store/actions.jsx";
 import { addToLib } from "../lib/catalog.js";
+import { Docs } from "../components/Docs.jsx";
 
 const Switcher = ({ at }) => <div className="seg">{[["/quotations", "Quotations"], ["/invoices", "Invoices"]].map(([p, t]) => <button key={p} className={at == p ? "on" : ""} onClick={() => go(p)}>{t}</button>)}</div>;
 
@@ -148,7 +149,8 @@ export function DocEditor({ inv }) {
   const share = <p><button onClick={copyMsg}>Copy message for WhatsApp</button><br /><small>To share the PDF, download it with the PDF button, then attach it in WhatsApp or email.</small></p>;
   const back = <button onClick={() => go(inv ? "/invoices" : "/quotations")}>← All {inv ? "invoices" : "quotations"}</button>;
 
-  if (ui.mode == "Preview") return <>{back}{bar}<Preview q={q} T={T} inv={inv} got={got} /><Actions />{share}</>;
+  const docs = j.id && <Docs section="billing" jobId={j.id} title="Invoices, quotations and receipts" cats={inv ? ["Invoice", "Receipt", "Quotation", "Other"] : ["Quotation", "Invoice", "Receipt", "Other"]} hint="Signed copies, receipts and bills issued outside this app." />;
+  if (ui.mode == "Preview") return <>{back}{bar}<Preview q={q} T={T} inv={inv} got={got} /><Actions />{share}{docs}</>;
 
   let n = 0;
   return <>
@@ -219,5 +221,6 @@ export function DocEditor({ inv }) {
     </details>
     <Actions />
     {share}
+    {docs}
   </>;
 }

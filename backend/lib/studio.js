@@ -122,7 +122,8 @@ function cleanDoc(q) {
 }
 const fileInfo = (s) => ({ id: s.id, title: s.title, mime: s.mime || "application/pdf", size: s.size, createdAt: s.createdAt });
 
-export function clientView(u, shares, announcements) {
+/** docsFor(jobId): PDF documents the admin has shown to this client on that project, already filtered by its switches (lib/documents.js). */
+export function clientView(u, shares, announcements, docsFor = () => []) {
   const ids = new Set(u.jobIds || []);
   const jobs = (store.get().data?.jobs || []).filter((j) => ids.has(j.id)).map((j) => {
     const on = (u.share && u.share[j.id]) || {};
@@ -140,7 +141,8 @@ export function clientView(u, shares, announcements) {
       };
     }
     if (on.updates) out.updates = (j.log || []).filter((l) => l.client).map((l) => ({ id: l.id, t: l.t, d: l.d }));
-    if (on.designs) out.files = shares.filter((s) => s.jobId === j.id).map(fileInfo);
+    const docs = docsFor(j.id);
+    if (on.designs || docs.length) out.files = [...(on.designs ? shares.filter((s) => s.jobId === j.id).map(fileInfo) : []), ...docs];
     return out;
   });
   const updatesOn = new Set(jobs.filter((j) => j.updates).map((j) => j.id));
