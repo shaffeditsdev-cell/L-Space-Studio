@@ -1,9 +1,55 @@
 // AI features of the original app (bill reading, quotation import, spelling fixes), now on the server.
-// Credentials come from `ant auth login` or ANTHROPIC_API_KEY and never reach the browser.
+// Two providers; keys stay on the server and never reach the browser:
+//   Claude (Anthropic): ANTHROPIC_API_KEY, or `ant auth login`. Paid per use; best results.
+//   Gemini (Google):    GEMINI_API_KEY from aistudio.google.com. Has a free tier (Google may use free-tier
+//                       requests to improve its products). Used when GEMINI_API_KEY is set and ANTHROPIC_API_KEY
+//                       is not, or when AI_PROVIDER=gemini.
 import Anthropic from "@anthropic-ai/sdk";
 
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-opus-5-5";
-const client = new Anthropic();
+const GEMINI_KEY = process.env.GEMINI_API_KEY || "";
+const PROVIDER = (process.env.AI_PROVIDER || (GEMINI_KEY && !process.env.ANTHROPIC_API_KEY ? "gemini" : "claude")).toLowerCase();
+const gemini = PROVIDER === "gemini";
+const MODEL = gemini ? process.env.GEMINI_MODEL || "gemini-2.5-flash" : process.env.ANTHROPIC_MODEL || "claude-opus-5-5";
+const client = gemini ? null : new Anthropic();
+// GEMINI_BASE is only for tests against a local stand-in.
+const GEMINI_BASE = (process.env.GEMINI_BASE || "https://generativelanguage.googleapis.com/v1beta").replace(/\/$/, "");
+const aiError = (message, status, code) => Object.assign(new Error(message), { status, code });
+
+/** One call to the Gemini REST API (no extra package needed). */
+async function gem(path, body) {
+  if (!GEMINI_KEY) throw aiError("AI is not set up on the server", 503, "not_granted");
+  let r;
+  try {
+    r = await fetch(GEMINI_BASE + path, {
+      method: body ? "POST" : "GET",
+      headers: { "x-goog-api-key": GEMINI_KEY, ...(body ? { "content-type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(120e3),
+    });
+  } catch (e) { console.error("Gemini unreachable:", e?.message || e); throw aiError("The AI service had a problem. Try again.", 502, "upstream_error"); }
+  const d = await r.json().catch(() => ({}));
+  if (r.ok) return d;
+  const msg = d?.error?.message || r.statusText;
+  if (r.status === 429) throw aiError("Too many requests. Wait a moment and try again.", 429, "rate_limited");
+  if (r.status === 401 || r.status === 403 || /api key/i.test(msg)) { probe = null; console.error("Gemini key problem:", msg); throw aiError("AI is not set up on the server", 503, "not_granted"); }
+  if (r.status === 400) { console.error("Gemini 400:", msg); throw aiError("The file or text could not be read", 400, "bad_request"); }
+  console.error("Gemini API error", r.status, msg);
+  throw aiError("The AI service had a problem. Try again.", 502, "upstream_error");
+}
+
+async function askGemini({ prompt, images }, { maxTokens, json }) {
+  const d = await gem(`/models/${encodeURIComponent(MODEL)}:generateContent`, {
+    contents: [{ role: "user", parts: [...images.map((i) => ({ inline_data: { mime_type: i.mediaType, data: i.data } })), { text: prompt }] }],
+    generationConfig: { maxOutputTokens: maxTokens, ...(json ? { responseMimeType: "application/json" } : {}) },
+  });
+  if (d?.promptFeedback?.blockReason) throw aiError("The request was declined", 422, "refused");
+  const c = d?.candidates?.[0];
+  if (c?.finishReason === "SAFETY" || c?.finishReason === "PROHIBITED_CONTENT") throw aiError("The request was declined", 422, "refused");
+  if (c?.finishReason === "MAX_TOKENS") throw aiError("The answer was too long. Try fewer pages or lines.", 422, "too_long");
+  const out = (c?.content?.parts || []).filter((p) => typeof p.text === "string" && !p.thought).map((p) => p.text).join("").trim();
+  if (!out) throw aiError("The AI service had a problem. Try again.", 502, "upstream_error");
+  return out;
+}
 
 /* ---------- is AI usable? (checked with a free models call, cached) ---------- */
 let probe = null, probedAt = 0;
@@ -13,7 +59,8 @@ async function enabled() {
     if (Date.now() - probedAt < (ok ? 10 * 60e3 : 60e3)) return ok; // re-check a failure after a minute
   }
   probedAt = Date.now();
-  probe = client.models.list({ limit: 1 }).then(() => true, (e) => {
+  const check = gemini ? (GEMINI_KEY ? gem(`/models/${encodeURIComponent(MODEL)}`) : Promise.reject(new Error("GEMINI_API_KEY is not set"))) : client.models.list({ limit: 1 });
+  probe = check.then(() => true, (e) => {
     console.warn("AI is not available:", e?.status || "", e?.message || e);
     return false;
   });
@@ -21,11 +68,12 @@ async function enabled() {
 }
 
 export async function status(req, res) {
-  res.json({ enabled: await enabled(), model: MODEL });
+  res.json({ enabled: await enabled(), model: MODEL, provider: gemini ? "gemini" : "claude" });
 }
 
 /* ---------- one call to Claude ---------- */
-async function ask({ prompt, images }, { effort, maxTokens }) {
+async function ask({ prompt, images }, { effort, maxTokens, json = false }) {
+  if (gemini) return askGemini({ prompt, images }, { maxTokens, json });
   const content = [
     ...images.map((i) => ({ type: "image", source: { type: "base64", media_type: i.mediaType, data: i.data } })),
     { type: "text", text: prompt },
@@ -45,6 +93,7 @@ async function ask({ prompt, images }, { effort, maxTokens }) {
 
 /** Turns SDK errors into short messages with a code the app understands. */
 function fail(e, next) {
+  if (gemini && e?.code) return next(e);
   if (e instanceof Anthropic.RateLimitError) return next(Object.assign(new Error("Too many requests. Wait a moment and try again."), { status: 429, code: "rate_limited" }));
   if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) { probe = null; return next(Object.assign(new Error("AI is not set up on the server"), { status: 503, code: "not_granted" })); }
   if (e instanceof Anthropic.BadRequestError) return next(Object.assign(new Error("The file or text could not be read"), { status: 400, code: "bad_request" }));
@@ -66,7 +115,7 @@ function parseJson(t) {
 
 export async function json(req, res, next) {
   try {
-    const text = await ask(req.ai, { effort: "medium", maxTokens: 16000 });
+    const text = await ask(req.ai, { effort: "medium", maxTokens: 16000, json: true });
     res.json({ data: parseJson(text) });
   } catch (e) { fail(e, next); }
 }
