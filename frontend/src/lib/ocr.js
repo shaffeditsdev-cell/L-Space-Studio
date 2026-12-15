@@ -21,6 +21,7 @@ async function prepare(file) {
   const c = document.createElement("canvas");
   const w = (c.width = Math.round(img.width * k)), h = (c.height = Math.round(img.height * k));
   const x = c.getContext("2d", { willReadFrequently: true });
+  x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
   x.fillStyle = "#fff"; x.fillRect(0, 0, w, h);
   x.drawImage(img, 0, 0, w, h);
   const px = x.getImageData(0, 0, w, h), d = px.data, g = new Uint8Array(w * h);
