@@ -10,6 +10,7 @@ import { Ico } from "./ui.jsx";
 import { Account, AccountCard, openPassword } from "./Account.jsx";
 import { useAuth, signOut } from "../lib/auth.js";
 import { Toast } from "./Toast.jsx";
+import { InstallButton } from "./InstallButton.jsx";
 import "../styles/overview.css";
 
 // [label, path, icon]
@@ -70,6 +71,7 @@ function PhoneMenu({ at, onGo, onClose }) {
       <div className="pm-grid">
         {NAV.map(([t, p, ic]) => <button key={t} className={"pm-link" + (t == at ? " on" : "")} aria-current={t == at ? "page" : undefined} onClick={() => onGo(p)}><Ico n={ic} />{t}</button>)}
       </div>
+      <InstallButton className="inst-menu" onBefore={onClose} />
       {user && <div className="pm-me">
         <span className="ov-av" aria-hidden="true">{(user.name || "?").trim().charAt(0).toUpperCase()}</span>
         <span className="ov-me-t"><b>{user.name}</b><small>{user.email}</small></span>
@@ -97,6 +99,7 @@ export default function Layout() {
       <div role="navigation" aria-label="Sections" className="ov-links">
         {NAV.map(([t, p, ic]) => <button key={t} className={"ov-link" + (t == at ? " on" : "")} aria-current={t == at ? "page" : undefined} onClick={() => navigate(p)}><Ico n={ic} />{t}</button>)}
       </div>
+      <InstallButton className="inst-side" />
       <AccountCard />
     </aside>
     <main className="ov-main">

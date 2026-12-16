@@ -39,3 +39,25 @@ export function showImg(u) {
     return <><button onClick={closeSheet}>Close</button><img alt="Bill photo" style={{ width: "100%", marginTop: 10 }} src={u} /></>;
   });
 }
+
+/** "Are you sure?" before deleting something. `also` adds one tick box (label) whose value reaches onYes. */
+export function confirmDelete({ title, text, also, yes = "Delete", onYes }) {
+  openSheet(function ConfirmDelete() {
+    return <>
+      <h2 style={{ marginTop: 0 }}>{title}</h2>
+      <p>{text}</p>
+      <form onSubmit={(e) => { e.preventDefault(); const tick = !!e.target.also?.checked; closeSheet(); onYes(tick); commit(); }}>
+        {also && <label className="line check"><input type="checkbox" name="also" /><span>{also}</span></label>}
+        <p className="m">This cannot be undone.</p>
+        <p className="row"><button type="button" onClick={closeSheet}>Cancel</button><button className="p">{yes}</button></p>
+      </form>
+    </>;
+  }, title);
+}
+
+/** The Delete button at the foot of a screen or on a row. */
+export const DeleteButton = ({ children, onClick, small }) => (
+  <button type="button" className={"del" + (small ? " sm" : "")} onClick={onClick}>
+    <svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" /></svg>{children}
+  </button>
+);

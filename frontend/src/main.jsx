@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App.jsx";
 import { loadMe } from "./lib/auth.js";
+import "./lib/install.js"; // catch the browser's install offer as early as possible
 import "./styles/app.css";
 import "./styles/portal.css";
 

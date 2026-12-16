@@ -4,7 +4,8 @@ import { go } from "../lib/nav.js";
 import { toast, party } from "../lib/fx.js";
 import { H2, JobTitle, Chip, In, Fld, DateIn } from "../components/ui.jsx";
 import { LS, SRC, today, dmy, short, info, status, isOpen, wa, when, calc } from "../lib/core.js";
-import { newLead, openQ, openP, openL } from "../store/actions.jsx";
+import { newLead, openQ, openP, openL, deleteJob } from "../store/actions.jsx";
+import { DeleteButton } from "../components/Sheet.jsx";
 import { Docs } from "../components/Docs.jsx";
 
 function LeadCards() {
@@ -104,5 +105,6 @@ export function LeadDetail() {
       {(j.log || []).map((x, n) => <div key={n} className="line"><span>{x.t}</span><small>{dmy(x.d)}</small></div>)}
     </form>
     {j.id && <Docs section="leads" jobId={j.id} title="Client brief and enquiry documents" cats={["Client brief", "Enquiry", "Drawings or photos", "Other"]} hint="Briefs, enquiry forms, floor plans or reference PDFs from the client." />}
+    <p className="delrow"><DeleteButton onClick={() => deleteJob(i, "lead", () => go("/leads"))}>Delete this lead</DeleteButton></p>
   </>;
 }

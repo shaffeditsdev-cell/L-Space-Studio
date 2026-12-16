@@ -3,7 +3,7 @@
 import { db, ui, commit } from "./db.js";
 import { go } from "../lib/nav.js";
 import { toast, party } from "../lib/fx.js";
-import { openForm } from "../components/Sheet.jsx";
+import { openForm, confirmDelete } from "../components/Sheet.jsx";
 import { Inp, Opt } from "../components/formFields.jsx";
 import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, SPLIT, totals, paid, r2 } from "../lib/core.js";
 import { autoPlan } from "../lib/schedule.js";
@@ -15,6 +15,41 @@ export function openQ(i) { freeze(i); ui.mode = "Edit"; ui.open = ""; const q = 
 export function openI(i) { ui.mode = "Edit"; ui.open = ""; ui.shown = calc(db.jobs[i].inv).t; go("/invoices/" + i); }
 export function openP(i) { freeze(i); commit(); go("/projects/" + i); }
 export function openL(i) { go("/leads/" + i); }
+
+/** Deletes project/lead i with its quotation, invoice, schedule, tasks and notes.
+ * Bills and design presentations that pointed at it are kept, filed under General; later indexes shift down by one. */
+export function removeJob(i) {
+  db.jobs.splice(i, 1);
+  const fix = (x) => { if (!x || x.job == null || +x.job < 0) return; if (+x.job == i) x.job = -1; else if (+x.job > i) x.job = +x.job - 1; };
+  db.bills.forEach(fix); db.decks.forEach(fix);
+  commit();
+}
+
+/** Leave the open screen first (screens find records by position), then delete once it has gone. */
+export function later(leave, change) { leave?.(); setTimeout(() => { change(); commit(); }, 0); }
+
+/** Delete flows for a quotation, an invoice and a whole lead or project. Each asks first. */
+export function deleteQuote(i, after) {
+  const j = db.jobs[i]; if (!j?.q) return;
+  if (j.inv) { toast("This quotation has an invoice. Delete the invoice first."); return; }
+  confirmDelete({
+    title: "Delete quotation?",
+    text: `${j.q.no} for ${j.q.client || j.name} will be removed${j.stage >= 4 ? ". The project stays, but its payment amounts came from this quotation" : ""}.`,
+    also: j.stage < 4 ? `Also delete the lead "${j.name}" (notes and documents list)` : null,
+    yes: "Delete quotation",
+    onYes: (all) => later(after, () => { if (all) removeJob(i); else { delete j.q; if (j.stage == 3) j.stage = 2; } toast(all ? "Quotation and lead deleted" : "Quotation deleted"); }),
+  });
+}
+export function deleteInvoice(i, after) {
+  const j = db.jobs[i]; if (!j?.inv) return;
+  confirmDelete({ title: "Delete invoice?", text: `${j.inv.no} for ${j.inv.client || j.name} will be removed. The quotation and the project stay.`, yes: "Delete invoice",
+    onYes: () => later(after, () => { delete j.inv; toast("Invoice deleted"); }) });
+}
+export function deleteJob(i, kind, after) {
+  const j = db.jobs[i]; if (!j) return;
+  confirmDelete({ title: `Delete this ${kind}?`, text: `"${j.name}"${j.place ? " · " + j.place : ""} will be removed with its quotation, invoice, work schedule, tasks and notes. Bills for it are kept under General.`, yes: `Delete ${kind}`,
+    onYes: () => later(after, () => { removeJob(i); toast(kind[0].toUpperCase() + kind.slice(1) + " deleted"); }) });
+}
 
 export function convert(i) { db.jobs[i].inv = invoiceFrom(i); commit(); openI(i); party(); toast("Invoice created"); }
 export function approve(i) { db.jobs[i].stage = 4; party(); toast("Approved. Project is on!"); commit(); }

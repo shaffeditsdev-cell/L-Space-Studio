@@ -129,3 +129,21 @@ body{padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(s
 .ov-side{padding-top:calc(22px + env(safe-area-inset-top,0px));padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 @media(display-mode:standalone){html,body{overscroll-behavior-y:none}button,nav{-webkit-user-select:none;user-select:none}}
 button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+
+/* ---------- Install app button (sidebar and phone Menu) ---------- */
+button.inst{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:46px;border:0;border-radius:14px;background:#ee3482;color:#ffffff;font-weight:700;box-shadow:0 8px 20px rgb(238 52 130/.35)}
+button.inst svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button.inst:hover{background:color-mix(in srgb,#ee3482 88%,#ffffff);border:0}
+.ov-side .inst-side{margin-top:auto}
+.ov-side .inst-side + .ov-me{margin-top:0}
+.pm .inst-menu{margin-top:14px}
+.inst-steps{padding-left:20px;line-height:1.6}.inst-steps li{margin:6px 0}
+
+/* ---------- Delete buttons (foot of a screen, or small on a row) ---------- */
+.delrow{margin:34px 0 8px;padding-top:16px;border-top:1px solid var(--line);display:flex;justify-content:flex-end}
+button.del{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid #ee3482;color:#ee3482;font-weight:600}
+button.del .ic{margin:0;width:17px;height:17px;stroke:currentColor}
+button.del:hover{background:#ee3482;color:#ffffff}
+button.del.sm{padding:5px 10px;font-size:12.5px;border-radius:10px}
+button.del.sm .ic{width:14px;height:14px}
+[data-mode="light"] .ov-main button.del:not(:hover){color:#ee3482}
