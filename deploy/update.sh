@@ -7,5 +7,5 @@ git -C "$APP" fetch -q origin && git -C "$APP" reset -q --hard origin/main
 cd "$APP/frontend" && npm ci --no-audit --no-fund && npm run build
 cd "$APP/backend" && npm ci --omit=dev --no-audit --no-fund
 chown -R lspace:lspace "$APP"
-systemctl restart lspace-studio
+systemctl daemon-reload && systemctl restart lspace-studio
 sleep 2 && curl -fsS http://127.0.0.1:5000/api/health && echo
