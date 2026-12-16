@@ -71,28 +71,34 @@ export function newQuote(i, demo) {
     no: "LS-QT-DRAFT-" + (i + 1), rev: 0, date: today(), expiry: today(5), state: "33", client: j.name, addr: j.place, gstin: "",
     subject: "Proposed estimated quote including all the scopes for " + j.place,
     sections: demo ? [{ name: "Carpentry work", items: Object.keys(ITEMS).map((k, n) => item(k, [1, 172, 21, 90, 3, 120, 12][n])) }] : [{ name: "Carpentry work", items: [] }],
-    discType: "%", disc: 0,
+    discType: "%", disc: 0, fee: FEE_PCT,
     notes: "We truly appreciate the opportunity to work with you and look forward to doing business together. Please review the terms and conditions on the page below.",
     terms: TERMS.map(([h, l]) => h + ":\n" + l.map((t) => "- " + t).join("\n")).join("\n\n"),
     history: [],
   };
 }
 
+export const FEE_PCT = 9, FEE_GST = 18;
 export function calc(q) {
   const all = q.sections.flatMap((s) => s.items), sub = r2(all.reduce((a, x) => a + r2(x.qty * x.rate), 0));
   const d = r2(Math.min(sub, q.discType == "%" ? (sub * q.disc) / 100 : q.disc)), by = {};
+  // Site Management & Handling Fee: q.fee % of the Sub Total (LSPACE standard 9%), a taxable service at 18% GST.
+  const fee = r2((sub * (+q.fee || 0)) / 100);
   all.forEach((x) => (by[x.gst] = (by[x.gst] || 0) + r2(x.qty * x.rate)));
   const tax = [];
   for (const g in by) {
-    if (!+g || !by[g]) continue;
-    const base = r2(by[g] * (sub ? 1 - d / sub : 1));
+    if (!+g && g != FEE_GST) continue;
+    const base = r2(by[g] * (sub ? 1 - d / sub : 1) + (g == FEE_GST ? fee : 0));
+    if (!base) continue;
     if (q.state == "33") { const h = r2((base * g) / 200); tax.push(["CGST " + g / 2 + "%", h, base], ["SGST " + g / 2 + "%", h, base]); }
     else tax.push(["IGST " + g + "%", r2((base * g) / 100), base]);
   }
-  return { sub, d, tax, t: r2(sub - d + tax.reduce((a, x) => a + x[1], 0)) };
+  if (fee && !(FEE_GST in by)) { const h = r2((fee * FEE_GST) / 200); tax.push(...(q.state == "33" ? [["CGST " + FEE_GST / 2 + "%", h, fee], ["SGST " + FEE_GST / 2 + "%", h, fee]] : [["IGST " + FEE_GST + "%", r2((fee * FEE_GST) / 100), fee]])); }
+  return { sub, fee, d, tax, t: r2(sub + fee - d + tax.reduce((a, x) => a + x[1], 0)) };
 }
 export function totals(j) { const d = j.inv || j.q; return d ? calc(d) : { t: 0 }; }
-export const sumRows = (q, T) => [["Sub Total", m(T.sub)], ...(T.d ? [["Discount", "-" + m(T.d)], ["Taxable Value", m(T.sub - T.d)]] : []), ...T.tax.map((x) => [x[0] + " on " + m(x[2]), m(x[1])]), ["Grand Total", m(T.t)]];
+export const feeLabel = (q) => "Site Management & Handling Fee " + (+q.fee || 0) + "%";
+export const sumRows = (q, T) => [["Sub Total", m(T.sub)], ...(T.fee ? [[feeLabel(q), m(T.fee)]] : []), ...(T.d ? [["Discount", "-" + m(T.d)]] : []), ...(T.d || T.fee ? [["Taxable Value", m(r2(T.sub + T.fee - T.d))]] : []), ...T.tax.map((x) => [x[0] + " on " + m(x[2]), m(x[1])]), ["Grand Total", m(T.t)]];
 export const sectionTotal = (s) => s.items.reduce((v, x) => v + r2(x.qty * x.rate), 0);
 export const paid = (j) => j.inv && j.inv.received != null ? j.inv.received : j.got != null ? j.got : (totals(j).t * (j.stage >= 7 ? 100 : j.stage >= 6 ? 90 : j.stage >= 5 ? 50 : 0)) / 100;
 export const termBlocks = (t) => t.split(/\n\s*\n/).map((b) => b.split("\n").filter((l) => l.trim())).filter((b) => b.length).map((b) => (b[0].endsWith(":") ? [b[0].slice(0, -1), b.slice(1)] : ["", b]));
