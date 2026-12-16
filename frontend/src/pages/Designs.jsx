@@ -9,7 +9,8 @@ import { toast, party, saveFile, toJpeg, pdfCanvases } from "../lib/fx.js";
 import { H2, H3, In, Area } from "../components/ui.jsx";
 import { IMG, putImg, allFiles, listOf, loadImgs } from "../lib/images.js";
 import { buildDeck } from "../lib/pdfDeck.js";
-import { newDeck } from "../store/actions.jsx";
+import { newDeck, later } from "../store/actions.jsx";
+import { confirmDelete, DeleteButton } from "../components/Sheet.jsx";
 import { Docs } from "../components/Docs.jsx";
 
 const ROOMS = ["Living room", "Dining", "Kitchen", "Master bedroom", "Bedroom", "Kids' room", "Office cabin", "Reception", "Shop floor", "Pooja room", "Bathroom"];
@@ -138,5 +139,6 @@ export function DeckDetail() {
     <Shared d={d} />
     <div id="slides">{(ui.deckPages || []).map((src, i) => <img key={i} className="slide" alt={`Page ${i + 1}`} src={src} />)}</div>
     {d.id && <Docs section="designs" refId={d.id} jobId={jobs[d.job]?.id || ""} title="Design PDFs for this presentation" cats={["Design proposal", "Presentation", "Proof", "Other"]} />}
+    <p className="delrow"><DeleteButton onClick={() => confirmDelete({ title: "Delete design presentation?", text: `"${d.title || "Untitled"}" for ${d.client || "this client"} and its pictures will be removed.`, yes: "Delete presentation", onYes: () => later(() => go("/designs"), () => { db.decks.splice(dk, 1); toast("Presentation deleted"); }) })}>Delete this presentation</DeleteButton></p>
   </>;
 }

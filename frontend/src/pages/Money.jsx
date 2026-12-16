@@ -4,7 +4,7 @@ import { aiAvailable, aiJson, uploadImage } from "../lib/api.js";
 import { readBillFree } from "../lib/ocr.js";
 import { billsPdf } from "../lib/billsPdf.js";
 import { H2, Ring, Seg, In, DateIn } from "../components/ui.jsx";
-import { showImg } from "../components/Sheet.jsx";
+import { showImg, confirmDelete, DeleteButton } from "../components/Sheet.jsx";
 import { K, rs, dmy, today, short, sum, dueIn, totals, spentOn, jobOpts } from "../lib/core.js";
 import { openP, newBill } from "../store/actions.jsx";
 import { BillRow } from "./Projects.jsx";
@@ -132,6 +132,7 @@ async function downloadPdf(list) {
   } catch (e) { toast("The PDF could not be made"); }
   ui.pdfBusy = ""; commit();
 }
+const delBill = (n) => { const b = db.bills[n]; confirmDelete({ title: "Delete bill?", text: `${short(b.name || b.v)} · ${rs(b.a)}${b.billNo ? " · bill " + b.billNo : ""} will be removed from bill storage and the money totals.`, yes: "Delete bill", onYes: () => { db.bills.splice(n, 1); ui.billSel = {}; toast("Bill deleted"); } }); };
 const setPaid = (n, v) => { db.bills[n].paid = v; commit(); toast(v ? "Marked paid" : "Marked to pay"); };
 
 function BillLib() {
@@ -162,7 +163,7 @@ function BillLib() {
           <span><b>{short(b.name || b.v)}</b><small style={{ display: "block" }}>{b.name ? short(b.v) + " · " : ""}{b.billNo || "No number"} · {dmy(billDay(b))}{b.what ? " · " + short(b.what) : ""}</small></span>
         </span>
         <span style={{ textAlign: "right" }}><strong>{rs(b.a)}</strong><br />
-          <button type="button" className={"paidtag" + (b.paid ? " on" : "")} title={b.paid ? "Tap to mark as not paid" : "Tap to mark as paid"} onClick={() => setPaid(n, !b.paid)}>{b.paid ? "Paid" : "To pay"}</button></span>
+          <button type="button" className={"paidtag" + (b.paid ? " on" : "")} title={b.paid ? "Tap to mark as not paid" : "Tap to mark as paid"} onClick={() => setPaid(n, !b.paid)}>{b.paid ? "Paid" : "To pay"}</button><br /><DeleteButton small onClick={() => delBill(n)}>Delete</DeleteButton></span>
       </div>)}
     </>}
   </>;

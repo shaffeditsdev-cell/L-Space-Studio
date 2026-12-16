@@ -5,7 +5,8 @@ import { newLead, newPerson, openP } from "../store/actions.jsx";
 import Logins from "./Logins.jsx";
 import Sharing from "./Sharing.jsx";
 import Clients, { openClient } from "./Clients.jsx";
-import { openSheet, closeSheet } from "../components/Sheet.jsx";
+import { openSheet, closeSheet, confirmDelete, DeleteButton } from "../components/Sheet.jsx";
+import { toast } from "../lib/fx.js";
 import { Docs } from "../components/Docs.jsx";
 
 /** Agreements and other PDFs for one team member or vendor, filed under their stable id. Admin only, never shown to clients. */
@@ -19,6 +20,9 @@ function DocsButton({ p, kind }) {
     </>;
   }, `Documents for ${short(p.n)}`)}>Documents</button>;
 }
+
+/** Removes a vendor or team member from the list. Their bills and tasks keep the name as written. */
+const delPerson = (list, k, kind) => confirmDelete({ title: `Delete ${kind}?`, text: `${short(list[k].n)} will be removed from ${kind == "vendor" ? "Vendors" : "Team"}. Bills and tasks that mention them are kept.`, yes: `Delete ${kind}`, onYes: () => { list.splice(k, 1); toast(kind[0].toUpperCase() + kind.slice(1) + " deleted"); } });
 
 const Row = ({ n, sub, right }) => (
   <div className="line">
@@ -41,10 +45,10 @@ export default function People() {
         return <Row key={n} n={n} sub={`${l.length} project${l.length > 1 ? "s" : ""}${l[0].j.phone ? " · " + l[0].j.phone : ""}${d ? " · owes " + rs(d) : ""}`} right={<button onClick={() => openP(l[0].i)}>Open</button>} />;
       }) : s == "vendors" ? vendors.map((v, k) => {
         const d = sum(bills.filter((b) => b.v == v.n && !b.paid), (b) => b.a);
-        return <Row key={k} n={v.n} sub={`${v.k}${v.p ? " · " + v.p : ""}`} right={<span className="row" style={{ flexWrap: "nowrap" }}>{d ? <strong>{rs(d)}</strong> : <small>Settled</small>}<DocsButton p={v} kind="vendor" /></span>} />;
+        return <Row key={k} n={v.n} sub={`${v.k}${v.p ? " · " + v.p : ""}`} right={<span className="row" style={{ flexWrap: "nowrap" }}>{d ? <strong>{rs(d)}</strong> : <small>Settled</small>}<DocsButton p={v} kind="vendor" /><DeleteButton small onClick={() => delPerson(vendors, k, "vendor")}>Delete</DeleteButton></span>} />;
       }) : team.map((p, k) => {
         const n = sum(jobs.filter(live), (j) => todo(j).filter((t) => !t.done && t.who == p.n).length);
-        return <Row key={k} n={p.n} sub={p.r} right={<span className="row" style={{ flexWrap: "nowrap" }}><small>{n} open task{n == 1 ? "" : "s"}</small><DocsButton p={p} kind="team" /></span>} />;
+        return <Row key={k} n={p.n} sub={p.r} right={<span className="row" style={{ flexWrap: "nowrap" }}><small>{n} open task{n == 1 ? "" : "s"}</small><DocsButton p={p} kind="team" /><DeleteButton small onClick={() => delPerson(team, k, "team member")}>Delete</DeleteButton></span>} />;
       })}
     </div>}
   </>;

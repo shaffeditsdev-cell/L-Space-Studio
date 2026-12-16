@@ -4,11 +4,11 @@ import { db, ui, useStore, commit } from "../store/db.js";
 import { go } from "../lib/nav.js";
 import { toast, saveFile, logoUrl } from "../lib/fx.js";
 import { H2, Chip, JobTitle, Fld, AreaFld, Sel, DateFld, Area, In } from "../components/ui.jsx";
-import { openSheet } from "../components/Sheet.jsx";
+import { openSheet, DeleteButton } from "../components/Sheet.jsx";
 import { ItemPicker } from "./ItemLibrary.jsx";
 import { makeDoc } from "../lib/pdfQuote.js";
 import { calc, m, r2, dmy, words, sumRows, sectionTotal, termBlocks, snap, tagOf, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, PHASES } from "../lib/core.js";
-import { getDoc, openQ, openI, convert, toInvoice, approve, newQuoteForm } from "../store/actions.jsx";
+import { getDoc, openQ, openI, convert, toInvoice, approve, newQuoteForm, deleteQuote, deleteInvoice } from "../store/actions.jsx";
 import { addToLib } from "../lib/catalog.js";
 import { Docs } from "../components/Docs.jsx";
 
@@ -29,7 +29,7 @@ export function QuotationList() {
         <small>{j.q.no}{j.q.rev ? " R" + j.q.rev : ""} · {j.q.client} · {dmy(j.q.date)}</small>
         <span className="row" style={{ marginTop: 10 }}><b>₹{m(calc(j.q).t)}</b><small>Open →</small></span>
       </button>
-      <p style={{ margin: "-2px 0 16px" }}><button onClick={() => toInvoice(i)}>{j.inv ? "Open invoice" : "Convert to invoice"}</button></p>
+      <p className="row" style={{ margin: "-2px 0 16px" }}><button onClick={() => toInvoice(i)}>{j.inv ? "Open invoice" : "Convert to invoice"}</button><DeleteButton small onClick={() => deleteQuote(i)}>Delete</DeleteButton></p>
     </div>) : <p className="m">No {ui.qf.toLowerCase()} quotations yet.</p>}
   </>;
 }
@@ -223,5 +223,8 @@ export function DocEditor({ inv }) {
     <Actions />
     {share}
     {docs}
+    <p className="delrow">{inv
+      ? <DeleteButton onClick={() => deleteInvoice(i, () => go("/invoices"))}>Delete this invoice</DeleteButton>
+      : <DeleteButton onClick={() => deleteQuote(i, () => go("/quotations"))}>Delete this quotation</DeleteButton>}</p>
   </>;
 }

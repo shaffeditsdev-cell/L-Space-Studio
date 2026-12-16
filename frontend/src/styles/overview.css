@@ -138,3 +138,12 @@ button.inst:hover{background:color-mix(in srgb,#ee3482 88%,#ffffff);border:0}
 .ov-side .inst-side + .ov-me{margin-top:0}
 .pm .inst-menu{margin-top:14px}
 .inst-steps{padding-left:20px;line-height:1.6}.inst-steps li{margin:6px 0}
+
+/* ---------- Delete buttons (foot of a screen, or small on a row) ---------- */
+.delrow{margin:34px 0 8px;padding-top:16px;border-top:1px solid var(--line);display:flex;justify-content:flex-end}
+button.del{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid #ee3482;color:#ee3482;font-weight:600}
+button.del .ic{margin:0;width:17px;height:17px;stroke:currentColor}
+button.del:hover{background:#ee3482;color:#ffffff}
+button.del.sm{padding:5px 10px;font-size:12.5px;border-radius:10px}
+button.del.sm .ic{width:14px;height:14px}
+[data-mode="light"] .ov-main button.del:not(:hover){color:#ee3482}
