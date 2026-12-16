@@ -60,7 +60,8 @@ app.use("/uploads", hideUnless(...STAFF), notFound);
 const dist = path.join(here, "..", "frontend", "dist");
 if (fs.existsSync(dist)) {
   const indexHtml = path.join(dist, "index.html");
-  app.use(express.static(dist, { index: false }));
+  // sw.js and the manifest must be re-checked on every visit so app updates reach installed copies.
+  app.use(express.static(dist, { index: false, setHeaders: (res, file) => { if (/(sw\.js|\.webmanifest)$/.test(file)) res.set("Cache-Control", "no-cache"); } }));
   app.get(/^\/(?!api\/|uploads\/).*/, (req, res) => {
     const role = req.user?.role;
     // A signed-in client gets a real 404 status on the studio login. The page itself also shows "not found".

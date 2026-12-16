@@ -1,0 +1,17 @@
+{
+  "name": "L-Space Studio",
+  "short_name": "L-Space",
+  "description": "LSPACE Interiors studio app: leads, projects, designs, schedules, quotations, invoices and money.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1e2424",
+  "theme_color": "#1e2424",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

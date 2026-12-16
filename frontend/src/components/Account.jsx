@@ -38,6 +38,8 @@ function useAskForOwnPassword(user) {
   useEffect(() => { if (user?.mustChange && !asked) { asked = true; openSheet(PasswordSheet, "Choose your own password"); } }, [user?.mustChange]);
 }
 
+export const openPassword = () => openSheet(PasswordSheet, "Change password");
+
 /** Sidebar version: avatar, name, role, password and sign out. */
 export function AccountCard() {
   const { user } = useAuth();
