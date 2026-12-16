@@ -33,8 +33,34 @@ main .ov-icon{width:42px;height:42px;border-radius:50%;padding:0;display:grid;pl
 .ov-side .ov-me-b button{flex:1;background:rgb(255 255 255/.1);border:0;color:#ffffff;padding:7px 8px;border-radius:10px;font-size:12.5px}
 .ov-side .ov-me-b button:hover{background:rgb(255 255 255/.18)}
 
-/* wide screens: sidebar replaces the floating dock */
-@media(min-width:1000px){
+/* phones and small tablets: page links, theme, password and sign out live in the Menu (bottom bar) */
+@media(max-width:767.98px){.ov-acc-m,.ov-theme{display:none}}
+.pm{position:fixed;inset:0;z-index:8;background:rgb(0 0 0/.55);display:flex;align-items:flex-end;justify-content:center;animation:pmfade .2s}
+.pm-panel{width:100%;max-width:560px;max-height:88dvh;overflow:auto;background:#000000;color:#ffffff;border-radius:28px 28px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));animation:up .25s}
+[data-mode="dark"] .pm-panel{background:#1e2424}
+.pm-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.pm-top .ov-brand{padding:0}
+.pm .pm-x{width:44px;height:44px;border-radius:50%;padding:0;display:grid;place-items:center;background:rgb(255 255 255/.1);border:0;color:#ffffff}
+.pm-x .ic{margin:0;stroke:#ffffff}
+.pm-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pm .pm-link{display:flex;align-items:center;gap:10px;min-height:56px;padding:12px 14px;border-radius:16px;border:0;background:rgb(255 255 255/.08);color:#ffffff;font-size:15px;text-align:left}
+.pm .pm-link.on{background:#ee3482;box-shadow:0 8px 20px rgb(238 52 130/.35)}
+.pm-link.on .ic{stroke:#ffffff}
+.pm-me{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;margin-top:14px;padding:12px;border-radius:18px;background:rgb(255 255 255/.07)}
+.pm-me .ov-me-t small{color:rgb(255 255 255/.7)}
+.pm-acts{grid-column:1/-1;display:flex;gap:8px;align-items:center}
+.pm .pm-acts button{flex:1;min-height:44px;background:rgb(255 255 255/.1);border:0;color:#ffffff;border-radius:12px}
+.pm .pm-acts .ov-icon{flex:none;width:44px;height:44px;border-radius:50%;padding:0;display:grid;place-items:center}
+html.menu-open{overflow:hidden}
+@keyframes pmfade{from{opacity:0}}
+
+/* tablets and wider: sidebar replaces the floating dock */
+@media(min-width:768px) and (max-width:999.98px){
+  .ov-side{width:220px}
+  main.ov-main{margin:0 0 0 220px!important;padding:20px 22px 40px!important}
+  #toast{left:calc(50% + 110px)!important}
+}
+@media(min-width:768px){
   .ov-side{display:flex}
   main.ov-main{max-width:1440px;margin:0 0 0 248px;padding:22px 32px 48px}
   #nav{display:none}
@@ -96,3 +122,10 @@ html:root[data-mode="dark"]{--wash:#000000;--g:#1e2424;--g2:#1e2424;--sheen:line
 /* Any other charcoal panel would vanish on the charcoal page: make it black. */
 [data-mode="light"] .ov-main .hero:not(.ov-stat){background:#000000}/* Dark: buttons inside a charcoal card would vanish into it: make them black. */
 [data-mode="dark"] .ov-main .card button:not(.p):not(.on):not(.list button):not(.mosaic button):not(.photo){--g:#000000}
+
+/* ---------- installed app (iPhone / iPad home screen, desktop app window) ----------
+ * The status bar sits over the page there (viewport-fit=cover), so keep clear of the notch and the rounded corners. */
+body{padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)}
+.ov-side{padding-top:calc(22px + env(safe-area-inset-top,0px));padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+@media(display-mode:standalone){html,body{overscroll-behavior-y:none}button,nav{-webkit-user-select:none;user-select:none}}
+button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}

@@ -8,6 +8,9 @@ import "./styles/portal.css";
 
 loadMe();
 
+// Installable app (desktop, phone, iPad). Only in the built site, so local development is never cached.
+if (import.meta.env.PROD && "serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <BrowserRouter>

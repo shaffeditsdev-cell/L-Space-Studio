@@ -1,5 +1,6 @@
 // Line-icon paths and the rules that pick an icon from text, ported from the original.
 export const ICON={
+menu:"M4 7h16M4 12h16M4 17h16",close:"M6 6l12 12M18 6L6 18",
 home:"M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6",
 leads:"M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3 20c0-3.5 2.700-6 6-6s6 2.500 6 6M18 8v6M15 11h6",
 projects:"M4 21V5l8-2v18M12 8l8 2v11M2 21h20M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2",
