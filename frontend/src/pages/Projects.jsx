@@ -4,7 +4,7 @@ import { go } from "../lib/nav.js";
 import { toast, party } from "../lib/fx.js";
 import { H2, JobTitle, Ring, Seg, In } from "../components/ui.jsx";
 import { STAGES, SPLIT, K, rs, dmy, short, totals, paid, spentOn, live, todo, pct, dueIn, today } from "../lib/core.js";
-import { openP, openQ, openI, convert, record, newTask, newBill, openSch, deleteJob } from "../store/actions.jsx";
+import { openP, openQ, openI, convert, record, newTask, newBill, openSch, deleteJob, removeAt } from "../store/actions.jsx";
 import { DeleteButton, confirmDelete } from "../components/Sheet.jsx";
 import { useLogins } from "../lib/logins.js";
 import { newClient } from "./Logins.jsx";
@@ -18,7 +18,7 @@ export function BillRow({ b }) {
     <span>{short(b.v)}<small style={{ display: "block" }}>{b.what || "Bill"} · {short(jobs[b.job]?.name || "")}{b.due ? " · due " + dmy(b.due) : ""}</small></span>
     <span style={{ textAlign: "right" }}><strong>{rs(b.a)}</strong><br />
       {b.paid ? <button onClick={() => { b.paid = false; commit(); }}>Paid ✓</button> : <button className="p" onClick={() => { b.paid = true; toast("Marked paid"); commit(); }}>Mark paid</button>}
-      <br /><DeleteButton small onClick={() => confirmDelete({ title: "Delete bill?", text: `${short(b.name || b.v)} · ${rs(b.a)} will be removed from bill storage and the money totals.`, yes: "Delete bill", onYes: () => { const n = db.bills.indexOf(b); if (n >= 0) db.bills.splice(n, 1); ui.billSel = {}; toast("Bill deleted"); } })}>Delete</DeleteButton>
+      <br /><DeleteButton small onClick={() => confirmDelete({ title: "Delete bill?", text: `${short(b.name || b.v)} · ${rs(b.a)} will be removed from bill storage and the money totals.`, yes: "Delete bill", onYes: () => { const n = db.bills.indexOf(b); if (n >= 0) removeAt(db.bills, n, "Bill deleted"); ui.billSel = {}; } })}>Delete</DeleteButton>
     </span>
   </div>;
 }

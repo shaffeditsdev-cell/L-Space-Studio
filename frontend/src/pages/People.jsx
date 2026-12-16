@@ -1,7 +1,7 @@
 import { ui, useStore, commit } from "../store/db.js";
 import { H2, Seg } from "../components/ui.jsx";
 import { rs, short, sum, dueIn, live, todo } from "../lib/core.js";
-import { newLead, newPerson, openP } from "../store/actions.jsx";
+import { newLead, newPerson, openP, removeAt } from "../store/actions.jsx";
 import Logins from "./Logins.jsx";
 import Sharing from "./Sharing.jsx";
 import Clients, { openClient } from "./Clients.jsx";
@@ -22,7 +22,7 @@ function DocsButton({ p, kind }) {
 }
 
 /** Removes a vendor or team member from the list. Their bills and tasks keep the name as written. */
-const delPerson = (list, k, kind) => confirmDelete({ title: `Delete ${kind}?`, text: `${short(list[k].n)} will be removed from ${kind == "vendor" ? "Vendors" : "Team"}. Bills and tasks that mention them are kept.`, yes: `Delete ${kind}`, onYes: () => { list.splice(k, 1); toast(kind[0].toUpperCase() + kind.slice(1) + " deleted"); } });
+const delPerson = (list, k, kind) => confirmDelete({ title: `Delete ${kind}?`, text: `${short(list[k].n)} will be removed from ${kind == "vendor" ? "Vendors" : "Team"}. Bills and tasks that mention them are kept.`, yes: `Delete ${kind}`, onYes: () => removeAt(list, k, kind[0].toUpperCase() + kind.slice(1) + " deleted") });
 
 const Row = ({ n, sub, right }) => (
   <div className="line">

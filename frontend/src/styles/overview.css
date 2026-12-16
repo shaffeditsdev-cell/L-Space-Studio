@@ -147,3 +147,13 @@ button.del:hover{background:#ee3482;color:#ffffff}
 button.del.sm{padding:5px 10px;font-size:12.5px;border-radius:10px}
 button.del.sm .ic{width:14px;height:14px}
 [data-mode="light"] .ov-main button.del:not(:hover){color:#ee3482}
+
+/* ---------- "Deleted · Undo" bar ---------- */
+#undo{position:fixed;z-index:10;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:10px;padding:8px 8px 8px 18px;border-radius:99px;background:#000000;color:#ffffff;box-shadow:0 12px 30px rgb(0 0 0/.45);font-weight:600;white-space:nowrap;overflow:hidden;animation:up .25s;max-width:calc(100vw - 24px)}
+#undo span{overflow:hidden;text-overflow:ellipsis}
+#undo .undo-b{background:#ee3482;border:0;color:#ffffff;border-radius:99px;padding:8px 18px;font-weight:700}
+#undo .undo-x{background:none;border:0;color:rgb(255 255 255/.7);font-size:20px;line-height:1;padding:6px 10px;border-radius:99px}
+#undo i{position:absolute;left:0;bottom:0;height:3px;width:100%;background:#ee3482;transform-origin:left;animation:undo-t linear forwards}
+@keyframes undo-t{to{transform:scaleX(0)}}
+@media(min-width:768px){#undo{bottom:28px;left:calc(50% + 110px)}}
+@media(min-width:1000px){#undo{left:calc(50% + 124px)}}

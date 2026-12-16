@@ -4,6 +4,7 @@ import { db, ui, commit } from "./db.js";
 import { go } from "../lib/nav.js";
 import { toast, party } from "../lib/fx.js";
 import { openForm, confirmDelete } from "../components/Sheet.jsx";
+import { offerUndo } from "../lib/undo.js";
 import { Inp, Opt } from "../components/formFields.jsx";
 import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, SPLIT, totals, paid, r2 } from "../lib/core.js";
 import { autoPlan } from "../lib/schedule.js";
@@ -19,10 +20,24 @@ export function openL(i) { go("/leads/" + i); }
 /** Deletes project/lead i with its quotation, invoice, schedule, tasks and notes.
  * Bills and design presentations that pointed at it are kept, filed under General; later indexes shift down by one. */
 export function removeJob(i) {
-  db.jobs.splice(i, 1);
-  const fix = (x) => { if (!x || x.job == null || +x.job < 0) return; if (+x.job == i) x.job = -1; else if (+x.job > i) x.job = +x.job - 1; };
+  const [gone] = db.jobs.splice(i, 1), moved = [];
+  const fix = (x) => { if (!x || x.job == null || +x.job < 0) return; if (+x.job == i) { x.job = -1; moved.push(x); } else if (+x.job > i) x.job = +x.job - 1; };
   db.bills.forEach(fix); db.decks.forEach(fix);
   commit();
+  /** Undo: put the project back at its place and re-link everything that pointed at it. */
+  return () => {
+    const at = Math.min(i, db.jobs.length);
+    const up = (x) => { if (x && x.job != null && +x.job >= at) x.job = +x.job + 1; };
+    db.bills.forEach(up); db.decks.forEach(up);
+    db.jobs.splice(at, 0, gone);
+    moved.forEach((x) => { if (+x.job < 0) x.job = at; });
+  };
+}
+
+/** Removes list[k] and offers Undo, which puts it back at the same place. */
+export function removeAt(list, k, text) {
+  const [x] = list.splice(k, 1);
+  offerUndo(text, () => list.splice(Math.min(k, list.length), 0, x));
 }
 
 /** Leave the open screen first (screens find records by position), then delete once it has gone. */
@@ -37,18 +52,21 @@ export function deleteQuote(i, after) {
     text: `${j.q.no} for ${j.q.client || j.name} will be removed${j.stage >= 4 ? ". The project stays, but its payment amounts came from this quotation" : ""}.`,
     also: j.stage < 4 ? `Also delete the lead "${j.name}" (notes and documents list)` : null,
     yes: "Delete quotation",
-    onYes: (all) => later(after, () => { if (all) removeJob(i); else { delete j.q; if (j.stage == 3) j.stage = 2; } toast(all ? "Quotation and lead deleted" : "Quotation deleted"); }),
+    onYes: (all) => later(after, () => {
+      if (all) offerUndo("Quotation and lead deleted", removeJob(i));
+      else { const q = j.q, st = j.stage; delete j.q; if (j.stage == 3) j.stage = 2; offerUndo("Quotation deleted", () => { j.q = q; j.stage = st; }); }
+    }),
   });
 }
 export function deleteInvoice(i, after) {
   const j = db.jobs[i]; if (!j?.inv) return;
   confirmDelete({ title: "Delete invoice?", text: `${j.inv.no} for ${j.inv.client || j.name} will be removed. The quotation and the project stay.`, yes: "Delete invoice",
-    onYes: () => later(after, () => { delete j.inv; toast("Invoice deleted"); }) });
+    onYes: () => later(after, () => { const v = j.inv; delete j.inv; offerUndo("Invoice deleted", () => { j.inv = v; }); }) });
 }
 export function deleteJob(i, kind, after) {
   const j = db.jobs[i]; if (!j) return;
   confirmDelete({ title: `Delete this ${kind}?`, text: `"${j.name}"${j.place ? " · " + j.place : ""} will be removed with its quotation, invoice, work schedule, tasks and notes. Bills for it are kept under General.`, yes: `Delete ${kind}`,
-    onYes: () => later(after, () => { removeJob(i); toast(kind[0].toUpperCase() + kind.slice(1) + " deleted"); }) });
+    onYes: () => later(after, () => offerUndo(kind[0].toUpperCase() + kind.slice(1) + " deleted", removeJob(i))) });
 }
 
 export function convert(i) { db.jobs[i].inv = invoiceFrom(i); commit(); openI(i); party(); toast("Invoice created"); }

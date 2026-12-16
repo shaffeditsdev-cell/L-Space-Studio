@@ -11,6 +11,7 @@ import { Account, AccountCard, openPassword } from "./Account.jsx";
 import { useAuth, signOut } from "../lib/auth.js";
 import { Toast } from "./Toast.jsx";
 import { InstallButton } from "./InstallButton.jsx";
+import { UndoBar } from "./UndoBar.jsx";
 import "../styles/overview.css";
 
 // [label, path, icon]
@@ -121,5 +122,6 @@ export default function Layout() {
     {menu && <PhoneMenu at={at} onGo={(p) => { setMenu(false); navigate(p); }} onClose={closeMenu} />}
     <Sheet />
     <Toast />
+    <UndoBar />
   </>;
 }
