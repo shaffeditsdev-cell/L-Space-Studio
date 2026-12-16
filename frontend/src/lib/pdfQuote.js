@@ -31,7 +31,7 @@ for(const l of title){need(13);text(l,L+26,y,{b:1,z:10});y-=13}y-=2;
 for(const[l,i]of pts){need(11);if(!i)box(L+27,y+2,2,2,pink);text(l,L+34,y,{z:8,c:mute});y-=11}
 y-=3;rule(y);y-=17}}
 const rows=sumRows(q,T),last=rows.pop();need(rows.length*16+90);
-for(const[a,b]of rows){text(a,330,y,{c:mute,z:9});text(b,R-10,y,{right:1,z:9});y-=16}
+for(const[a,b]of rows){const two=F.widthOfTextAtSize(a,9)>130&&a.includes(" & ");if(two){need(28);text(a.split(" & ")[0]+" &",330,y,{c:mute,z:9});y-=12}text(two?a.split(" & ")[1]:a,330,y,{c:mute,z:9});text(b,R-10,y,{right:1,z:9});y-=16}
 box(318,y-20,R-318,32,ink);text(last[0],330,y-8,{c:white,b:1,z:10});text("Rs. "+last[1],R-10,y-9,{c:white,b:1,z:14,right:1});y-=40;
 label("Amount in words",L,y);y-=13;para(words(T.t),{b:1});y-=14;
 if(inv){need(50);for(const[k,v]of[["Received",m(got)],["Balance due","Rs. "+m(r2(T.t-got))]]){text(k,L,y,{b:1,z:10});text(v,L+200,y,{b:1,z:10,right:1});y-=15}y-=8;if(q.bank){label("Payment details",L,y);y-=13;para(q.bank);y-=8}}else{need(90);label("Payment schedule",L,y);y-=12;SPLIT.forEach((p,i)=>{const x=L+i*169;box(x,y-52,161,56,blush);text(p+"%",x+10,y-16,{b:1,z:18,c:pink});text("Rs. "+m(T.t*p/100),x+10,y-31,{b:1,z:9.5});text(PHASES[i],x+10,y-43,{z:7.5,c:mute})});y-=74;

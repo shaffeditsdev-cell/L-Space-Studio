@@ -202,6 +202,7 @@ export function DocEditor({ inv }) {
       <div className="grid">
         <Sel label="Discount type" value={q.discType} options={[["%", "Percent"], ["₹", "Amount"]]} onChange={(v) => set("discType", v)} />
         {fld("Discount", "disc", q.disc, "number")}
+        {fld("Site Management & Handling Fee %", "fee", q.fee ?? 0, "number", { min: 0, step: "any" })}
       </div>
       {sumRows(q, T).map((x) => <div key={x[0]} className="row"><span>{x[0]}</span><strong>{x[1]}</strong></div>)}
       <small>{words(T.t)}</small>

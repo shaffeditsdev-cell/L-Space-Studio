@@ -114,7 +114,7 @@ export function teamAddDiary(u, jobId, text) {
 /* ---------- client: only projects shared with them, only the categories turned on ----------
  * Each block is added only when its visibility switch is on for this client and project.
  * Anything not switched on is never sent, so hiding is decided here and not in the browser. */
-const DOC_FIELDS = ["no", "rev", "date", "expiry", "state", "client", "addr", "gstin", "subject", "discType", "disc", "notes", "terms", "bank"];
+const DOC_FIELDS = ["no", "rev", "date", "expiry", "state", "client", "addr", "gstin", "subject", "discType", "disc", "fee", "notes", "terms", "bank"];
 function cleanDoc(q) {
   const out = {};
   for (const k of DOC_FIELDS) if (q[k] != null) out[k] = q[k];
