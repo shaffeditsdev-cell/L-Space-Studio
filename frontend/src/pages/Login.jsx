@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { signIn, registerClient, setupStatus, setupAdmin, googleSignIn, request } from "../lib/auth.js";
 import { logoUrl } from "../lib/fx.js";
+import PasswordInput from "../components/PasswordInput.jsx";
 
 function Card({ intro, title, children }) {
   useEffect(() => { document.title = title + " · L-Space Studio"; }, [title]);
@@ -30,7 +31,7 @@ function SignInForm({ kind, after }) {
   }
   return <form onSubmit={submit}>
     <label>Email<input name="email" type="email" autoComplete="username" required autoFocus maxLength={200} /></label>
-    <label>Password<input name="password" type="password" autoComplete="current-password" required maxLength={200} /></label>
+    <label>Password<PasswordInput name="password" autoComplete="current-password" required maxLength={200} /></label>
     {err && <p className="warn" role="alert">{err}</p>}
     <p><button className="p" disabled={busy} style={{ width: "100%" }}>{busy ? "Signing in…" : "Sign in"}</button></p>
     <Forgot kind={kind} />
@@ -62,8 +63,8 @@ function CreateAccountForm() {
   return <form onSubmit={submit}>
     <label>Your name<input name="name" autoComplete="name" required autoFocus maxLength={80} /></label>
     <label>Email<input name="email" type="email" autoComplete="email" required maxLength={200} /></label>
-    <label>Password (at least 8 characters)<input name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={200} /></label>
-    <label>Repeat password<input name="again" type="password" autoComplete="new-password" required minLength={8} maxLength={200} /></label>
+    <label>Password (at least 8 characters)<PasswordInput name="password" autoComplete="new-password" required minLength={8} maxLength={200} /></label>
+    <label>Repeat password<PasswordInput name="again" autoComplete="new-password" required minLength={8} maxLength={200} /></label>
     {err && <p className="warn" role="alert">{err}</p>}
     <p className="m">Once the studio links your project, you will see its progress, designs and invoices here.</p>
     <p><button className="p" disabled={busy} style={{ width: "100%" }}>{busy ? "Creating account…" : "Create account"}</button></p>
@@ -86,9 +87,9 @@ function CreateAdminForm({ tokenRequired }) {
     <p className="m" style={{ marginTop: 0 }}>Set up the studio's admin account. This is only possible once. After that, team logins are added by the admin in People › Logins.</p>
     <label>Your name<input name="name" autoComplete="name" required autoFocus maxLength={80} /></label>
     <label>Email<input name="email" type="email" autoComplete="email" required maxLength={200} /></label>
-    <label>Password (at least 8 characters)<input name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={200} /></label>
-    <label>Repeat password<input name="again" type="password" autoComplete="new-password" required minLength={8} maxLength={200} /></label>
-    {tokenRequired && <label>Setup code (from the server's .env)<input name="token" type="password" autoComplete="off" required /></label>}
+    <label>Password (at least 8 characters)<PasswordInput name="password" autoComplete="new-password" required minLength={8} maxLength={200} /></label>
+    <label>Repeat password<PasswordInput name="again" autoComplete="new-password" required minLength={8} maxLength={200} /></label>
+    {tokenRequired && <label>Setup code (from the server's .env)<PasswordInput name="token" autoComplete="off" required /></label>}
     {err && <p className="warn" role="alert">{err}</p>}
     <p><button className="p" disabled={busy} style={{ width: "100%" }}>{busy ? "Creating account…" : "Create admin account"}</button></p>
   </form>;
