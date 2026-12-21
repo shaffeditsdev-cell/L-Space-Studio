@@ -2,6 +2,8 @@
 // Kept identical so the client portal shows the same numbers as the studio app. Change both together.
 export const STAGES = ["Lead", "Call done", "Site visit", "Quoted", "Approved", "Advance paid", "Mid payment paid", "Handed over"];
 export const SPLIT = [50, 40, 10];
+export const splitOf = (q) => (q && Array.isArray(q.split) && q.split.length == 3 ? q.split.map((v) => +v || 0) : SPLIT);
+export const jobSplit = (j) => splitOf(j && (j.inv || j.q));
 export const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export const FEE_PCT = 9, FEE_GST = 18;
@@ -12,6 +14,7 @@ export function calc(q) {
   const fee = r2((sub * (+q.fee || 0)) / 100);
   all.forEach((x) => (by[x.gst] = (by[x.gst] || 0) + r2(x.qty * x.rate)));
   const tax = [];
+  if (q.noTax) return { sub, fee, d, tax, t: r2(sub + fee - d) };
   for (const g in by) {
     if (!+g && g != FEE_GST) continue;
     const base = r2(by[g] * (sub ? 1 - d / sub : 1) + (g == FEE_GST ? fee : 0));
@@ -23,7 +26,12 @@ export function calc(q) {
   return { sub, fee, d, tax, t: r2(sub + fee - d + tax.reduce((a, x) => a + x[1], 0)) };
 }
 export const totals = (j) => { const d = j.inv || j.q; return d ? calc(d) : { t: 0 }; };
-export const paid = (j) => j.inv && j.inv.received != null ? j.inv.received : j.got != null ? j.got : (totals(j).t * (j.stage >= 7 ? 100 : j.stage >= 6 ? 90 : j.stage >= 5 ? 50 : 0)) / 100;
+export const paid = (j) => {
+  const l = Array.isArray(j.pay) ? j.pay : [];
+  if (l.length) return r2(l.reduce((a, p) => a + (+p.amount || 0), 0));
+  const s = jobSplit(j);
+  return j.inv && j.inv.received != null ? j.inv.received : j.got != null ? j.got : (totals(j).t * (j.stage >= 7 ? 100 : j.stage >= 6 ? s[0] + s[1] : j.stage >= 5 ? s[0] : 0)) / 100;
+};
 export const pct = (j) => { const l = j.todo || []; return j.stage >= 7 ? 100 : j.stage < 4 ? 0 : Math.round((l.filter((t) => t.done).length / Math.max(1, l.length)) * 100); };
 
 const DAY = 864e5, dnum = (s) => Math.round(Date.parse(s + "T00:00:00Z") / DAY);

@@ -1,4 +1,4 @@
-// Client dashboard: a client-specific view of the L-Space Studio dashboard. Same frame, dock, cards and icons
+// Client dashboard: a client-specific view of the LSPACE Studio dashboard. Same frame, dock, cards and icons
 // as the studio app, filled only with what the admin has shared with this account.
 // Everything comes from GET /api/client/overview, which the server builds from this client's shared projects and
 // the categories switched on for each one. Nothing here can change data: the client API is read-only.
@@ -235,7 +235,7 @@ const NAV = [["Home", "/client/dashboard", "home"], ["Projects", "/client/projec
 export default function ClientApp() {
   const d = useClient(), navigate = useNavigate(), { pathname } = useLocation();
   useEffect(() => {
-    document.title = "L-Space Studio";
+    document.title = "LSPACE Studio";
     load();
     const t = setInterval(load, 20000);
     addEventListener("focus", load);
@@ -245,7 +245,7 @@ export default function ClientApp() {
   const at = (NAV.slice(1).find(([, p]) => pathname.startsWith(p)) || NAV[0])[0];
   return <>
     <main>
-      <header><img src={logoUrl} alt="L-Space" width="52" height="52" /><div><h1>L-Space Studio</h1><small>Client dashboard</small></div><Account /></header>
+      <header><img src={logoUrl} alt="L-Space" width="52" height="52" /><div><h1>LSPACE Studio</h1><small>Client dashboard</small></div><Account /></header>
       <div id="view" className="enter" key={pathname}>
         {!d ? (err ? <div className="card"><p>{err}</p><button className="p" onClick={load}>Try again</button></div> : <p className="m pulse" role="status">Loading…</p>) :
           <Routes>

@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { logoUrl } from "../lib/fx.js";
 
 export default function NotFound({ inline }) {
-  useEffect(() => { if (!inline) document.title = "Page not found · L-Space Studio"; }, [inline]);
+  useEffect(() => { if (!inline) document.title = "Page not found · LSPACE Studio"; }, [inline]);
   const card = <div className="card" style={{ textAlign: "center" }}>
     {!inline && <img src={logoUrl} alt="L-Space" width="52" height="52" style={{ borderRadius: 14 }} />}
     <b className="n" style={{ fontSize: 48, margin: "8px 0 0" }}>404</b>

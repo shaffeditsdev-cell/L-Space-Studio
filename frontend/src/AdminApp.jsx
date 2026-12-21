@@ -8,6 +8,7 @@ import { ProjectList, ProjectDetail } from "./pages/Projects.jsx";
 import { DeckList, DeckDetail } from "./pages/Designs.jsx";
 import { ScheduleList, ScheduleDetail } from "./pages/Schedule.jsx";
 import { QuotationList, InvoiceList, DocEditor } from "./pages/Billing.jsx";
+import { PaymentList } from "./pages/Payments.jsx";
 import Money from "./pages/Money.jsx";
 import People from "./pages/People.jsx";
 import { startSync } from "./store/sync.js";
@@ -18,7 +19,7 @@ export default function AdminApp() {
   const [ready, setReady] = useState(false);
   const [err, setErr] = useState("");
   const load = () => { setErr(""); startSync().then(() => { startVoiceBar(); setReady(true); }, (e) => setErr(e.message)); };
-  useEffect(() => { document.title = "L-Space Studio"; load(); }, []);
+  useEffect(() => { document.title = "LSPACE Studio"; load(); }, []);
   if (err) return <main className="auth"><div className="card"><h2 style={{ marginTop: 0 }}>Could not load studio data</h2><p className="m">{err}</p><button className="p" onClick={load}>Try again</button></div></main>;
   if (!ready) return <Loading />;
   return (
@@ -37,6 +38,7 @@ export default function AdminApp() {
         <Route path="quotations/:id" element={<DocEditor inv={false} />} />
         <Route path="invoices" element={<InvoiceList />} />
         <Route path="invoices/:id" element={<DocEditor inv={true} />} />
+        <Route path="payments" element={<PaymentList />} />
         <Route path="money" element={<Money />} />
         <Route path="people" element={<People />} />
         <Route path="*" element={<Navigate to="/" replace />} />

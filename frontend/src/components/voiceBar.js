@@ -15,8 +15,21 @@ export function startVoiceBar() {
   const [mic, fix, un] = bar.querySelectorAll("button"), msg = bar.querySelector("span"), say = (t) => { msg.textContent = t; place(); };
   const writable = (e) => e && (e.tagName == "TEXTAREA" || (e.tagName == "INPUT" && ["text", "search", "tel", "email", "number"].includes(e.type))) && !e.readOnly && !e.disabled;
   const isText = (e) => e.tagName == "TEXTAREA" || e.type == "text" || e.type == "search";
+  const phone = () => matchMedia("(max-width: 767px)").matches;
+  /** On phones the keyboard takes the bottom of the screen: the visual viewport ends where it starts. */
+  const kbGap = () => { const v = window.visualViewport; return v ? innerHeight - (v.offsetTop + v.height) : 0; };
   function place() {
+    document.body.classList.toggle("kb-open", phone() && kbGap() > 80);
     if (bar.hidden || !field?.isConnected) return;
+    if (phone()) {
+      // Phones: docked at the bottom, centred, just above the keyboard (or above the menu dock when no keyboard shows).
+      bar.classList.add("vdock");
+      const v = window.visualViewport, bottom = v ? v.offsetTop + v.height : innerHeight, kb = kbGap() > 80;
+      bar.style.top = Math.max(6, bottom - bar.offsetHeight - (kb ? 10 : 84)) + "px";
+      bar.style.left = "50%";
+      return;
+    }
+    bar.classList.remove("vdock");
     const r = field.getBoundingClientRect(), h = bar.offsetHeight, below = r.bottom + 6 + h < innerHeight - 90;
     bar.style.top = Math.max(6, below ? r.bottom + 6 : r.top - h - 6) + "px";
     bar.style.left = Math.max(8, Math.min(innerWidth - bar.offsetWidth - 8, r.right - bar.offsetWidth)) + "px";
@@ -98,4 +111,7 @@ export function startVoiceBar() {
   document.addEventListener("focusout", () => { hideT = setTimeout(() => { if (!on && !writable(document.activeElement)) { bar.hidden = true; field = null; } }, 200); });
   addEventListener("scroll", place, true);
   addEventListener("resize", place);
+  window.visualViewport?.addEventListener("resize", place);
+  window.visualViewport?.addEventListener("scroll", place);
+  document.addEventListener("focusout", () => setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) document.body.classList.remove("kb-open"); }, 300));
 }

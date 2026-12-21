@@ -7,10 +7,10 @@ import { logoUrl } from "../lib/fx.js";
 import PasswordInput from "../components/PasswordInput.jsx";
 
 function Card({ intro, title, children }) {
-  useEffect(() => { document.title = title + " · L-Space Studio"; }, [title]);
+  useEffect(() => { document.title = title + " · LSPACE Studio"; }, [title]);
   return <main className="auth">
     <div className="card">
-      <header><img src={logoUrl} alt="L-Space" width="52" height="52" /><div><h1>L-Space Studio</h1><small>{intro}</small></div></header>
+      <header><img src={logoUrl} alt="L-Space" width="52" height="52" /><div><h1>LSPACE Studio</h1><small>{intro}</small></div></header>
       <h2 style={{ marginTop: 6 }}>{title}</h2>
       {children}
     </div>

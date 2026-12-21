@@ -103,12 +103,12 @@ const NAV = [["Home", "/", "home"], ["Projects", "/work", "projects"]];
 
 export default function TeamApp() {
   const { data: d, err: e } = useTeam(), navigate = useNavigate(), { pathname } = useLocation();
-  useEffect(() => { document.title = "L-Space Studio"; startVoiceBar(); load(); const t = setInterval(load, 30000); addEventListener("focus", load); return () => { clearInterval(t); removeEventListener("focus", load); }; }, []);
+  useEffect(() => { document.title = "LSPACE Studio"; startVoiceBar(); load(); const t = setInterval(load, 30000); addEventListener("focus", load); return () => { clearInterval(t); removeEventListener("focus", load); }; }, []);
   useEffect(() => { scrollTo(0, 0); }, [pathname]);
   const at = pathname.startsWith("/work") ? "Projects" : "Home";
   return <>
     <main>
-      <header><img src={logoUrl} alt="L-Space" width="52" height="52" /><div><h1>L-Space Studio</h1><small>Team workspace</small></div><Account /></header>
+      <header><img src={logoUrl} alt="L-Space" width="52" height="52" /><div><h1>LSPACE Studio</h1><small>Team workspace</small></div><Account /></header>
       <div id="view" className="enter" key={pathname}>
         {!d ? (e ? <div className="card"><p>{e}</p><button className="p" onClick={load}>Try again</button></div> : <p className="m pulse">Loading…</p>) :
           <Routes>

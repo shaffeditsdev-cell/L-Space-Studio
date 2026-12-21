@@ -23,6 +23,14 @@ export const TERMS = [
 ];
 
 export const GST = 18, SPLIT = [50, 40, 10];
+/** Standard SAC code for LSPACE work (interior design services). Hidden on documents unless "Show HSN/SAC" is ticked. */
+export const HSN = "998391";
+export const PAY_MODES = ["UPI", "Bank transfer", "Cash", "Cheque", "Card", "Other"];
+/** Payment split of a quotation/invoice (Advance, Running, Final %), 50/40/10 unless changed on the document. */
+export const splitOf = (q) => (q && Array.isArray(q.split) && q.split.length == 3 ? q.split.map((v) => +v || 0) : SPLIT);
+export const jobSplit = (j) => splitOf(j && (j.inv || j.q));
+/** Payments recorded on the Payments page. */
+export const payments = (j) => (Array.isArray(j.pay) ? j.pay : []);
 export const TASKS = [["Final drawings", "Designer"], ["Material order", "Purchase"], ["Carpentry", "Site supervisor"], ["Finishing and handover", "Site supervisor"]];
 export const UNITS = ["sqft", "rft", "nos", "lot", "sqm", "job"];
 export const PHASES = ["On confirmation of order", "At about 50% completion", "At 90%, before handover"];
@@ -63,7 +71,7 @@ export function planBoxes(v) {
 }
 
 /* ---------- quotations and invoices ---------- */
-export const item = (k, qty) => { const x = db.lib[k]; return { title: x.t, desc: x.d, unit: x.u, qty, rate: x.r, gst: 18, hsn: "", meas: "" }; };
+export const item = (k, qty) => { const x = db.lib[k]; return { title: x.t, desc: x.d, unit: x.u, qty, rate: x.r, gst: 18, hsn: HSN, meas: "" }; };
 
 export function newQuote(i, demo) {
   const j = db.jobs[i];
@@ -71,7 +79,7 @@ export function newQuote(i, demo) {
     no: "LS-QT-DRAFT-" + (i + 1), rev: 0, date: today(), expiry: today(5), state: "33", client: j.name, addr: j.place, gstin: "",
     subject: "Proposed estimated quote including all the scopes for " + j.place,
     sections: demo ? [{ name: "Carpentry work", items: Object.keys(ITEMS).map((k, n) => item(k, [1, 172, 21, 90, 3, 120, 12][n])) }] : [{ name: "Carpentry work", items: [] }],
-    discType: "%", disc: 0, fee: FEE_PCT,
+    discType: "%", disc: 0, fee: FEE_PCT, split: [...SPLIT], noTax: false, hideGstin: false, showHsn: false,
     notes: "We truly appreciate the opportunity to work with you and look forward to doing business together. Please review the terms and conditions on the page below.",
     terms: TERMS.map(([h, l]) => h + ":\n" + l.map((t) => "- " + t).join("\n")).join("\n\n"),
     history: [],
@@ -86,6 +94,8 @@ export function calc(q) {
   const fee = r2((sub * (+q.fee || 0)) / 100);
   all.forEach((x) => (by[x.gst] = (by[x.gst] || 0) + r2(x.qty * x.rate)));
   const tax = [];
+  // "Charge GST" switched off on this document: no CGST/SGST/IGST at all.
+  if (q.noTax) return { sub, fee, d, tax, t: r2(sub + fee - d) };
   for (const g in by) {
     if (!+g && g != FEE_GST) continue;
     const base = r2(by[g] * (sub ? 1 - d / sub : 1) + (g == FEE_GST ? fee : 0));
@@ -100,7 +110,12 @@ export function totals(j) { const d = j.inv || j.q; return d ? calc(d) : { t: 0 
 export const feeLabel = (q) => "Site Management & Handling Fee " + (+q.fee || 0) + "%";
 export const sumRows = (q, T) => [["Sub Total", m(T.sub)], ...(T.fee ? [[feeLabel(q), m(T.fee)]] : []), ...(T.d ? [["Discount", "-" + m(T.d)]] : []), ...(T.d || T.fee ? [["Taxable Value", m(r2(T.sub + T.fee - T.d))]] : []), ...T.tax.map((x) => [x[0] + " on " + m(x[2]), m(x[1])]), ["Grand Total", m(T.t)]];
 export const sectionTotal = (s) => s.items.reduce((v, x) => v + r2(x.qty * x.rate), 0);
-export const paid = (j) => j.inv && j.inv.received != null ? j.inv.received : j.got != null ? j.got : (totals(j).t * (j.stage >= 7 ? 100 : j.stage >= 6 ? 90 : j.stage >= 5 ? 50 : 0)) / 100;
+export const paid = (j) => {
+  const l = payments(j);
+  if (l.length) return r2(l.reduce((a, p) => a + (+p.amount || 0), 0));
+  const s = jobSplit(j);
+  return j.inv && j.inv.received != null ? j.inv.received : j.got != null ? j.got : (totals(j).t * (j.stage >= 7 ? 100 : j.stage >= 6 ? s[0] + s[1] : j.stage >= 5 ? s[0] : 0)) / 100;
+};
 export const termBlocks = (t) => t.split(/\n\s*\n/).map((b) => b.split("\n").filter((l) => l.trim())).filter((b) => b.length).map((b) => (b[0].endsWith(":") ? [b[0].slice(0, -1), b.slice(1)] : ["", b]));
 export const snap = (q) => JSON.parse(JSON.stringify({ ...q, history: [] }));
 export const tagOf = (j) => (j.stage >= 4 ? "Approved" : j.stage == 3 ? "Sent" : "Draft");

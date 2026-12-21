@@ -6,7 +6,7 @@ import { toast, party } from "../lib/fx.js";
 import { openForm, confirmDelete } from "../components/Sheet.jsx";
 import { offerUndo } from "../lib/undo.js";
 import { Inp, Opt } from "../components/formFields.jsx";
-import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, SPLIT, totals, paid, r2 } from "../lib/core.js";
+import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, totals, paid, r2, payments, jobSplit } from "../lib/core.js";
 import { autoPlan } from "../lib/schedule.js";
 
 /** The document being edited: the quotation of job i (created on first open) or its invoice. */
@@ -71,9 +71,36 @@ export function deleteJob(i, kind, after) {
 
 export function convert(i) { db.jobs[i].inv = invoiceFrom(i); commit(); openI(i); party(); toast("Invoice created"); }
 export function approve(i) { db.jobs[i].stage = 4; party(); toast("Approved. Project is on!"); commit(); }
+/** Next receipt number across all projects: LS-RC-0001, LS-RC-0002… */
+export function nextReceiptNo() {
+  let n = 0;
+  db.jobs.forEach((j) => payments(j).forEach((p) => { const k = +String(p.no || "").replace(/\D/g, ""); if (k > n) n = k; }));
+  return "LS-RC-" + String(n + 1).padStart(4, "0");
+}
+/** Records a payment on a project. Money received before payments were tracked becomes one opening entry,
+ *  so the received total never drops. Moves the stage on when a milestone is covered (never to Handed over). */
+export function addPayment(i, p) {
+  const j = db.jobs[i];
+  if (!Array.isArray(j.pay)) j.pay = [];
+  if (!j.pay.length) { const before = j.stage >= 4 ? r2(paid(j)) : 0; if (before > 0) j.pay.push({ no: "", date: "", amount: before, mode: "", towards: "Earlier", ref: "", note: "Received before payments were tracked here" }); }
+  const entry = { no: nextReceiptNo(), date: p.date || today(), amount: r2(+p.amount || 0), mode: p.mode || "", towards: p.towards || "", ref: p.ref || "", note: p.note || "" };
+  j.pay.push(entry);
+  const t = totals(j).t, got = paid(j), s = jobSplit(j);
+  if (j.inv) j.inv.received = got; j.got = got;
+  if (t > 0) { if (j.stage == 4 && got >= (t * s[0]) / 100 - 0.5) j.stage = 5; if (j.stage == 5 && got >= (t * (s[0] + s[1])) / 100 - 0.5) j.stage = 6; }
+  commit();
+  return entry;
+}
+export function removePayment(i, k) {
+  const j = db.jobs[i];
+  const sync = () => { const got = paid(j); j.got = got; if (j.inv) j.inv.received = got; };
+  const [x] = j.pay.splice(k, 1); sync(); commit();
+  offerUndo("Payment deleted", () => { j.pay.splice(Math.min(k, j.pay.length), 0, x); sync(); });
+}
 export function record(i, k) {
-  const j = db.jobs[i], t = totals(j).t, n = Math.min(t, r2(paid(j) + (t * SPLIT[k]) / 100));
-  j.got = n; if (j.inv) j.inv.received = n; j.stage++; commit();
+  const j = db.jobs[i], t = totals(j).t, s = jobSplit(j), amount = Math.max(0, Math.min(r2((t * s[k]) / 100), r2(t - paid(j))));
+  addPayment(i, { amount, towards: ["Advance", "Running", "Final"][k] });
+  if (j.stage < 5 + k) j.stage = 5 + k; commit();
 }
 export function toInvoice(i) {
   const j = db.jobs[i];

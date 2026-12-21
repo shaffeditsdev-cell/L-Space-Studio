@@ -5,7 +5,7 @@ import { toast, pdfCanvases, toJpeg } from "../lib/fx.js";
 import { aiAvailable, aiJson } from "../lib/api.js";
 import { Chip, AutoIco } from "../components/ui.jsx";
 import { openSheet, closeSheet } from "../components/Sheet.jsx";
-import { item, m, UNITS } from "../lib/core.js";
+import { item, m, UNITS, HSN } from "../lib/core.js";
 import { PACKS, norm, findKey, keys, categories, addToLib, learn } from "../lib/catalog.js";
 
 export function ItemPicker({ a, q }) {
@@ -31,7 +31,7 @@ export function ItemPicker({ a, q }) {
   const addBlank = () => {
     closeSheet();
     const l = q.sections[a].items;
-    l.push({ title: "", desc: "", unit: "sqft", qty: 0, rate: 0, gst: 18, hsn: "", meas: "" });
+    l.push({ title: "", desc: "", unit: "sqft", qty: 0, rate: 0, gst: 18, hsn: HSN, meas: "" });
     ui.open = a + "-" + (l.length - 1);
     commit();
   };

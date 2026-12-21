@@ -1,7 +1,7 @@
 // Design presentation PDF, ported line for line from the original buildDeck().
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { db } from "../store/db.js";
-import { calc, sumRows, m, r2, dmy, SPLIT } from "./core.js";
+import { calc, sumRows, m, r2, dmy, splitOf } from "./core.js";
 import { getLogoBytes } from "./fx.js";
 import { IMG, loadImgs } from "./images.js";
 
@@ -38,7 +38,7 @@ const job=jobs[d.job],q=job&&(job.inv||job.q);
 if(d.price&&q&&calc(q).t>0){const T=calc(q);head("Price summary",q.no);let y=H-130;for(const s of q.sections.filter(s=>s.items.length).slice(0,9)){text(s.name,40,y,13,{fit:380});text(m(s.items.reduce((a,x)=>a+r2(x.qty*x.rate),0)),500,y,13,{right:1});box(40,y-9,460,1,soft);y-=26}
 for(const[a,b]of sumRows(q,T).slice(0,-1)){text(a,40,y,10,{c:mute});text(b,500,y,10,{right:1,c:mute});y-=15}
 box(560,250,360,190,ink);text("Grand total, including GST",588,400,12,{c:white});text("Rs. "+m(T.t),588,355,34,{b:1,c:white,fit:310});box(588,335,50,4,pink);para("Detailed item-wise quotation is shared separately.",588,300,300,11,{c:white});
-SPLIT.forEach((s,i)=>{const x=560+i*122;box(x,110,116,118,soft);text(s+"%",x+12,195,24,{b:1,c:pink});text(["Advance","Running","Final"][i],x+12,170,11,{b:1});text(m(T.t*s/100),x+12,140,10,{fit:96})})}
+splitOf(q).forEach((s,i)=>{const x=560+i*122;box(x,110,116,118,soft);text(s+"%",x+12,195,24,{b:1,c:pink});text(["Advance","Running","Final"][i],x+12,170,11,{b:1});text(m(T.t*s/100),x+12,140,10,{fit:96})})}
 head("Payments, timeline and warranty");const col=(x,t,list)=>{box(x,70,280,370,soft);box(x,436,280,4,pink);text(t,x+18,408,15,{b:1});let y=380;for(const l of list)y=para(l,x+18,y,244,12,{},84)-12};
 col(40,"Payments",["50% advance on confirmation of the order.","40% running payment at about 50% completion.","10% final payment at 90% completion, before handover."]);col(340,"Timeline",["Interior works: about 30 to 60 days from the purchase order, subject to site conditions and material availability.","Civil work timelines depend on scope."]);col(640,"Warranty",["2 years of basic maintenance.","10 years for manufacturing defects of BWP IS-710.","5 years for manufacturing defects of MR 303."]);
 page(ink);box(0,0,W,12,pink);text("Let's build your space.",60,340,40,{b:1,c:white});text("+91 7550221993   |   enquiries.lspace@gmail.com   |   www.lspace.in",60,300,13,{c:white});text("Chintadripet, Chennai 600002",60,278,13,{c:white});

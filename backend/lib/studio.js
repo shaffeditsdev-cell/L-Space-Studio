@@ -7,7 +7,7 @@
 //    onto the admin's document, so nobody's change is lost. Anything else is a conflict (409).
 import crypto from "node:crypto";
 import { jsonFile } from "./jsonFile.js";
-import { STAGES, SPLIT, r2, calc, totals, paid, pct, overall } from "./quoteMath.js";
+import { STAGES, r2, calc, totals, paid, pct, overall, jobSplit } from "./quoteMath.js";
 
 const store = jsonFile("studio.json", () => ({ rev: 0, data: null, ops: [] }));
 const KEEP_OPS = 500;
@@ -114,7 +114,7 @@ export function teamAddDiary(u, jobId, text) {
 /* ---------- client: only projects shared with them, only the categories turned on ----------
  * Each block is added only when its visibility switch is on for this client and project.
  * Anything not switched on is never sent, so hiding is decided here and not in the browser. */
-const DOC_FIELDS = ["no", "rev", "date", "expiry", "state", "client", "addr", "gstin", "subject", "discType", "disc", "fee", "notes", "terms", "bank"];
+const DOC_FIELDS = ["no", "rev", "date", "expiry", "state", "client", "addr", "gstin", "subject", "discType", "disc", "fee", "notes", "terms", "bank", "split", "noTax", "hideGstin", "showHsn"];
 function cleanDoc(q) {
   const out = {};
   for (const k of DOC_FIELDS) if (q[k] != null) out[k] = q[k];
@@ -135,9 +135,10 @@ export function clientView(u, shares, announcements, docsFor = () => []) {
     if (on.quotation && j.q) out.quotation = { doc: { ...cleanDoc(j.q), bank: undefined }, totals: calc(j.q) }; // bank details only travel with invoices/payments
     if (on.invoice && j.inv) out.invoice = { doc: cleanDoc(j.inv), totals: calc(j.inv), received: r2(paid(j)) };
     if (on.payments && j.stage >= 4) {
-      const T = totals(j), got = r2(paid(j));
+      const T = totals(j), got = r2(paid(j)), SPLIT = jobSplit(j);
       out.payments = {
         total: T.t, received: got, balance: Math.max(0, r2(T.t - got)), bank: j.inv?.bank || "", invoiceNo: j.inv?.no || "",
+        history: (Array.isArray(j.pay) ? j.pay : []).filter((p) => +p.amount).map((p) => ({ no: p.no || "", date: p.date || "", amount: +p.amount, mode: p.mode || "", towards: p.towards || "" })),
         milestones: ["Advance", "Running", "Final"].map((name, k) => ({ name, pct: SPLIT[k], amount: r2((T.t * SPLIT[k]) / 100), status: j.stage >= 5 + k ? "received" : j.stage == 4 + k ? "due" : "later" })),
       };
     }

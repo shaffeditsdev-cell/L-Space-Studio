@@ -4,15 +4,16 @@ import { db, ui, useStore, commit } from "../store/db.js";
 import { go } from "../lib/nav.js";
 import { toast, saveFile, logoUrl } from "../lib/fx.js";
 import { H2, Chip, JobTitle, Fld, AreaFld, Sel, DateFld, Area, In } from "../components/ui.jsx";
-import { openSheet, DeleteButton } from "../components/Sheet.jsx";
+import { openSheet, closeSheet, DeleteButton } from "../components/Sheet.jsx";
+import { BillingTabs, newPayment } from "./Payments.jsx";
 import { ItemPicker } from "./ItemLibrary.jsx";
 import { makeDoc } from "../lib/pdfQuote.js";
-import { calc, m, r2, dmy, words, sumRows, sectionTotal, termBlocks, snap, tagOf, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, PHASES } from "../lib/core.js";
+import { calc, m, r2, dmy, words, sumRows, sectionTotal, termBlocks, snap, tagOf, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, PHASES, HSN, splitOf, payments } from "../lib/core.js";
 import { getDoc, openQ, openI, convert, toInvoice, approve, newQuoteForm, deleteQuote, deleteInvoice } from "../store/actions.jsx";
 import { addToLib } from "../lib/catalog.js";
 import { Docs } from "../components/Docs.jsx";
 
-const Switcher = ({ at }) => <div className="seg">{[["/quotations", "Quotations"], ["/invoices", "Invoices"]].map(([p, t]) => <button key={p} className={at == p ? "on" : ""} onClick={() => go(p)}>{t}</button>)}</div>;
+const Switcher = BillingTabs;
 
 export function QuotationList() {
   const { jobs } = useStore();
@@ -68,18 +69,18 @@ function Total({ value }) {
 function Preview({ q, T, inv, got }) {
   let n = 0;
   return <div className="paper">
-    <div className="ph"><img src={logoUrl} alt="L-Space" width="76" /><address>Chintadripet, Chennai 600002<br />+91 7550221993<br />enquiries.lspace@gmail.com<br />www.lspace.in<br />GSTIN 33AAJFL6780H1Z2</address></div>
-    <div className="ttl">{inv ? "Tax invoice" : "Estimated quote"}<span>.</span></div>
+    <div className="ph"><img src={logoUrl} alt="L-Space" width="76" /><address>Chintadripet, Chennai 600002<br />+91 7550221993<br />enquiries.lspace@gmail.com<br />www.lspace.in{!q.hideGstin && <><br />GSTIN 33AAJFL6780H1Z2</>}</address></div>
+    <div className="ttl">{inv ? (q.noTax ? "Invoice" : "Tax invoice") : "Estimated quote"}<span>.</span></div>
     <div className="meta">
       <div><i>{inv ? "Invoice no" : "Quote no"}</i>{q.no}{q.rev ? " R" + q.rev : ""}</div><div><i>Date</i>{dmy(q.date)}</div>
       <div><i>{inv ? "Due date" : "Valid till"}</i>{dmy(q.expiry)}</div><div><i>Place of supply</i>{q.state == "33" ? "Tamil Nadu (33)" : "Outside Tamil Nadu"}</div>
     </div>
-    <div className="bill"><div><i>{inv ? "Billed to" : "Prepared for"}</i><b>{q.client}</b><br />{q.addr}{q.gstin && <><br />GSTIN {q.gstin}</>}</div><div className="amt"><i>Grand total</i><b>₹{m(T.t)}</b></div></div>
+    <div className="bill"><div><i>{inv ? "Billed to" : "Prepared for"}</i><b>{q.client}</b><br />{q.addr}{q.gstin && !q.hideGstin && <><br />GSTIN {q.gstin}</>}</div><div className="amt"><i>Grand total</i><b>₹{m(T.t)}</b></div></div>
     <p>{q.subject}</p>
     {q.sections.filter((s) => s.items.length).map((s, si) => <div key={si}>
       <div className="sh"><span>{s.name}</span><span>{m(sectionTotal(s))}</span></div>
       {s.items.map((x, xi) => <div key={xi} className="li"><em>{String(++n).padStart(2, "0")}</em><div>
-        <b>{x.title}</b>{x.hsn ? " · HSN " + x.hsn : ""}
+        <b>{x.title}</b>{q.showHsn ? " · HSN/SAC " + (x.hsn || HSN) : ""}
         <ul>{x.desc.split("\n").filter(Boolean).map((t, k) => <li key={k}>{t}</li>)}</ul>
         <div className="calc"><span>{m(x.qty)} {x.unit} × {m(x.rate)}</span><b>{m(r2(x.qty * x.rate))}</b></div>
       </div></div>)}
@@ -88,7 +89,7 @@ function Preview({ q, T, inv, got }) {
     {inv && <div className="sum"><div><span>Received</span><span>{m(got)}</span></div><div><span>Balance due</span><span>₹{m(r2(T.t - got))}</span></div></div>}
     <p><i>Amount in words</i>{words(T.t)}</p>
     {inv ? (q.bank ? <p><i>Payment details</i>{q.bank.split("\n").map((l, k) => <span key={k}>{k > 0 && <br />}{l}</span>)}</p> : null)
-      : <div className="pay">{SPLIT.map((p, i) => <div key={i}><b>{p}%</b>₹{m((T.t * p) / 100)}<i>{PHASES[i]}</i></div>)}</div>}
+      : <div className="pay">{splitOf(q).map((p, i) => <div key={i}><b>{p}%</b>₹{m((T.t * p) / 100)}<i>{PHASES[i]}</i></div>)}</div>}
     <p>{q.notes}</p>
     <div className="ttl sm">Terms<span>.</span></div>
     {termBlocks(q.terms).map(([h, l], k) => <div key={k}><i className="th">{h}</i><ul>{l.map((t, z) => <li key={z}>{t.replace(/^-\s*/, "")}</li>)}</ul></div>)}
@@ -129,6 +130,18 @@ export function DocEditor({ inv }) {
   const restore = (k) => { const h = q.history; j.q = { ...snap(h[k]), rev: q.rev + 1, history: [...h, snap(q)] }; commit(); };
   const resync = () => { const o = q; j.inv = { ...invoiceFrom(i), no: o.no, date: o.date, expiry: o.expiry, bank: o.bank, received: o.received }; commit(); toast("Items reloaded"); };
   const picker = (a) => openSheet(() => <ItemPicker a={a} q={q} />, "Item library");
+  /** Floating "+ Add work": straight to the library for one section, otherwise ask which section. */
+  const addWork = () => q.sections.length == 1 ? picker(0) : openSheet(function WhichSection() {
+    return <>
+      <div className="row"><h2 style={{ margin: 0 }}>Add work to…</h2><button onClick={closeSheet}>Close</button></div>
+      <div className="list card">{q.sections.map((s, a) => <button key={a} onClick={() => picker(a)}><span>{s.name || "Section " + (a + 1)}</span><small>{s.items.length} item{s.items.length == 1 ? "" : "s"}</small></button>)}</div>
+      <p><button onClick={() => { q.sections.push({ name: "New section", items: [] }); commit(); picker(q.sections.length - 1); }}>+ New work section</button></p>
+    </>;
+  }, "Add work");
+  /** Payment split (Advance / Running / Final %). The "Phase N - X%" lines in the terms follow it. */
+  const applySplit = (sp) => { q.split = sp; q.terms = String(q.terms || "").replace(/(Phase\s*([123])\s*[-–]\s*)\d+(?:\.\d+)?%/g, (all, pre, n) => pre + sp[n - 1] + "%"); commit(); };
+  const setSplit = (k, v) => { const sp = [...splitOf(q)]; sp[k] = Math.max(0, Math.min(100, +v || 0)); applySplit(sp); };
+  const flag = (k, v) => { q[k] = v; commit(); };
 
   const Actions = () => inv
     ? <p><button onClick={resync}>Reload items from quotation</button></p>
@@ -169,6 +182,13 @@ export function DocEditor({ inv }) {
       {area("Billing address", "addr", q.addr, 2)}
       {area("Subject", "subject", q.subject, 2)}
     </details>
+    <details className="card" {...details("tax")}>
+      <summary><strong>GST, GST numbers and HSN</strong><small> {q.noTax ? "No GST" : "GST on"} · GSTIN {q.hideGstin ? "hidden" : "shown"} · HSN {q.showHsn ? "shown" : "hidden"}</small></summary>
+      <label className="line check"><input type="checkbox" checked={!q.noTax} onChange={(e) => flag("noTax", !e.target.checked)} /><span>Charge GST (CGST + SGST, or IGST)<small> Untick for a bill without GST: the tax lines go and the total drops by the tax.</small></span></label>
+      <label className="line check"><input type="checkbox" checked={!q.hideGstin} onChange={(e) => flag("hideGstin", !e.target.checked)} /><span>Show GST numbers<small> LSPACE GSTIN and the client GSTIN on the document</small></span></label>
+      <label className="line check"><input type="checkbox" checked={!!q.showHsn} onChange={(e) => flag("showHsn", e.target.checked)} /><span>Show HSN/SAC codes<small> Next to each item. Standard code {HSN}.</small></span></label>
+      <p><button onClick={() => { q.sections.forEach((s) => s.items.forEach((x) => { x.hsn = HSN; })); commit(); toast("HSN/SAC " + HSN + " set on every item"); }}>Set HSN/SAC {HSN} on every item</button></p>
+    </details>
     {q.sections.map((s, a) => <div key={a}>
       <div className="row sec">{fld("Work section", `sections.${a}.name`, s.name)}<strong>₹{m(sectionTotal(s))}</strong></div>
       {s.items.map((x, b) => {
@@ -188,7 +208,7 @@ export function DocEditor({ inv }) {
             {planBoxes(x.meas).length > 0 && <div className="plan">{planBoxes(x.meas).map((r, k) => <div key={k} style={{ width: r.w, height: r.h }}>{r.label}</div>)}</div>}
             <div className="grid">
               <Sel label="GST %" value={x.gst} options={[0, 5, 12, 18, 28].map((g) => [g, g + "%"])} onChange={(v) => set(p + ".gst", +v)} />
-              {fld("HSN/SAC", p + ".hsn", x.hsn)}
+              {fld("HSN/SAC", p + ".hsn", x.hsn || HSN)}
             </div>
             <p><button onClick={() => move(a, b, -1)}>↑</button> <button onClick={() => move(a, b, 1)}>↓</button> <button onClick={() => dup(a, b)}>Duplicate</button> <button onClick={() => keep(a, b)}>Save to library</button> <button onClick={() => { s.items.splice(b, 1); ui.open = ""; commit(); }}>Delete</button></p>
           </details>
@@ -197,6 +217,7 @@ export function DocEditor({ inv }) {
       <p><button className="p" onClick={() => picker(a)}>+ Add work</button> {q.sections.length > 1 && !s.items.length && <button onClick={() => { q.sections.splice(a, 1); commit(); }}>Remove empty section</button>}</p>
     </div>)}
     <button onClick={() => { q.sections.push({ name: "New section", items: [] }); commit(); }}>+ Add work section (electrical, civil, painting…)</button>
+    <button className="fab-add" onClick={addWork} aria-label="Add work">+ Add work</button>
     <H2>Totals</H2>
     <div className="card">
       <div className="grid">
@@ -208,12 +229,18 @@ export function DocEditor({ inv }) {
       <small>{words(T.t)}</small>
       {inv && <>
         <H2>Payment</H2>
-        <label>Amount received<In type="number" min="0" step="any" value={paid(j)} onCommit={(v) => set("received", Math.max(0, +v))} /></label>
+        {payments(j).length
+          ? <div className="row"><span>Amount received ({payments(j).filter((x) => +x.amount).length} payment{payments(j).filter((x) => +x.amount).length == 1 ? "" : "s"})</span><strong>{m(paid(j))}</strong></div>
+          : <label>Amount received<In type="number" min="0" step="any" value={paid(j)} onCommit={(v) => set("received", Math.max(0, +v))} /></label>}
         <div className="row"><span>Balance due</span><strong>{m(r2(T.t - paid(j)))}</strong></div>
+        <p className="row"><button className="p" onClick={() => newPayment(i)}>+ Add payment</button><button onClick={() => { ui.payOpen = j.id; go("/payments"); }}>All payments and receipts</button></p>
         {area("Bank or UPI details (printed on the invoice)", "bank", q.bank || "", 3)}
       </>}
       <H2>Payment schedule</H2>
-      {["Advance", "Running", "Final"].map((p, k) => <div key={p} className="row"><span>{p} {SPLIT[k]}%</span><span>{m((T.t * SPLIT[k]) / 100)}</span></div>)}
+      <div className="grid three">{["Advance", "Running", "Final"].map((p, k) => <label key={p}>{p} %<In type="number" min="0" max="100" step="any" value={splitOf(q)[k]} onCommit={(v) => setSplit(k, v)} /></label>)}</div>
+      {["Advance", "Running", "Final"].map((p, k) => <div key={p} className="row"><span>{p} {splitOf(q)[k]}%</span><span>{m((T.t * splitOf(q)[k]) / 100)}</span></div>)}
+      {Math.round(splitOf(q).reduce((a, b) => a + b, 0) * 100) / 100 != 100 && <p className="warn" role="alert">The three parts add up to {Math.round(splitOf(q).reduce((a, b) => a + b, 0) * 100) / 100}%, not 100%.</p>}
+      {splitOf(q).join() != SPLIT.join() && <p><button onClick={() => { applySplit([...SPLIT]); }}>Back to {SPLIT.join(" / ")}</button></p>}
     </div>
     <details className="card">
       <summary><strong>Notes and terms</strong></summary>

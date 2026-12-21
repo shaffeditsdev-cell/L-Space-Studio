@@ -2,7 +2,7 @@
 // Data (/api) and private files (/uploads) always come from the server and are never stored here.
 // Pages: network first (so every update shows at once), the last copy only when offline.
 // /assets files have a hash in their name, so a stored copy never goes out of date.
-const CACHE = "ls-shell-v1";
+const CACHE = "ls-shell-v2";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);

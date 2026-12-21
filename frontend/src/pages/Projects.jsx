@@ -3,7 +3,7 @@ import { db, ui, useStore, commit } from "../store/db.js";
 import { go } from "../lib/nav.js";
 import { toast, party } from "../lib/fx.js";
 import { H2, JobTitle, Ring, Seg, In } from "../components/ui.jsx";
-import { STAGES, SPLIT, K, rs, dmy, short, totals, paid, spentOn, live, todo, pct, dueIn, today } from "../lib/core.js";
+import { STAGES, jobSplit, K, rs, dmy, short, totals, paid, spentOn, live, todo, pct, dueIn, today } from "../lib/core.js";
 import { openP, openQ, openI, convert, record, newTask, newBill, openSch, deleteJob, removeAt } from "../store/actions.jsx";
 import { DeleteButton, confirmDelete } from "../components/Sheet.jsx";
 import { useLogins } from "../lib/logins.js";
@@ -74,7 +74,7 @@ export function ProjectDetail() {
       <H2>Payments</H2>
       <div className="card">{["Advance", "Running", "Final"].map((n, k) => {
         const done = j.stage >= 5 + k, now = j.stage == 4 + k;
-        return <div key={n} className="line"><span>{n} {SPLIT[k]}%<small> {rs((T.t * SPLIT[k]) / 100)}</small></span>
+        return <div key={n} className="line"><span>{n} {jobSplit(j)[k]}%<small> {rs((T.t * jobSplit(j)[k]) / 100)}</small></span>
           {done ? <span className="tag Approved">Received</span> : now ? <button className="p" onClick={() => { record(i, k); party(); }}>Record</button> : <small>Later</small>}</div>;
       })}</div>
       <H2 text={`Tasks ${pct(j)}%`}>Tasks <Ring p={pct(j)} /></H2>

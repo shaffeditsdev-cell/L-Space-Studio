@@ -2,7 +2,7 @@
 // It now lives on the server (admin only, see store/sync.js). The first time the admin signs in,
 // data saved by the old app in this browser's localStorage is read once and uploaded.
 import { useSyncExternalStore } from "react";
-import { ITEMS, today, info, live, todo, FEE_PCT } from "../lib/core.js";
+import { ITEMS, today, info, live, todo, FEE_PCT, HSN } from "../lib/core.js";
 import { seedLib } from "../lib/catalog.js";
 
 export const db = { jobs: [], bills: [], lib: {}, vendors: [], team: [], decks: [], clients: [] };
@@ -36,6 +36,8 @@ function normalise() {
     // Quotations made before the Site Management & Handling Fee existed: drafts get the standard fee, approved ones keep their agreed total.
     if (j.q && j.q.fee == null) j.q.fee = j.stage >= 4 ? 0 : FEE_PCT;
     if (j.inv && j.inv.fee == null) j.inv.fee = 0;
+    // Every item carries the standard HSN/SAC code unless one was typed (shown only when "Show HSN/SAC" is ticked).
+    [j.q, j.inv].forEach((d) => d && (d.sections || []).forEach((sec) => (sec.items || []).forEach((x) => { if (!x.hsn) x.hsn = HSN; })));
   });
   db.decks.forEach((d) => { if (d && !d.id) d.id = newRefId("dk"); });
   db.team.forEach((p) => { if (p && !p.id) p.id = newRefId("tm"); });

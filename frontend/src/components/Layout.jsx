@@ -19,7 +19,7 @@ const NAV = [["Overview", "/", "home"], ["Leads", "/leads", "leads"], ["Projects
 // Phones and small tablets: these stay in the bottom bar, every page is in the Menu.
 const DOCK = ["Overview", "Leads", "Projects", "Billing"];
 const activeTab = (path) => {
-  if (path.startsWith("/quotations") || path.startsWith("/invoices")) return "Billing";
+  if (path.startsWith("/quotations") || path.startsWith("/invoices") || path.startsWith("/payments")) return "Billing";
   const hit = NAV.find(([, p]) => p != "/" && path.startsWith(p));
   return hit ? hit[0] : "Overview";
 };
@@ -66,7 +66,7 @@ function PhoneMenu({ at, onGo, onClose }) {
   return <div className="pm" role="dialog" aria-modal="true" aria-label="Menu" onClick={(e) => e.target == e.currentTarget && onClose()}>
     <div className="pm-panel" ref={panel}>
       <div className="pm-top">
-        <div className="ov-brand"><img src={logoUrl} alt="" width="40" height="40" /><div><b>L-Space Studio</b><small>Interiors &amp; construction</small></div></div>
+        <div className="ov-brand"><img src={logoUrl} alt="" width="40" height="40" /><div><b>LSPACE Studio</b><small>Interiors &amp; construction</small></div></div>
         <button className="pm-x" onClick={onClose} aria-label="Close menu"><Ico n="close" /></button>
       </div>
       <div className="pm-grid">
@@ -96,7 +96,7 @@ export default function Layout() {
   const sites = jobs.filter(live).length;
   return <>
     <aside className="ov-side" aria-label="Studio">
-      <div className="ov-brand"><img src={logoUrl} alt="" width="40" height="40" /><div><b>L-Space Studio</b><small>Interiors &amp; construction</small></div></div>
+      <div className="ov-brand"><img src={logoUrl} alt="" width="40" height="40" /><div><b>LSPACE Studio</b><small>Interiors &amp; construction</small></div></div>
       <div role="navigation" aria-label="Sections" className="ov-links">
         {NAV.map(([t, p, ic]) => <button key={t} className={"ov-link" + (t == at ? " on" : "")} aria-current={t == at ? "page" : undefined} onClick={() => navigate(p)}><Ico n={ic} />{t}</button>)}
       </div>
