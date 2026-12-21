@@ -2,7 +2,11 @@
 // Kept identical so the client portal shows the same numbers as the studio app. Change both together.
 export const STAGES = ["Lead", "Call done", "Site visit", "Quoted", "Approved", "Advance paid", "Mid payment paid", "Handed over"];
 export const SPLIT = [50, 40, 10];
-export const splitOf = (q) => (q && Array.isArray(q.split) && q.split.length == 3 ? q.split.map((v) => +v || 0) : SPLIT);
+export const splitOf = (q) => (q && Array.isArray(q.split) && q.split.length >= 1 ? q.split.map((v) => +v || 0) : SPLIT);
+/** Names and notes for an n-part payment split (Advance … Final). */
+export const splitName = (i, n) => (n == 1 ? "Full payment" : i == 0 ? "Advance" : i == n - 1 ? "Final" : n == 3 ? "Running" : "Running " + i);
+export const splitNames = (n) => Array.from({ length: n }, (_, i) => splitName(i, n));
+
 export const jobSplit = (j) => splitOf(j && (j.inv || j.q));
 export const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -30,7 +34,7 @@ export const paid = (j) => {
   const l = Array.isArray(j.pay) ? j.pay : [];
   if (l.length) return r2(l.reduce((a, p) => a + (+p.amount || 0), 0));
   const s = jobSplit(j);
-  return j.inv && j.inv.received != null ? j.inv.received : j.got != null ? j.got : (totals(j).t * (j.stage >= 7 ? 100 : j.stage >= 6 ? s[0] + s[1] : j.stage >= 5 ? s[0] : 0)) / 100;
+  return j.inv && j.inv.received != null ? j.inv.received : j.got != null ? j.got : (totals(j).t * (j.stage >= 7 ? 100 : j.stage >= 6 ? s.slice(0, -1).reduce((a, b) => a + b, 0) : j.stage >= 5 ? s[0] : 0)) / 100;
 };
 export const pct = (j) => { const l = j.todo || []; return j.stage >= 7 ? 100 : j.stage < 4 ? 0 : Math.round((l.filter((t) => t.done).length / Math.max(1, l.length)) * 100); };
 

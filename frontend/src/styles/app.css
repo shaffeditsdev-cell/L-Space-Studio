@@ -137,3 +137,7 @@ body.kb-open .fab-add{display:none}
 .pay-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.pay-tiles .tile{margin:0;min-width:0}.pay-tiles .tile b{display:block;font-size:clamp(15px,4.6vw,22px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* While the phone voice bar is up, the floating Add work button steps aside */
 body:has(#vbar.vdock:not([hidden])) .fab-add{display:none}
+/* small remove (✕) buttons beside phase / payment-part names */
+button.x{min-height:0;padding:2px 8px;font-size:12px;line-height:1.4;border-radius:999px;margin-left:6px;opacity:.7}button.x:hover{opacity:1}
+.grid.split-n{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+label .row{display:flex;justify-content:space-between;align-items:center}

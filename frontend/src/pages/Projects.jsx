@@ -3,7 +3,7 @@ import { db, ui, useStore, commit } from "../store/db.js";
 import { go } from "../lib/nav.js";
 import { toast, party } from "../lib/fx.js";
 import { H2, JobTitle, Ring, Seg, In } from "../components/ui.jsx";
-import { STAGES, jobSplit, K, rs, dmy, short, totals, paid, spentOn, live, todo, pct, dueIn, today } from "../lib/core.js";
+import { STAGES, jobSplit, splitNames, K, rs, dmy, short, totals, paid, spentOn, live, todo, pct, dueIn, today } from "../lib/core.js";
 import { openP, openQ, openI, convert, record, newTask, newBill, openSch, deleteJob, removeAt } from "../store/actions.jsx";
 import { DeleteButton, confirmDelete } from "../components/Sheet.jsx";
 import { useLogins } from "../lib/logins.js";
@@ -72,11 +72,11 @@ export function ProjectDetail() {
     <div className="card"><label>Phone<In type="tel" value={j.phone || ""} placeholder="Add number" onCommit={(v) => { j.phone = v; commit(); }} /></label></div>
     {j.stage >= 4 && <>
       <H2>Payments</H2>
-      <div className="card">{["Advance", "Running", "Final"].map((n, k) => {
-        const done = j.stage >= 5 + k, now = j.stage == 4 + k;
+      <div className="card">{(() => { const sp = jobSplit(j), got = paid(j); let cum = 0, first = -1; const st = sp.map((p, k) => { cum += p; const d = j.stage >= 7 || got >= (T.t * cum) / 100 - 0.5; if (!d && first < 0) first = k; return d; }); return splitNames(sp.length).map((n, k) => {
+        const done = st[k], now = k == first;
         return <div key={n} className="line"><span>{n} {jobSplit(j)[k]}%<small> {rs((T.t * jobSplit(j)[k]) / 100)}</small></span>
           {done ? <span className="tag Approved">Received</span> : now ? <button className="p" onClick={() => { record(i, k); party(); }}>Record</button> : <small>Later</small>}</div>;
-      })}</div>
+      }); })()}</div>
       <H2 text={`Tasks ${pct(j)}%`}>Tasks <Ring p={pct(j)} /></H2>
       <div className="card">
         {!todo(j).length && <p className="m">No tasks available.</p>}{todo(j).map((t, k) => <label key={k} className="line check"><input type="checkbox" checked={!!t.done} onChange={(e) => tick(i, k, e.target.checked)} /><span className={t.done ? "done" : ""}>{t.t}<small> {short(t.who)} · {dmy(t.due)}</small></span></label>)}

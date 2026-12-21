@@ -6,7 +6,7 @@ import { toast, party } from "../lib/fx.js";
 import { openForm, confirmDelete } from "../components/Sheet.jsx";
 import { offerUndo } from "../lib/undo.js";
 import { Inp, Opt } from "../components/formFields.jsx";
-import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, totals, paid, r2, payments, jobSplit } from "../lib/core.js";
+import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, totals, paid, r2, payments, jobSplit, splitName } from "../lib/core.js";
 import { autoPlan } from "../lib/schedule.js";
 
 /** The document being edited: the quotation of job i (created on first open) or its invoice. */
@@ -87,7 +87,7 @@ export function addPayment(i, p) {
   j.pay.push(entry);
   const t = totals(j).t, got = paid(j), s = jobSplit(j);
   if (j.inv) j.inv.received = got; j.got = got;
-  if (t > 0) { if (j.stage == 4 && got >= (t * s[0]) / 100 - 0.5) j.stage = 5; if (j.stage == 5 && got >= (t * (s[0] + s[1])) / 100 - 0.5) j.stage = 6; }
+  if (t > 0 && s.length > 1) { if (j.stage == 4 && got >= (t * s[0]) / 100 - 0.5) j.stage = 5; if (j.stage == 5 && s.length > 2 && got >= (t * s.slice(0, -1).reduce((a, b) => a + b, 0)) / 100 - 0.5) j.stage = 6; }
   commit();
   return entry;
 }
@@ -98,9 +98,11 @@ export function removePayment(i, k) {
   offerUndo("Payment deleted", () => { j.pay.splice(Math.min(k, j.pay.length), 0, x); sync(); });
 }
 export function record(i, k) {
-  const j = db.jobs[i], t = totals(j).t, s = jobSplit(j), amount = Math.max(0, Math.min(r2((t * s[k]) / 100), r2(t - paid(j))));
-  addPayment(i, { amount, towards: ["Advance", "Running", "Final"][k] });
-  if (j.stage < 5 + k) j.stage = 5 + k; commit();
+  const j = db.jobs[i], t = totals(j).t, s = jobSplit(j), n = s.length, upTo = (t * s.slice(0, k + 1).reduce((a, b) => a + b, 0)) / 100;
+  const amount = Math.max(0, r2(Math.min(upTo, t) - paid(j)));
+  if (amount > 0) addPayment(i, { amount, towards: splitName(k, n) });
+  const want = k == n - 1 ? 7 : k == 0 ? 5 : k == n - 2 ? 6 : 5;
+  if (j.stage < want) j.stage = want; commit();
 }
 export function toInvoice(i) {
   const j = db.jobs[i];

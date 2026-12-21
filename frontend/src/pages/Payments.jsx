@@ -6,7 +6,7 @@ import { toast, saveFile } from "../lib/fx.js";
 import { H2, Chip, JobTitle } from "../components/ui.jsx";
 import { openForm, DeleteButton } from "../components/Sheet.jsx";
 import { Inp, Opt } from "../components/formFields.jsx";
-import { calc, m, r2, K, dmy, short, today, payments, jobSplit, paid, PAY_MODES } from "../lib/core.js";
+import { calc, m, r2, K, dmy, short, today, payments, jobSplit, splitNames, paid, PAY_MODES } from "../lib/core.js";
 import { addPayment, removePayment, openQ, openI } from "../store/actions.jsx";
 
 export const BillingTabs = ({ at }) => <div className="seg">{[["/quotations", "Quotations"], ["/invoices", "Invoices"], ["/payments", "Payments"]].map(([p, t]) => <button key={p} className={at == p ? "on" : ""} onClick={() => go(p)}>{t}</button>)}</div>;
@@ -28,8 +28,8 @@ export const statementPdf = (j) => download(async () => (await import("../lib/pd
 /** "Add payment" form. Suggests the next milestone (or the balance). */
 export function newPayment(i) {
   const j = db.jobs[i], t = valueOf(j), got = paid(j), s = jobSplit(j), bal = Math.max(0, r2(t - got));
-  let k = 0; while (k < 2 && got >= (t * (s[0] + (k ? s[1] : 0))) / 100 - 0.5) k++;
-  const names = ["Advance", "Running", "Final"];
+  let k = 0; while (k < s.length - 1 && got >= (t * s.slice(0, k + 1).reduce((a, b) => a + b, 0)) / 100 - 0.5) k++;
+  const names = splitNames(s.length);
   const next = Math.min(bal, r2((t * s.slice(0, k + 1).reduce((a, b) => a + b, 0)) / 100 - got)) || bal;
   openForm("Add payment", <>
     <p className="m">{short(docOf(j)?.client || j.name)} · {j.q?.title || j.place}<br />Value ₹{m(t)} · received ₹{m(got)} · balance ₹{m(bal)}</p>

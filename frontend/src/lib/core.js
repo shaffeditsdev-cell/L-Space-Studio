@@ -27,13 +27,18 @@ export const GST = 18, SPLIT = [50, 40, 10];
 export const HSN = "998391";
 export const PAY_MODES = ["UPI", "Bank transfer", "Cash", "Cheque", "Card", "Other"];
 /** Payment split of a quotation/invoice (Advance, Running, Final %), 50/40/10 unless changed on the document. */
-export const splitOf = (q) => (q && Array.isArray(q.split) && q.split.length == 3 ? q.split.map((v) => +v || 0) : SPLIT);
+export const splitOf = (q) => (q && Array.isArray(q.split) && q.split.length >= 1 ? q.split.map((v) => +v || 0) : SPLIT);
+/** Names and notes for an n-part payment split (Advance … Final). */
+export const splitName = (i, n) => (n == 1 ? "Full payment" : i == 0 ? "Advance" : i == n - 1 ? "Final" : n == 3 ? "Running" : "Running " + i);
+export const splitNames = (n) => Array.from({ length: n }, (_, i) => splitName(i, n));
+
 export const jobSplit = (j) => splitOf(j && (j.inv || j.q));
 /** Payments recorded on the Payments page. */
 export const payments = (j) => (Array.isArray(j.pay) ? j.pay : []);
 export const TASKS = [["Final drawings", "Designer"], ["Material order", "Purchase"], ["Carpentry", "Site supervisor"], ["Finishing and handover", "Site supervisor"]];
 export const UNITS = ["sqft", "rft", "nos", "lot", "sqm", "job"];
 export const PHASES = ["On confirmation of order", "At about 50% completion", "At 90%, before handover"];
+export const splitNote = (i, n) => (n == 3 ? PHASES[i] : i == 0 ? "On confirmation of order" : i == n - 1 ? "Before handover" : "During the work");
 export const LS = ["New", "Contacted", "Site visit", "Quoted", "Negotiation", "Won", "Lost"];
 export const SRC = ["Referral", "Instagram", "Meta ads", "Google", "Website", "Walk-in", "Other"];
 
@@ -114,7 +119,7 @@ export const paid = (j) => {
   const l = payments(j);
   if (l.length) return r2(l.reduce((a, p) => a + (+p.amount || 0), 0));
   const s = jobSplit(j);
-  return j.inv && j.inv.received != null ? j.inv.received : j.got != null ? j.got : (totals(j).t * (j.stage >= 7 ? 100 : j.stage >= 6 ? s[0] + s[1] : j.stage >= 5 ? s[0] : 0)) / 100;
+  return j.inv && j.inv.received != null ? j.inv.received : j.got != null ? j.got : (totals(j).t * (j.stage >= 7 ? 100 : j.stage >= 6 ? s.slice(0, -1).reduce((a, b) => a + b, 0) : j.stage >= 5 ? s[0] : 0)) / 100;
 };
 export const termBlocks = (t) => t.split(/\n\s*\n/).map((b) => b.split("\n").filter((l) => l.trim())).filter((b) => b.length).map((b) => (b[0].endsWith(":") ? [b[0].slice(0, -1), b.slice(1)] : ["", b]));
 export const snap = (q) => JSON.parse(JSON.stringify({ ...q, history: [] }));

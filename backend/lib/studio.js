@@ -7,7 +7,7 @@
 //    onto the admin's document, so nobody's change is lost. Anything else is a conflict (409).
 import crypto from "node:crypto";
 import { jsonFile } from "./jsonFile.js";
-import { STAGES, r2, calc, totals, paid, pct, overall, jobSplit } from "./quoteMath.js";
+import { STAGES, r2, calc, totals, paid, pct, overall, jobSplit, splitNames } from "./quoteMath.js";
 
 const store = jsonFile("studio.json", () => ({ rev: 0, data: null, ops: [] }));
 const KEEP_OPS = 500;
@@ -139,7 +139,7 @@ export function clientView(u, shares, announcements, docsFor = () => []) {
       out.payments = {
         total: T.t, received: got, balance: Math.max(0, r2(T.t - got)), bank: j.inv?.bank || "", invoiceNo: j.inv?.no || "",
         history: (Array.isArray(j.pay) ? j.pay : []).filter((p) => +p.amount).map((p) => ({ no: p.no || "", date: p.date || "", amount: +p.amount, mode: p.mode || "", towards: p.towards || "" })),
-        milestones: ["Advance", "Running", "Final"].map((name, k) => ({ name, pct: SPLIT[k], amount: r2((T.t * SPLIT[k]) / 100), status: j.stage >= 5 + k ? "received" : j.stage == 4 + k ? "due" : "later" })),
+        milestones: (() => { let cum = 0, due = false; return splitNames(SPLIT.length).map((name, k) => { cum += SPLIT[k]; const done = j.stage >= 7 || got >= (T.t * cum) / 100 - 0.5, status = done ? "received" : due ? "later" : ((due = true), "due"); return { name, pct: SPLIT[k], amount: r2((T.t * SPLIT[k]) / 100), status }; }); })(),
       };
     }
     if (on.updates) out.updates = (j.log || []).filter((l) => l.client).map((l) => ({ id: l.id, t: l.t, d: l.d }));

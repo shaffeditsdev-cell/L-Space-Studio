@@ -8,7 +8,7 @@ import { openSheet, closeSheet, DeleteButton } from "../components/Sheet.jsx";
 import { BillingTabs, newPayment } from "./Payments.jsx";
 import { ItemPicker } from "./ItemLibrary.jsx";
 import { makeDoc } from "../lib/pdfQuote.js";
-import { calc, m, r2, dmy, words, sumRows, sectionTotal, termBlocks, snap, tagOf, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, PHASES, HSN, splitOf, payments } from "../lib/core.js";
+import { calc, m, r2, dmy, words, sumRows, sectionTotal, termBlocks, snap, tagOf, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, PHASES, HSN, splitOf, payments, splitNames, splitNote } from "../lib/core.js";
 import { getDoc, openQ, openI, convert, toInvoice, approve, newQuoteForm, deleteQuote, deleteInvoice } from "../store/actions.jsx";
 import { addToLib } from "../lib/catalog.js";
 import { Docs } from "../components/Docs.jsx";
@@ -89,7 +89,7 @@ function Preview({ q, T, inv, got }) {
     {inv && <div className="sum"><div><span>Received</span><span>{m(got)}</span></div><div><span>Balance due</span><span>₹{m(r2(T.t - got))}</span></div></div>}
     <p><i>Amount in words</i>{words(T.t)}</p>
     {inv ? (q.bank ? <p><i>Payment details</i>{q.bank.split("\n").map((l, k) => <span key={k}>{k > 0 && <br />}{l}</span>)}</p> : null)
-      : <div className="pay">{splitOf(q).map((p, i) => <div key={i}><b>{p}%</b>₹{m((T.t * p) / 100)}<i>{PHASES[i]}</i></div>)}</div>}
+      : <div className="pay">{splitOf(q).map((p, i, a) => <div key={i}><b>{p}%</b>₹{m((T.t * p) / 100)}<i>{splitNote(i, a.length)}</i></div>)}</div>}
     <p>{q.notes}</p>
     <div className="ttl sm">Terms<span>.</span></div>
     {termBlocks(q.terms).map(([h, l], k) => <div key={k}><i className="th">{h}</i><ul>{l.map((t, z) => <li key={z}>{t.replace(/^-\s*/, "")}</li>)}</ul></div>)}
@@ -139,8 +139,17 @@ export function DocEditor({ inv }) {
     </>;
   }, "Add work");
   /** Payment split (Advance / Running / Final %). The "Phase N - X%" lines in the terms follow it. */
-  const applySplit = (sp) => { q.split = sp; q.terms = String(q.terms || "").replace(/(Phase\s*([123])\s*[-–]\s*)\d+(?:\.\d+)?%/g, (all, pre, n) => pre + sp[n - 1] + "%"); commit(); };
+  const applySplit = (sp) => {
+    q.split = sp;
+    // "Phase 1 - 50% | Phase 2 - 40% | Phase 3 - 10%" style lines are rebuilt for any number of parts; single "Phase N - X%" mentions follow too.
+    q.terms = String(q.terms || "")
+      .replace(/Phase\s*\d+\s*[-–]\s*\d+(?:\.\d+)?%(?:\s*\|\s*Phase\s*\d+\s*[-–]\s*\d+(?:\.\d+)?%)+/g, () => sp.map((p, n) => "Phase " + (n + 1) + " - " + p + "%").join(" | "))
+      .replace(/(Phase\s*(\d+)\s*[-–]\s*)\d+(?:\.\d+)?%/g, (all, pre, n) => (sp[n - 1] != null ? pre + sp[n - 1] + "%" : all));
+    commit();
+  };
   const setSplit = (k, v) => { const sp = [...splitOf(q)]; sp[k] = Math.max(0, Math.min(100, +v || 0)); applySplit(sp); };
+  const addPart = () => { const sp = [...splitOf(q)]; sp.splice(sp.length - 1, 0, 0); applySplit(sp); toast("Part added: set its %"); };
+  const removePart = (k) => { const sp = [...splitOf(q)]; if (sp.length < 2) return; const [x] = sp.splice(k, 1); sp[Math.min(k, sp.length - 1)] += x; applySplit(sp.map((v) => Math.round(v * 100) / 100)); };
   const flag = (k, v) => { q[k] = v; commit(); };
 
   const Actions = () => inv
@@ -237,10 +246,10 @@ export function DocEditor({ inv }) {
         {area("Bank or UPI details (printed on the invoice)", "bank", q.bank || "", 3)}
       </>}
       <H2>Payment schedule</H2>
-      <div className="grid three">{["Advance", "Running", "Final"].map((p, k) => <label key={p}>{p} %<In type="number" min="0" max="100" step="any" value={splitOf(q)[k]} onCommit={(v) => setSplit(k, v)} /></label>)}</div>
-      {["Advance", "Running", "Final"].map((p, k) => <div key={p} className="row"><span>{p} {splitOf(q)[k]}%</span><span>{m((T.t * splitOf(q)[k]) / 100)}</span></div>)}
-      {Math.round(splitOf(q).reduce((a, b) => a + b, 0) * 100) / 100 != 100 && <p className="warn" role="alert">The three parts add up to {Math.round(splitOf(q).reduce((a, b) => a + b, 0) * 100) / 100}%, not 100%.</p>}
-      {splitOf(q).join() != SPLIT.join() && <p><button onClick={() => { applySplit([...SPLIT]); }}>Back to {SPLIT.join(" / ")}</button></p>}
+      <div className={"grid " + (splitOf(q).length == 3 ? "three" : "split-n")}>{splitNames(splitOf(q).length).map((p, k) => <label key={k + p}><span className="row">{p} %{splitOf(q).length > 1 && <button type="button" className="x" aria-label={"Remove " + p} onClick={() => removePart(k)}>✕</button>}</span><In type="number" min="0" max="100" step="any" value={splitOf(q)[k]} onCommit={(v) => setSplit(k, v)} /></label>)}</div>
+      {splitNames(splitOf(q).length).map((p, k) => <div key={k + p} className="row"><span>{p} {splitOf(q)[k]}%</span><span>{m((T.t * splitOf(q)[k]) / 100)}</span></div>)}
+      {Math.round(splitOf(q).reduce((a, b) => a + b, 0) * 100) / 100 != 100 && <p className="warn" role="alert">The parts add up to {Math.round(splitOf(q).reduce((a, b) => a + b, 0) * 100) / 100}%, not 100%.</p>}
+      <p className="row"><button onClick={addPart}>+ Add payment part</button>{splitOf(q).join() != SPLIT.join() && <button onClick={() => { applySplit([...SPLIT]); }}>Back to {SPLIT.join(" / ")}</button>}</p>
     </div>
     <details className="card">
       <summary><strong>Notes and terms</strong></summary>

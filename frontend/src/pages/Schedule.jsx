@@ -41,7 +41,7 @@ const keyOf = (t) => { if (!ids.has(t)) ids.set(t, ++nid); return ids.get(t); };
 
 function applySch(s, msg = "Chart updated") { normalise(s); commit(); toast(msg); }
 
-function PhaseCard({ s }) {
+function PhaseCard({ s, j }) {
   const l = phases(s);
   if (!l.length) return null;
   const setPhase = (i, side, v) => {
@@ -49,23 +49,45 @@ function PhaseCard({ s }) {
     const L = phases(s).map((p) => [p.f, p.t]), d = dnum(v);
     L[i][side] = d;
     if (L[i][1] < L[i][0]) L[i][1 - side] = d;
-    for (let k = i + 1; k < 3; k++) { if (k == i + 1 && !(side == 1 || L[k][0] <= L[i][1])) break; L[k][0] = L[k - 1][1] + 1; if (L[k][1] < L[k][0]) L[k][1] = L[k][0]; }
+    for (let k = i + 1; k < L.length; k++) { if (k == i + 1 && !(side == 1 || L[k][0] <= L[i][1])) break; L[k][0] = L[k - 1][1] + 1; if (L[k][1] < L[k][0]) L[k][1] = L[k][0]; }
     for (let k = i - 1; k >= 0; k--) { if (k == i - 1 && !(side == 0 || L[k][1] >= L[i][0])) break; L[k][1] = L[k + 1][0] - 1; if (L[k][0] > L[k][1]) L[k][0] = L[k][1]; }
     s.ph = L.map((p) => p.map(dstr));
     applySch(s, "Phases updated");
   };
-  const w = s.tasks, first = w.length ? Math.min(...w.map((t) => dnum(t.from))) : l[0].f, last = w.length ? Math.max(...w.map((t) => dnum(t.to))) : l[2].t, out = first < l[0].f || last > l[2].t;
+  const end = l.at(-1).t, w = s.tasks, first = w.length ? Math.min(...w.map((t) => dnum(t.from))) : l[0].f, last = w.length ? Math.max(...w.map((t) => dnum(t.to))) : end, out = first < l[0].f || last > end;
+  // Phase payments follow the phases: a new phase gets 0% (set it in Phase payments), a removed phase's share moves to its neighbour.
+  const pay = () => { const P = payPlan(j); return [[...P.pct], [...P.rec]]; };
+  const addPhase = () => {
+    const L = l.map((p) => [p.f, p.t]), len = Math.max(1, end - L.at(-1)[0] + 1), [pc, rc] = pay();
+    L.push([end + 1, end + len]); pc.push(0); rc.push(0);
+    s.ph = L.map((p) => p.map(dstr)); s.pay = pc; if (s.rec) s.rec = rc;
+    applySch(s, "Phase " + L.length + " added after Phase " + (L.length - 1));
+  };
+  const removePhase = (i) => {
+    if (l.length < 2) return;
+    const L = l.map((p) => [p.f, p.t]), [pc, rc] = pay(), k = i ? i - 1 : 1;
+    if (i) L[i - 1][1] = L[i][1]; else L[1][0] = L[0][0];
+    pc[k] += pc[i]; rc[k] += rc[i]; L.splice(i, 1); pc.splice(i, 1); rc.splice(i, 1);
+    s.ph = L.map((p) => p.map(dstr)); s.pay = pc.map((v) => Math.round(v * 100) / 100); if (s.rec) s.rec = rc;
+    applySch(s, "Phase removed");
+  };
+  const equal = () => {
+    const n = l.length, a = l[0].f, total = end - a + 1;
+    if (n == 3 && !s.pay) { delete s.ph; delete s.p2; delete s.p3; applySch(s, "Split into three equal phases"); return; }
+    s.ph = Array.from({ length: n }, (_, k) => [a + Math.floor((total * k) / n), a + Math.floor((total * (k + 1)) / n) - 1]).map((p) => p.map(dstr));
+    applySch(s, "Split into " + n + " equal phases");
+  };
   return <div className="card" id="phcard">
     <small>Project phases</small>
     {l.map((p, i) => <div key={i}>
-      <div className="row"><strong>{p.name}</strong><span>{p.t - p.f + 1} {p.t > p.f ? "days" : "day"}</span></div>
+      <div className="row"><strong>{p.name}</strong><span>{p.t - p.f + 1} {p.t > p.f ? "days" : "day"}{l.length > 1 && <> <button type="button" className="x" aria-label={"Remove " + p.name} onClick={() => removePhase(i)}>✕</button></>}</span></div>
       <div className="grid">
         <label>Start<DateIn value={dstr(p.f)} onCommit={(v) => setPhase(i, 0, v)} /></label>
         <label>End<DateIn value={dstr(p.t)} onCommit={(v) => setPhase(i, 1, v)} /></label>
       </div>
     </div>)}
     {out && <p><strong>Some works fall outside the phases. Works run {dshort(first)} to {dshort(last)}.</strong></p>}
-    <button onClick={() => { delete s.ph; delete s.p2; delete s.p3; applySch(s, "Split into three equal phases"); }}>Split equally</button>
+    <p className="row"><button className="p" onClick={addPhase}>+ Add phase</button><button onClick={equal}>Split equally</button></p>
   </div>;
 }
 
@@ -91,7 +113,7 @@ function PayCard({ j }) {
         <label>Share %<In type="number" min="0" max="100" step="any" value={P.pct[i]} onCommit={(v) => setPay("pay", i, v)} /></label>
         <label>Amount received ₹<In type="number" min="0" step="any" value={P.rec[i] || ""} placeholder="0" onCommit={(v) => setPay("rec", i, v)} /></label>
       </div>
-      {P.total ? row("Balance for " + p.name, P.bal[i] ? inRs(P.bal[i]) : "Paid in full") : null}
+      {P.total && P.due[i] ? row("Balance for " + p.name, P.bal[i] ? inRs(P.bal[i]) : "Paid in full") : P.total ? <p><small>Set a share % for {p.name}, or remove it.</small></p> : null}
     </div>)}
     <hr />
     {row("Total received", inRs(P.got))}
@@ -201,7 +223,7 @@ export function ScheduleDetail() {
     <H2 text={short(j.name)}>{short(j.name)} <small>{j.place}</small></H2>
     <div className="card"><small>Project dates, taken from your works</small><b className="n" id="schrange" style={{ fontSize: 20 }}>{dmy(s.start)} to {dmy(s.end)}</b></div>
     <CopyCard j={j} sj={sj} />
-    <PhaseCard s={s} />
+    <PhaseCard s={s} j={j} />
     <PayCard j={j} />
     <div className="card">
       <label>Overall completed is based on<select value={s.mode || "works"} onChange={(e) => { s.mode = e.target.value; if (s.mode == "own" && s.own == null) s.own = 0; commit(); }}>
