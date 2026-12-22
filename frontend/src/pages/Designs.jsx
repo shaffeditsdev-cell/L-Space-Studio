@@ -5,9 +5,9 @@ import { saveNow } from "../store/sync.js";
 import { request } from "../lib/auth.js";
 import { short, dmy } from "../lib/core.js";
 import { go } from "../lib/nav.js";
-import { toast, party, saveFile, toJpeg, pdfCanvases } from "../lib/fx.js";
+import { toast, party, saveFile, toJpeg, pdfCanvases, pdfToJpegs } from "../lib/fx.js";
 import { H2, H3, In, Area } from "../components/ui.jsx";
-import { IMG, putImg, allFiles, listOf, loadImgs } from "../lib/images.js";
+import { putImg, allFiles, listOf, loadImgs, imgSrc, sendImg, uploadMissing } from "../lib/images.js";
 import { buildDeck } from "../lib/pdfDeck.js";
 import { newDeck, later, removeAt } from "../store/actions.jsx";
 import { confirmDelete, DeleteButton } from "../components/Sheet.jsx";
@@ -30,21 +30,40 @@ export function DeckList() {
   </>;
 }
 
+const MAX_PAGES = 30;
+/** Each picture (or PDF page) is made a JPEG, kept on this device and uploaded to the server, so every device sees it. */
 async function upload(d, files, r, k) {
   const list = listOf(d, r, k), fs = [...files];
   if (!fs.length) return;
-  toast("Adding files…");
-  let bad = 0;
-  const add = async (blob, name) => { const id = "i" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); await putImg(id, blob); list.push({ id, name }); };
-  for (const f of fs) {
-    const name = f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 40);
+  let bad = 0, offline = 0, added = 0, cut = "";
+  const add = async (blob, name) => {
+    const id = "i" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), f = { id, name };
+    await putImg(id, blob);
+    try { f.url = await sendImg(blob); } catch (e) { offline++; }
+    list.push(f); added++; commit();
+  };
+  for (const [n, file] of fs.entries()) {
+    const name = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 40), of = fs.length > 1 ? ` (file ${n + 1} of ${fs.length})` : "";
     try {
-      if (f.type == "application/pdf") { const cs = await pdfCanvases(new Uint8Array(await f.arrayBuffer()), 12, 1800); for (let i = 0; i < cs.length; i++) await add(await toJpeg(cs[i], cs[i].width, cs[i].height), cs.length > 1 ? name + " " + (i + 1) : name); }
-      else { const im = await createImageBitmap(f); await add(await toJpeg(im, im.width, im.height), name); }
+      if (file.type == "application/pdf" || /\.pdf$/i.test(file.name)) {
+        toast("Reading PDF…" + of);
+        const { pages, read } = await pdfToJpegs(new Uint8Array(await file.arrayBuffer()), MAX_PAGES, 1800, async (blob, i, total) => {
+          toast(`Adding page ${i} of ${total}…` + of);
+          await add(blob, total > 1 ? name + " " + i : name);
+        });
+        if (pages > read) cut = `Only the first ${read} pages of ${file.name} were added`;
+      } else {
+        toast("Adding picture…" + of);
+        const im = await createImageBitmap(file);
+        await add(await toJpeg(im, im.width, im.height), name);
+        im.close?.();
+      }
     } catch (e) { bad++; }
   }
-  toast(bad ? bad + " file could not be read. Use JPG, PNG or PDF" : "Added");
   commit();
+  toast(bad ? `${bad == 1 ? "1 file" : bad + " files"} could not be read. Use JPG, PNG or PDF`
+    : offline ? `${offline == 1 ? "1 picture was" : offline + " pictures were"} not uploaded (no connection). They show on this device only`
+    : cut || (added == 1 ? "Added" : `${added} pictures added`));
 }
 
 function Bucket({ d, r, k, label, hint }) {
@@ -53,7 +72,7 @@ function Bucket({ d, r, k, label, hint }) {
     <H3>{label}</H3>
     <div className="thumbs">
       {l.map((f, i) => <figure key={f.id}>
-        <img src={IMG.get(f.id)?.url || ""} alt={f.name} />
+        {imgSrc(f) ? <img src={imgSrc(f)} alt={f.name} /> : <div className="noimg" title="This picture was added on another device before pictures were saved online. Open this presentation on that device once to upload it.">Not on this device</div>}
         <In aria-label="Caption" value={f.name} onCommit={(v) => { f.name = v; commit(); }} />
         <span><button aria-label="Move earlier" onClick={() => { if (i) { [l[i - 1], l[i]] = [l[i], l[i - 1]]; commit(); } }}>←</button><button aria-label="Remove" onClick={() => { l.splice(i, 1); commit(); }}>✕</button></span>
       </figure>)}
@@ -100,7 +119,14 @@ export function DeckDetail() {
   const { decks, jobs } = useStore();
   const dk = +useParams().id, d = decks[dk];
   const [msg, setMsg] = useState("");
-  useEffect(() => { if (d) loadImgs(d).then((got) => got && refresh()); }, [dk]);
+  useEffect(() => {
+    if (!d) return;
+    loadImgs(d).then(async (got) => {
+      if (got) refresh();
+      // Pictures added before they were saved online: send them up from the device that has them.
+      if (await uploadMissing(d)) { commit(); toast("Pictures saved online, so other devices can see them"); }
+    });
+  }, [dk]);
   if (!d) return <Navigate to="/designs" replace />;
   const set = (path, v) => { const p = path.split("."), k = p.pop(); p.reduce((o, x) => o[x], d)[k] = v; commit(); };
   const f = (l, k) => <label>{l}<In value={d[k]} onCommit={(v) => set(k, v)} /></label>;
