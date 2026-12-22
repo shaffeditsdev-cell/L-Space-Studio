@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { request } from "../lib/auth.js";
 import { toast, pdfCanvases } from "../lib/fx.js";
 import { H2 } from "./ui.jsx";
+import { ui, commit } from "../store/db.js";
+import { go } from "../lib/nav.js";
 import "../styles/docs.css";
 
 const MAX = 50 * 1024 * 1024;
@@ -14,6 +16,15 @@ export const fmtSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" :
 const fmtDate = (iso) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 const fileUrl = (d, download) => `/api/docs/${encodeURIComponent(d.id)}/file${download ? "?download=1" : ""}`;
 const isPdfFile = (f) => f.type == "application/pdf" || /\.pdf$/i.test(f.name);
+
+/** After sharing something with a project's clients: who sees it now, or why nobody does. */
+export function ShareNote({ clients, what = "it" }) {
+  if (!clients) return null;
+  if (clients.length) return <p className="m share-note" role="status">✓ {clients.map((c) => c.name || c.email).join(", ")} can see {what} on their client portal now.</p>;
+  return <p className="warn share-note" role="status">No client can see {what} yet: this project is not shared with any client login.{" "}
+    <button className="linkish" onClick={() => { ui.seg.people = "sharing"; commit(); go("/people"); }}>Open People › Sharing</button> to share the project with the client's login,
+    or set the client login on their profile in People › Clients.</p>;
+}
 
 const UploadIcon = () => <svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>;
 
@@ -57,6 +68,7 @@ export function Docs({ section, jobId = "", refId = "", all = false, title = "Do
   const [pick, setPick] = useState("");
   const [open, setOpen] = useState("");
   const [drag, setDrag] = useState(false);
+  const [shared, setShared] = useState(null); // { id, clients } after ticking "Client can see this"
   const input = useRef();
   const q = new URLSearchParams({ ...(all ? { all: "1" } : { section }), ...(jobId ? { job: jobId } : {}), ...(refId ? { ref: refId } : {}) }).toString();
 
@@ -87,7 +99,12 @@ export function Docs({ section, jobId = "", refId = "", all = false, title = "Do
   }
 
   async function setClient(d, client) {
-    try { await request("PATCH", "/api/docs/" + encodeURIComponent(d.id), { client }); toast(client ? "The client can see this when its sharing switch is on" : "Hidden from the client"); load(); }
+    try {
+      const r = await request("PATCH", "/api/docs/" + encodeURIComponent(d.id), { client });
+      setShared(client ? { id: d.id, clients: r.clients || [] } : null);
+      toast(client ? (r.clients?.length ? "Shared with the client" : "Not visible yet: no client login has this project") : "Hidden from the client");
+      load();
+    }
     catch (e) { toast(e.message); }
   }
 
@@ -117,6 +134,7 @@ export function Docs({ section, jobId = "", refId = "", all = false, title = "Do
             </span>
           </div>
           {d.jobId && d.section != "people" && <label className="line check docs-client"><input type="checkbox" checked={!!d.client} onChange={(e) => setClient(d, e.target.checked)} /><span>Client can see this <small>(when the project's {d.section == "schedule" ? "Work schedule" : d.section == "money" ? "Payment information" : d.section == "billing" ? (/quot/i.test(d.cat) ? "Quotation" : /receipt|payment/i.test(d.cat) ? "Payment information" : "Invoice") : "Designs and files"} switch is on in People › Sharing)</small></span></label>}
+          {shared?.id == d.id && d.client && <ShareNote clients={shared.clients} what="this PDF" />}
           {open == d.id && <Preview d={d} />}
         </li>)}
       </ul>}
