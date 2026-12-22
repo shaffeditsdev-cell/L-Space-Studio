@@ -11,7 +11,7 @@ import { putImg, allFiles, listOf, loadImgs, imgSrc, sendImg, uploadMissing } fr
 import { buildDeck } from "../lib/pdfDeck.js";
 import { newDeck, later, removeAt } from "../store/actions.jsx";
 import { confirmDelete, DeleteButton } from "../components/Sheet.jsx";
-import { Docs } from "../components/Docs.jsx";
+import { Docs, ShareNote } from "../components/Docs.jsx";
 
 const ROOMS = ["Living room", "Dining", "Kitchen", "Master bedroom", "Bedroom", "Kids' room", "Office cabin", "Reception", "Shop floor", "Pooja room", "Bathroom"];
 const KINDS = [["views", "3D concept views", "JPG, PNG or PDF"], ["plans", "2D drawings and elevations", "Layouts and dimensioned views"], ["finishes", "Finishes and materials", "One swatch per photo"]];
@@ -86,7 +86,7 @@ function Bucket({ d, r, k, label, hint }) {
 /** 4. Share: puts this presentation's PDF in the client's portal (only clients linked to this project can open it). */
 function Shared({ d }) {
   const job = db.jobs[d.job];
-  const [list, setList] = useState(null), [busy, setBusy] = useState("");
+  const [list, setList] = useState(null), [busy, setBusy] = useState(""), [who, setWho] = useState(null);
   const load = () => job?.id && request("GET", "/api/admin/shares?job=" + encodeURIComponent(job.id)).then((r) => setList(r.shares), () => setList([]));
   useEffect(() => { load(); }, [job?.id]);
   if (!job) return null;
@@ -96,8 +96,10 @@ function Shared({ d }) {
     try {
       await saveNow();
       const bytes = await (await buildDeck(d)).save();
-      await request("POST", `/api/admin/shares?job=${encodeURIComponent(job.id)}&title=${encodeURIComponent(d.title)}`, undefined, { raw: new Blob([bytes], { type: "application/pdf" }) });
-      party(); toast("Shared with the client"); load();
+      const r = await request("POST", `/api/admin/shares?job=${encodeURIComponent(job.id)}&title=${encodeURIComponent(d.title)}`, undefined, { raw: new Blob([bytes], { type: "application/pdf" }) });
+      setWho(r.clients || []);
+      if (r.clients?.length) { party(); toast("Shared with the client"); } else toast("Saved on the project, but no client login has it yet");
+      load();
     } catch (e) { toast(e.message || "Could not share. Try again."); }
     setBusy("");
   };
@@ -108,8 +110,9 @@ function Shared({ d }) {
   return <>
     <H2>4. Share with client</H2>
     <div className="card">
-      <p className="m" style={{ marginTop: 0 }}>Adds this presentation as a PDF to the {short(job.name)} project. Clients see it once the project is shared with them and "Designs and files" is on (People › Sharing).</p>
+      <p className="m" style={{ marginTop: 0 }}>Adds this presentation as a PDF to the {short(job.name)} project, and turns on "Designs and files" for the clients this project is shared with.</p>
       <button className="p" disabled={!!busy} onClick={share}>{busy || "Share with client"}</button>
+      <ShareNote clients={who} what="this presentation" />
       {(list || []).map((s) => <div key={s.id} className="line"><span>{s.title}<small> · shared {dmy(s.createdAt.slice(0, 10))}</small></span><button onClick={() => unshare(s)}>Stop sharing</button></div>)}
     </div>
   </>;

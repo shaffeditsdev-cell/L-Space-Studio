@@ -3,6 +3,7 @@ import { allUsers, createUser, updateUser, deleteUser, publicUser, findById, MAX
 import { destroyUserSessions } from "../lib/sessions.js";
 import { jobExists } from "../lib/studio.js";
 import { allShares, addShare, removeShare, sniff } from "../lib/shares.js";
+import { openToClients } from "../lib/clientAccess.js";
 import { forClient, addAnnouncement, removeAnnouncement, removeForClient } from "../lib/announcements.js";
 
 export function listUsers(req, res) {
@@ -50,7 +51,9 @@ export async function share(req, res, next) {
     if (typeof job !== "string" || !jobExists(job)) return res.status(400).json({ error: "Pick a project that exists", code: "bad_request" });
     const mime = req.get("content-type")?.split(";")[0];
     if (!sniff(mime, req.body)) return res.status(400).json({ error: "Send a PDF, JPEG, PNG or WebP file", code: "bad_request" });
-    res.status(201).json({ share: await addShare(job, title, req.body, mime) });
+    const s = await addShare(job, title, req.body, mime);
+    // Shared files show under "Designs and files": switch that on for the project's clients.
+    res.status(201).json({ share: s, clients: await openToClients(job, "designs") });
   } catch (e) { next(e); }
 }
 

@@ -63,6 +63,7 @@ function ProjectFiles({ j }) {
     setBusy(true);
     try {
       await saveNow();
+      // Shares already turn "Designs and files" on for this project's clients.
       for (const f of files) await request("POST", `/api/admin/shares?job=${encodeURIComponent(j.id)}&title=${encodeURIComponent(f.name.replace(/\.[^.]+$/, ""))}`, undefined, { raw: f });
       toast("Shared"); load();
     } catch (e) { toast(e.message); }
