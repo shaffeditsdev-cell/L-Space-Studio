@@ -142,3 +142,4 @@ button.x{min-height:0;padding:2px 8px;font-size:12px;line-height:1.4;border-radi
 .grid.split-n{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
 label .row{display:flex;justify-content:space-between;align-items:center}
 .share-note{margin:8px 0 0}.share-note .linkish{background:none;border:0;box-shadow:none;color:#ee3482;font-weight:600;padding:0;cursor:pointer;text-decoration:underline;font-size:inherit}
+main:has(.fab-add){padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}

@@ -38,8 +38,20 @@ function validDoc(d) {
     d.jobs.every((j) => j && typeof j === "object" && typeof j.id === "string" && j.id.length <= 40);
 }
 
+/** Why a studio document is refused, or "" when it is fine. */
+function docProblem(d) {
+  if (!d || typeof d !== "object" || Array.isArray(d)) return "no data";
+  const notList = ["jobs", "bills", "vendors", "team", "decks"].filter((k) => !Array.isArray(d[k]));
+  if (notList.length) return notList.join(", ") + " missing";
+  const bad = d.jobs.findIndex((j) => !(j && typeof j === "object" && typeof j.id === "string" && j.id.length <= 40));
+  if (bad >= 0) return `project ${bad + 1} has no id`;
+  if (!validDoc(d)) return "the data is not in the expected shape";
+  return "";
+}
+
 export function replaceDoc(baseRev, data) {
-  if (!validDoc(data)) throw fail("Studio data is not in the expected shape");
+  const why = docProblem(data);
+  if (why) throw fail("Studio data refused: " + why);
   if (new Set(data.jobs.map((j) => j.id)).size !== data.jobs.length) throw fail("Two projects share an id");
   const s = store.get();
   let merged = [];

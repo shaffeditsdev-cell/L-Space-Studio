@@ -82,7 +82,7 @@ function Preview({ q, T, inv, got }) {
       {s.items.map((x, xi) => <div key={xi} className="li"><em>{String(++n).padStart(2, "0")}</em><div>
         <b>{x.title}</b>{q.showHsn ? " · HSN/SAC " + (x.hsn || HSN) : ""}
         <ul>{x.desc.split("\n").filter(Boolean).map((t, k) => <li key={k}>{t}</li>)}</ul>
-        <div className="calc"><span>{m(x.qty)} {x.unit} × {m(x.rate)}</span><b>{m(r2(x.qty * x.rate))}</b></div>
+        {(+x.qty || +x.rate) ? <div className="calc"><span>{m(x.qty)} {x.unit} × {m(x.rate)}</span><b>{m(r2(x.qty * x.rate))}</b></div> : null}
       </div></div>)}
     </div>)}
     <div className="sum">{sumRows(q, T).map((x) => <div key={x[0]}><span>{x[0]}</span><span>{x[1]}</span></div>)}</div>
@@ -126,7 +126,12 @@ export function DocEditor({ inv }) {
   const move = (a, b, d) => { const l = items(a), c = b + d; if (l[c]) { [l[b], l[c]] = [l[c], l[b]]; ui.open = a + "-" + c; commit(); } };
   const dup = (a, b) => { const l = items(a); l.splice(b + 1, 0, { ...l[b] }); commit(); };
   const keep = (a, b) => { const x = items(a)[b]; if (!x.title) return; const k = addToLib({ t: x.title, d: x.desc, u: x.unit, r: x.rate }); Object.assign(db.lib[k], { d: x.desc, u: x.unit }); commit(); setMsg("Saved to library."); };
-  const revise = () => { q.history.push(snap(q)); q.rev++; commit(); };
+  const same = (a, b) => JSON.stringify({ ...a, rev: 0, saved: "" }) === JSON.stringify({ ...b, rev: 0, saved: "" });
+  const revise = () => {
+    const last = q.history[q.history.length - 1];
+    if (last && same(snap(q), snap(last))) { toast(`No changes since R${last.rev}`); return; }
+    q.history.push({ ...snap(q), saved: new Date().toISOString() }); q.rev++; commit(); toast(`Saved as R${q.rev - 1}`);
+  };
   const restore = (k) => { const h = q.history; j.q = { ...snap(h[k]), rev: q.rev + 1, history: [...h, snap(q)] }; commit(); };
   const resync = () => { const o = q; j.inv = { ...invoiceFrom(i), no: o.no, date: o.date, expiry: o.expiry, bank: o.bank, received: o.received }; commit(); toast("Items reloaded"); };
   const picker = (a) => openSheet(() => <ItemPicker a={a} q={q} />, "Item library");
@@ -159,24 +164,25 @@ export function DocEditor({ inv }) {
         {j.stage < 4 ? <><button onClick={() => { j.stage = 3; commit(); }}>Mark as sent</button> <button className="p" disabled={!(T.t > 0)} onClick={() => approve(i)}>Client approved</button></>
           : j.inv ? <button className="p" onClick={() => openI(i)}>Open invoice</button>
             : <button className="p" disabled={!(T.t > 0)} onClick={() => convert(i)}>Convert to invoice</button>}</p>
-      {q.history.map((h, k) => <div key={k} className="row card"><span>R{h.rev} · ₹{m(calc(h).t)}</span><button onClick={() => restore(k)}>Restore</button></div>)}
+      {q.history.map((h, k) => <div key={k} className="row card"><span>R{h.rev} · ₹{m(calc(h).t)}{h.saved && <small> · saved {new Date(h.saved).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</small>}</span><button onClick={() => restore(k)}>Restore</button></div>)}
     </>;
 
   const bar = <div className="bar row">
     <div><small>{q.no}{q.rev ? " · R" + q.rev : ""} · Grand Total</small><Total value={T.t} /></div>
     <div>{["Edit", "Preview"].map((x) => <span key={x}><button className={ui.mode == x ? "p" : ""} onClick={() => { ui.mode = x; commit(); }}>{x}</button> </span>)}<button onClick={pdf}>PDF</button></div>
-    {!inv && <button className="p" style={{ width: "100%" }} onClick={() => toInvoice(i)}>{j.inv ? "Open invoice" : "Convert to invoice"}</button>}
     <small id="msg">{msg}</small>
   </div>;
+  // Kept out of the sticky bar so it does not cover the page while scrolling on smaller screens.
+  const convertBtn = !inv && <button className="p" style={{ width: "100%", margin: "4px 0 10px" }} onClick={() => toInvoice(i)}>{j.inv ? "Open invoice" : "Convert to invoice"}</button>;
   const share = <p><button onClick={copyMsg}>Copy message for WhatsApp</button><br /><small>To share the PDF, download it with the PDF button, then attach it in WhatsApp or email.</small></p>;
   const back = <button onClick={() => go(inv ? "/invoices" : "/quotations")}>← All {inv ? "invoices" : "quotations"}</button>;
 
   const docs = j.id && <Docs section="billing" jobId={j.id} title="Invoices, quotations and receipts" cats={inv ? ["Invoice", "Receipt", "Quotation", "Other"] : ["Quotation", "Invoice", "Receipt", "Other"]} hint="Signed copies, receipts and bills issued outside this app." />;
-  if (ui.mode == "Preview") return <>{back}{bar}<Preview q={q} T={T} inv={inv} got={got} /><Actions />{share}{docs}</>;
+  if (ui.mode == "Preview") return <>{back}{bar}{convertBtn}<Preview q={q} T={T} inv={inv} got={got} /><Actions />{share}{docs}</>;
 
   let n = 0;
   return <>
-    {back}{bar}
+    {back}{bar}{convertBtn}
     <details className="card" {...details("head")}>
       <summary><strong>{inv ? "Invoice" : "Quote"} and client details</strong></summary>
       <div className="grid">
