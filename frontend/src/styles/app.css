@@ -114,11 +114,6 @@ main button.datebtn,button.datebtn{display:block;width:100%;text-align:left;marg
 .profile-card .line small{flex:none}
 
 /* Floating "+ Add work" in the quotation/invoice editor: above the phone dock, bottom-right on larger screens */
-.fab-add{position:fixed;z-index:4;right:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));border-radius:99px;padding:13px 20px;font-size:15px;font-weight:700;color:#fff;border:0;background:linear-gradient(160deg,color-mix(in srgb,#ee3482 75%,#ffffff),#ee3482 48%,color-mix(in srgb,#ee3482 85%,#000000));box-shadow:inset 0 1px 0 rgb(255 255 255/.6),0 10px 26px rgb(238 52 130/.45);animation:fabIn .35s cubic-bezier(.2,.8,.2,1)}
-.fab-add:hover{border-color:transparent;transform:translateY(-2px)}
-@media(min-width:768px){.fab-add{bottom:28px;right:28px}}
-@keyframes fabIn{from{opacity:0;transform:translateY(16px) scale(.9)}}
-body.kb-open .fab-add{display:none}
 /* Payments page */
 .pay-job{padding:0;overflow:hidden}
 .pay-head{display:flex;flex-direction:column;gap:6px;width:100%;text-align:left;border:0;border-radius:0;background:none;padding:16px;font-weight:400}
@@ -136,10 +131,9 @@ body.kb-open .fab-add{display:none}
 #vbar.vdock button:first-child{padding:11px 22px;font-size:16px}
 .pay-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.pay-tiles .tile{margin:0;min-width:0}.pay-tiles .tile b{display:block;font-size:clamp(15px,4.6vw,22px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* While the phone voice bar is up, the floating Add work button steps aside */
-body:has(#vbar.vdock:not([hidden])) .fab-add{display:none}
 /* small remove (✕) buttons beside phase / payment-part names */
 button.x{min-height:0;padding:2px 8px;font-size:12px;line-height:1.4;border-radius:999px;margin-left:6px;opacity:.7}button.x:hover{opacity:1}
 .grid.split-n{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
 label .row{display:flex;justify-content:space-between;align-items:center}
 .share-note{margin:8px 0 0}.share-note .linkish{background:none;border:0;box-shadow:none;color:#ee3482;font-weight:600;padding:0;cursor:pointer;text-decoration:underline;font-size:inherit}
-main:has(.fab-add){padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+.bar .add-work{color:#ee3482;border-color:#ee3482;font-weight:700}
