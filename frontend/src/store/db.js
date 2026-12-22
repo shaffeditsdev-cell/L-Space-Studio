@@ -31,8 +31,10 @@ const newRefId = (p) => p + Date.now().toString(36) + Math.random().toString(36)
  *  Presentations, team members and vendors get one too: their PDF documents are filed under it, so they stay
  *  attached when the list is reordered or a name changes. */
 function normalise() {
+  const seen = new Set();
   db.jobs.forEach((j) => {
-    info(j); if (!j.id) j.id = newJobId(); if (live(j)) todo(j);
+    // A copied project (e.g. restored twice) must not keep the same id: the server refuses two projects with one id.
+    info(j); if (!j.id || seen.has(j.id)) j.id = newJobId(); seen.add(j.id); if (live(j)) todo(j);
     // Quotations made before the Site Management & Handling Fee existed: drafts get the standard fee, approved ones keep their agreed total.
     if (j.q && j.q.fee == null) j.q.fee = j.stage >= 4 ? 0 : FEE_PCT;
     if (j.inv && j.inv.fee == null) j.inv.fee = 0;

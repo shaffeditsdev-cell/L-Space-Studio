@@ -16,6 +16,7 @@ export function putDoc(req, res, next) {
     res.json(replaceDoc(baseRev, req.body.data));
   } catch (e) {
     if (e.code === "conflict") return res.status(409).json({ error: e.message, code: "conflict", rev: getState().rev });
+    if (e.status === 400) console.warn(`[studio] save refused (${req.user?.email}): ${e.message}`);
     next(e);
   }
 }

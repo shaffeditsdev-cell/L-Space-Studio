@@ -27,7 +27,13 @@ async function flush() {
     if (res.merged?.length) { res.merged.forEach(applyOp); refresh(); }
   } catch (e) {
     if (e.status === 409) { toast("Updated on another device. Loading the latest…"); await reload(); }
-    else if (e.status !== 401) { dirty = true; toast("Not saved yet. Retrying…"); schedule(5000); }
+    else if (e.status !== 401) {
+      // Show why (the server's reason, or no connection), so a problem can be reported instead of retrying silently.
+      dirty = true;
+      console.error("Studio save failed", e.status, e.message, e.data);
+      toast(e.status === 0 ? "Not saved yet: no connection. Retrying…" : `Not saved: ${e.message} (${e.status}). Retrying…`);
+      schedule(e.status >= 400 && e.status < 500 ? 15000 : 5000);
+    }
   } finally {
     saving = false;
     if (dirty) schedule();
