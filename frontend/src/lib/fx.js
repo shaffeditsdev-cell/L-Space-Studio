@@ -83,4 +83,26 @@ export async function pdfCanvases(data, max, width) {
   }
   return out;
 }
+/**
+ * Turns a PDF into JPEG pages one at a time (each canvas is freed before the next page), so large drawings
+ * also work on phones and iPads, which run out of canvas memory when every page is kept.
+ * Calls onPage(jpegBlob, pageNumber, pagesToRead) for each page; returns { pages: total pages in the file, read }.
+ */
+export async function pdfToJpegs(data, max, width, onPage) {
+  const doc = await (await loadPdfjs()).getDocument({ data }).promise, n = Math.min(doc.numPages, max);
+  try {
+    for (let i = 1; i <= n; i++) {
+      const p = await doc.getPage(i), v = p.getViewport({ scale: width / p.getViewport({ scale: 1 }).width }), c = document.createElement("canvas");
+      c.width = Math.round(v.width); c.height = Math.round(v.height);
+      const x = c.getContext("2d");
+      x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+      await p.render({ canvasContext: x, viewport: v }).promise;
+      const blob = await toJpeg(c, c.width, c.height);
+      c.width = c.height = 0; p.cleanup();
+      if (!blob) throw new Error("page " + i);
+      await onPage(blob, i, n);
+    }
+  } finally { doc.destroy(); }
+  return { pages: doc.numPages, read: n };
+}
 export const blobToDataUrl = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
