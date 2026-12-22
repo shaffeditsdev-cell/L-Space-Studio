@@ -169,7 +169,7 @@ export function DocEditor({ inv }) {
 
   const bar = <div className="bar row">
     <div><small>{q.no}{q.rev ? " · R" + q.rev : ""} · Grand Total</small><Total value={T.t} /></div>
-    <div>{["Edit", "Preview"].map((x) => <span key={x}><button className={ui.mode == x ? "p" : ""} onClick={() => { ui.mode = x; commit(); }}>{x}</button> </span>)}<button onClick={pdf}>PDF</button></div>
+    <div>{["Edit", "Preview"].map((x) => <span key={x}><button className={ui.mode == x ? "p" : ""} onClick={() => { ui.mode = x; commit(); }}>{x}</button> </span>)}<button onClick={pdf}>PDF</button>{ui.mode != "Preview" && <> <button className="add-work" onClick={addWork}>+ Add work</button></>}</div>
     <small id="msg">{msg}</small>
   </div>;
   // Kept out of the sticky bar so it does not cover the page while scrolling on smaller screens.
@@ -232,7 +232,6 @@ export function DocEditor({ inv }) {
       <p><button className="p" onClick={() => picker(a)}>+ Add work</button> {q.sections.length > 1 && !s.items.length && <button onClick={() => { q.sections.splice(a, 1); commit(); }}>Remove empty section</button>}</p>
     </div>)}
     <button onClick={() => { q.sections.push({ name: "New section", items: [] }); commit(); }}>+ Add work section (electrical, civil, painting…)</button>
-    <button className="fab-add" onClick={addWork} aria-label="Add work">+ Add work</button>
     <H2>Totals</H2>
     <div className="card">
       <div className="grid">
