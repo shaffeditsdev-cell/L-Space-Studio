@@ -13,7 +13,7 @@ export function startVoiceBar() {
   bar.innerHTML = `<button type="button" data-a="mic">🎤 Speak</button><button type="button" data-a="fix">✨ Fix spelling</button><button type="button" data-a="undo" hidden>Undo</button><span role="status"></span>`;
   document.body.appendChild(bar);
   const [mic, fix, un] = bar.querySelectorAll("button"), msg = bar.querySelector("span"), say = (t) => { msg.textContent = t; place(); };
-  const writable = (e) => e && (e.tagName == "TEXTAREA" || (e.tagName == "INPUT" && ["text", "search", "tel", "email", "number"].includes(e.type))) && !e.readOnly && !e.disabled;
+  const writable = (e) => e && (e.tagName == "TEXTAREA" || (e.tagName == "INPUT" && ["text", "search", "tel", "email", "number"].includes(e.type))) && !e.readOnly && !e.disabled && !("novoice" in e.dataset);
   const isText = (e) => e.tagName == "TEXTAREA" || e.type == "text" || e.type == "search";
   const phone = () => matchMedia("(max-width: 767px)").matches;
   /** On phones the keyboard takes the bottom of the screen: the visual viewport ends where it starts. */
