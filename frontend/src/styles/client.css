@@ -20,10 +20,13 @@
 
 /* Phones: long file names wrap inside the card, and their buttons go underneath */
 [data-area="client"] .line>span:first-child{min-width:0;overflow-wrap:anywhere}
-[data-area="client"] .line>:not(:first-child){flex-shrink:0}
+[data-area="client"] .line:not(.check)>:not(:first-child){flex-shrink:0}
+[data-area="client"] .line.check>span{min-width:0;overflow-wrap:anywhere}
 [data-area="client"] .profile-card .line>span:last-child{flex-shrink:1;min-width:0;overflow-wrap:anywhere}
 [data-area="client"] .thumbs figure{min-width:0;overflow-wrap:anywhere}
-[data-area="client"] :is(.tile,.banner>div,.ov-title,.job span){min-width:0;overflow-wrap:anywhere}
+[data-area="client"] :is(.banner>div,.job span,.list button>span:nth-child(2)){min-width:0;overflow-wrap:anywhere}
+[data-area="client"] .tile{min-width:0}
+@media(max-width:560px){[data-area="client"] .tiles.three .tile{padding:14px 10px}[data-area="client"] .tiles.three .tile>b{font-size:16px;white-space:nowrap}}
 @media(max-width:560px){
   .file-line{flex-wrap:wrap}
   .file-line>span:first-child{flex:1 1 100%}

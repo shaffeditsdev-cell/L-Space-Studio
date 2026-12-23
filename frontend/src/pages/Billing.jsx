@@ -190,7 +190,7 @@ export function DocEditor({ inv }) {
   const optRow = !inv && <>
     {others.length > 1 && <div className="chips">{others.map((x, k) => <Chip key={x.id || k} on={x === q} onClick={() => openQ(i, x === j.q ? undefined : x.id)}>{x.opt || x.no} · ₹{m(calc(x).t)}</Chip>)}</div>}
     <div className="card row opt-row"><b>Options</b><div className="pill-list">{OPTS.map((o) => <button key={o} className={q.opt == o ? "on" : ""} aria-pressed={q.opt == o} onClick={() => set("opt", o)}>{o}</button>)}</div><button onClick={() => duplicateQuote(i, qid)}>Create a duplicate</button></div>
-    <ClientShare key={q.id || "main"} i={i} j={j} q={q} qid={qid} />
+    <ClientShare key={qid || "main"} i={i} j={j} q={q} qid={qid} />
   </>;
   const share = <p><button onClick={copyMsg}>Copy message for WhatsApp</button><br /><small>To share the PDF, download it with the PDF button, then attach it in WhatsApp or email.</small></p>;
   const back = <button onClick={() => go(inv ? "/invoices" : "/quotations")}>← All {inv ? "invoices" : "quotations"}</button>;

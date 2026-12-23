@@ -145,4 +145,5 @@ html:root[data-mode="dark"]{--wash:#000000;--g:#1e2424;--g2:#1e2424;--sheen:line
 /* Quotation: numbered points in the preview, and the High / Mid / Low row in the editor */
 .pts{margin:5px 0;color:#1e2424b3;font-size:11px}.pts>b{display:block;color:#1e2424;margin-top:4px}.pts>div{display:flex;gap:6px}.pts>div>span:first-child{color:#ee3482;font-weight:600;min-width:18px;text-align:right;flex:none}
 .opt-row .pill-list button{min-width:64px;min-height:40px}
+[data-area="auth"][data-mode="light"] main:not(.auth) .m{color:rgb(255 255 255/.75)}
 [data-area="auth"] button.p{background:#ee3482;box-shadow:none}
