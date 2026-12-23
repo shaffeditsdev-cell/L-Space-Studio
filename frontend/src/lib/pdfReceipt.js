@@ -1,7 +1,7 @@
 // Payment receipt (one payment) and payment statement (all payments of a project) as PDF,
 // in the same look as the quotation/invoice PDF (lib/pdfQuote.js).
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { calc, m, r2, dmy, words, payments } from "./core.js";
+import { ADDRESS, calc, m, r2, dmy, words, payments } from "./core.js";
 import { getLogoBytes } from "./fx.js";
 import ubuntuUrl from "../assets/fonts/Ubuntu-Regular.ttf?url";
 import ubuntuBoldUrl from "../assets/fonts/Ubuntu-Bold.ttf?url";
@@ -23,7 +23,7 @@ async function setup() {
   o.head = (q, title) => {
     o.page();
     o.P.drawImage(img, { x: L - 4, y: 724, width: 80, height: (80 * img.height) / img.width });
-    ["Chintadripet, Chennai 600002", "+91 7550221993", "enquiries.lspace@gmail.com", ...(q.hideGstin ? [] : ["GSTIN 33AAJFL6780H1Z2"])].forEach((s, i) => o.text(s, R, 790 - i * 12, { right: 1, c: c.mute, z: 8.5 }));
+    [ADDRESS, "+91 7550221993", "enquiries.lspace@gmail.com", ...(q.hideGstin ? [] : ["GSTIN 33AAJFL6780H1Z2"])].forEach((s, i) => o.text(s, R, 790 - i * 12, { right: 1, c: c.mute, z: 8.5 }));
     o.text(title, L, 684, { z: 34, b: 1, c: rgb(0, 0, 0) }); o.text(".", L + B.widthOfTextAtSize(title, 34), 684, { z: 34, b: 1, c: c.pink });
   };
   o.client = (q, yTop) => {
@@ -94,7 +94,7 @@ export async function makeStatement(j) {
   page();
   const lh = (img.height / img.width) * 180, lw = lh > 180 ? (180 * img.width) / img.height : 180;
   P.drawImage(img, { x: 46, y: H - 56 - Math.min(180, lh), width: lw, height: Math.min(180, lh) });
-  [["LSPACE", 1], ["Chennai Tamil Nadu 600002"], ["India"], ["+91 7550221993"], ["enquiries.lspace@gmail.com"], ["www.lspace.in"], ...(q.hideGstin ? [] : [["GSTIN 33AAJFL6780H1Z2"]])].forEach(([t, b], i) => text(t, 561, 110 + i * 13.6, { z: 10, b, right: 1 }));
+  [["LSPACE", 1], [ADDRESS], ["India"], ["+91 7550221993"], ["enquiries.lspace@gmail.com"], ["www.lspace.in"], ...(q.hideGstin ? [] : [["GSTIN 33AAJFL6780H1Z2"]])].forEach(([t, b], i) => text(t, 561, 110 + i * 13.6, { z: 10, b, right: 1 }));
   let y = 243; text("To", 46, y, { b: 1 }); y += 13.5; text(q.client || j.name || "", 46, y, { b: 1 }); y += 13.5;
   for (const l of [...(j.phone ? [j.phone] : []), ...wrap(q.addr || j.place || "", 220), ...(q.gstin && !q.hideGstin ? ["GSTIN " + q.gstin] : [])]) { text(l, 46, y); y += 13.5; }
   text("Statement of Accounts", 561, 271, { z: 16, b: 1, c: black, right: 1 });

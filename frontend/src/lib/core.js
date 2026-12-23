@@ -22,6 +22,8 @@ export const TERMS = [
   ["Note", ["Changes or additional work on site will be billed on actual measurements of the extra work executed.", "Timeline for civil work, if required, will vary with scope and scale.", "Budget for scaffolding work, if required, will vary with scope and scale.", "Electrical work will be charged additionally, based on client requirements.", "If material specifications change, the quotation may be revised.", "Customization or premium lamination/material will result in an additional charge.", "The quotation is based on current market rates. If material prices increase, the additional cost will be reflected in the final quotation.", "Deep cleaning is not included. If required, it costs Rs. 5,000 for site areas up to 500 sq. ft., inclusive of labour and materials."]],
 ];
 
+/** The office address printed on every quotation, invoice, receipt, statement and presentation. */
+export const ADDRESS = "Royapettah, Chennai, Tamil Nadu 600086";
 export const GST = 18, SPLIT = [50, 40, 10];
 /** Standard SAC code for LSPACE work (interior design services). Hidden on documents unless "Show HSN/SAC" is ticked. */
 export const HSN = "998391";

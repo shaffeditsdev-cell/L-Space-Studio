@@ -8,7 +8,7 @@ import { openSheet, closeSheet, DeleteButton } from "../components/Sheet.jsx";
 import { BillingTabs, newPayment } from "./Payments.jsx";
 import { ItemPicker } from "./ItemLibrary.jsx";
 import { makeDoc } from "../lib/pdfQuote.js";
-import { calc, m, r2, dmy, words, sumRows, sectionTotal, termBlocks, snap, tagOf, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, PHASES, HSN, splitOf, payments, splitNames, splitNote } from "../lib/core.js";
+import { ADDRESS, calc, m, r2, dmy, words, sumRows, sectionTotal, termBlocks, snap, tagOf, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, PHASES, HSN, splitOf, payments, splitNames, splitNote } from "../lib/core.js";
 import { getDoc, openQ, openI, convert, toInvoice, approve, newQuoteForm, deleteQuote, deleteInvoice } from "../store/actions.jsx";
 import { addToLib } from "../lib/catalog.js";
 import { Docs } from "../components/Docs.jsx";
@@ -69,7 +69,7 @@ function Total({ value }) {
 function Preview({ q, T, inv, got }) {
   let n = 0;
   return <div className="paper">
-    <div className="ph"><img src={logoUrl} alt="L-Space" width="76" /><address>Chintadripet, Chennai 600002<br />+91 7550221993<br />enquiries.lspace@gmail.com<br />www.lspace.in{!q.hideGstin && <><br />GSTIN 33AAJFL6780H1Z2</>}</address></div>
+    <div className="ph"><img src={logoUrl} alt="L-Space" width="76" /><address>{ADDRESS}<br />+91 7550221993<br />enquiries.lspace@gmail.com<br />www.lspace.in{!q.hideGstin && <><br />GSTIN 33AAJFL6780H1Z2</>}</address></div>
     <div className="ttl">{inv ? (q.noTax ? "Invoice" : "Tax invoice") : "Estimated quote"}<span>.</span></div>
     <div className="meta">
       <div><i>{inv ? "Invoice no" : "Quote no"}</i>{q.no}{q.rev ? " R" + q.rev : ""}</div><div><i>Date</i>{dmy(q.date)}</div>
@@ -81,7 +81,7 @@ function Preview({ q, T, inv, got }) {
       <div className="sh"><span>{s.name}</span><span>{m(sectionTotal(s))}</span></div>
       {s.items.map((x, xi) => <div key={xi} className="li"><em>{String(++n).padStart(2, "0")}</em><div>
         <b>{x.title}</b>{q.showHsn ? " · HSN/SAC " + (x.hsn || HSN) : ""}
-        <ul>{x.desc.split("\n").filter(Boolean).map((t, k) => <li key={k}>{t}</li>)}</ul>
+        <ul>{x.desc.split("\n").filter((t) => t.trim()).map((t, k) => <li key={k}>{t}</li>)}</ul>
         {(+x.qty || +x.rate) ? <div className="calc"><span>{m(x.qty)} {x.unit} × {m(x.rate)}</span><b>{m(r2(x.qty * x.rate))}</b></div> : null}
       </div></div>)}
     </div>)}
