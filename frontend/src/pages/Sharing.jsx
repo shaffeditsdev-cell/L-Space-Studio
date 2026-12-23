@@ -6,7 +6,7 @@ import { db, ui, useStore, commit } from "../store/db.js";
 import { saveNow } from "../store/sync.js";
 import { request } from "../lib/auth.js";
 import { toast } from "../lib/fx.js";
-import { short, dmy, STAGES } from "../lib/core.js";
+import { short, dmy, quotesOf, STAGES } from "../lib/core.js";
 import { useLogins, saveLogin } from "../lib/logins.js";
 import { H2 } from "../components/ui.jsx";
 import { newClient } from "./Logins.jsx";
@@ -34,7 +34,8 @@ async function save(u, jobIds, share, msg) {
 function ProjectShare({ u, j }) {
   const shared = u.jobIds.includes(j.id), on = u.share[j.id] || ALL_OFF;
   const setProject = (v) => save(u, v ? [...u.jobIds, j.id] : u.jobIds.filter((x) => x !== j.id), {}, v ? "Project shared. Now choose what they see." : "Project unshared. It is gone from their dashboard.");
-  const setCats = (next, msg) => save(u, u.jobIds, { [j.id]: next }, msg);
+  // Turning Quotation on with every quotation hidden would show the client nothing: show the main one.
+  const setCats = (next, msg) => { if (next.quotation && !on.quotation && j.q && !quotesOf(j).some((q) => q.shown !== false)) { j.q.shown = true; commit(); } return save(u, u.jobIds, { [j.id]: next }, msg); };
   return <div className="card">
     <div className="row" style={{ flexWrap: "nowrap" }}>
       <span style={{ flex: 1 }}><b>{j.q?.title || j.place}</b><small style={{ display: "block" }}>{short(j.name)} · {j.place} · {STAGES[j.stage]}</small></span>
@@ -48,6 +49,8 @@ function ProjectShare({ u, j }) {
         <span className="acct"><button onClick={() => setCats(ALL_ON, "Everything shared")}>Share all</button><button onClick={() => setCats(ALL_OFF, "All categories hidden")}>Hide all</button></span></p>
       {on.designs && <ProjectFiles j={j} />}
       {on.quotation && !j.q && <p className="warn">There is no quotation for this project yet.</p>}
+      {on.quotation && j.q && <div style={{ marginTop: 8 }}><small>Quotations the client sees</small>
+        {quotesOf(j).map((q, k) => <div key={q.id || k} className="line"><span>{q.no}<small> · {q.opt || "no option chosen"}</small></span><button className={q.shown !== false ? "p" : ""} aria-pressed={q.shown !== false} onClick={() => { q.shown = q.shown === false; commit(); }}>{q.shown !== false ? "Shown ✓" : "Hidden"}</button></div>)}</div>}
       {on.invoice && !j.inv && <p className="warn">There is no invoice for this project yet. Convert the quotation to show one.</p>}
       {on.updates && !(j.log || []).some((l) => l.client) && <p className="warn">No diary entry is marked "Client sees" yet. Use the site diary on the project page, or post an announcement below.</p>}
     </>}

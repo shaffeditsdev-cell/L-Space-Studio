@@ -36,7 +36,7 @@ async function setup() {
 }
 
 const docOf = (j) => j.inv || j.q || { client: j.name || "", addr: j.place || "", gstin: "", no: "" };
-const refOf = (j) => { const q = docOf(j); return q.no ? (j.inv ? "Invoice " : "Quotation ") + q.no + (q.rev ? " R" + q.rev : "") : ""; };
+const refOf = (j) => { const q = docOf(j); return q.no ? (j.inv ? "Invoice " : "Quotation ") + q.no : ""; };
 
 /** Receipt for payment k of project j. */
 export async function makeReceipt(j, k) {
@@ -85,7 +85,7 @@ export async function makeStatement(j) {
   const rs = (v) => "₹ " + m(v), rs0 = (v) => "₹" + m(v);
 
   const q = docOf(j), T = j.inv || j.q ? calc(j.inv || j.q) : { t: 0 }, list = payments(j).filter((p) => +p.amount);
-  const docNo = q.no ? q.no + (q.rev ? " R" + q.rev : "") : "", docDate = q.date || "";
+  const docNo = q.no || "", docDate = q.date || "";
   // Transactions in date order: the invoice (or approved quotation), then each payment. Earlier entries without a date sit on the document date.
   const tx = [{ date: docDate, kind: "doc" }, ...list.map((p) => ({ date: p.date || docDate, kind: "pay", p }))].sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.kind == "doc" ? -1 : 1));
   const start = tx.length ? tx[0].date || docDate : docDate, end = new Date().toLocaleDateString("en-CA");

@@ -57,6 +57,16 @@ export async function share(req, res, next) {
   } catch (e) { next(e); }
 }
 
+/** POST /api/admin/quotation-share { job }: opens the Quotation switch for the project's clients. Which quotations
+ *  they then see is set on each one (shown), saved with the studio data. */
+export async function shareQuotation(req, res, next) {
+  try {
+    const { job } = req.body || {};
+    if (typeof job !== "string" || !jobExists(job)) return res.status(400).json({ error: "Pick a project that exists", code: "bad_request" });
+    res.json({ clients: await openToClients(job, "quotation") });
+  } catch (e) { next(e); }
+}
+
 export async function unshare(req, res, next) {
   try {
     if (!(await removeShare(req.params.id))) return res.status(404).json({ error: "Not found", code: "not_found" });

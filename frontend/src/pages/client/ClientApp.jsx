@@ -6,10 +6,13 @@ import { useEffect, useSyncExternalStore, useState } from "react";
 import { Routes, Route, Navigate, useNavigate, useLocation, useParams } from "react-router-dom";
 import { request } from "../../lib/auth.js";
 import { logoUrl, toast, saveFile } from "../../lib/fx.js";
-import { dmy, rs, K, sumRows } from "../../lib/core.js";
+import { dmy, rs, K, sumRows, OPTS } from "../../lib/core.js";
 import { Sheet } from "../../components/Sheet.jsx";
 import { Toast } from "../../components/Toast.jsx";
-import { Account } from "../../components/Account.jsx";
+import { Account, AccountCard } from "../../components/Account.jsx";
+import { useTheme, ThemeButton } from "../../lib/theme.jsx";
+import "../../styles/overview.css";
+import "../../styles/client.css";
 import { H2, JobTitle, Ring, Seg, Ico } from "../../components/ui.jsx";
 
 /* ---------- data: refreshed every 20 s and on focus, so sharing changes appear on every device ---------- */
@@ -121,8 +124,8 @@ function ProjectDetail() {
     {j.schedule && <><H2>Work schedule</H2><Works s={j.schedule} /></>}
     {j.tasks && <><H2>Tasks</H2><Tasks list={j.tasks} /></>}
     {j.files && <><H2>Designs and files</H2>{j.files.length ? <Files files={j.files} /> : <Empty>No designs shared yet.</Empty>}</>}
-    {(j.quotation || j.invoice) && <><H2>Billing</H2><div className="card">
-      {j.quotation && <div className="line"><span>Quotation {j.quotation.doc.no}<small style={{ display: "block" }}>{rs(j.quotation.totals.t)}</small></span><button onClick={() => navigate("/client/billing?tab=quotations")}>Open</button></div>}
+    {(j.quotations?.length > 0 || j.invoice) && <><H2>Billing</H2><div className="card">
+      {(j.quotations || []).map((x) => <div key={x.id} className="line"><span>Quotation {x.doc.no}{x.doc.opt && <> <span className="tag Sent">{x.doc.opt}</span></>}<small style={{ display: "block" }}>{rs(x.totals.t)}</small></span><button onClick={() => navigate("/client/billing?tab=quotations" + (x.doc.opt ? "&opt=" + x.doc.opt : ""))}>Open</button></div>)}
       {j.invoice && <div className="line"><span>Invoice {j.invoice.doc.no}<small style={{ display: "block" }}>{rs(j.invoice.totals.t)}</small></span><button onClick={() => navigate("/client/billing?tab=invoices")}>Open</button></div>}
     </div></>}
     {(j.updates || news.length > 0) && <><H2>Updates</H2>{news.length ? <FeedList items={news} /> : <Empty>No updates available.</Empty>}</>}
@@ -138,7 +141,7 @@ function Files({ files }) {
       <a href={fileUrl(f)} target="_blank" rel="noopener"><img src={fileUrl(f)} alt={f.title} loading="lazy" /></a>
       <small style={{ display: "block" }}>{f.title}</small>
     </figure>)}</div></div>}
-    {docs.length > 0 && <div className="card">{docs.map((f) => <div key={f.id} className="line">
+    {docs.length > 0 && <div className="card">{docs.map((f) => <div key={f.id} className="line file-line">
       <span>{f.title}<small style={{ display: "block" }}>Shared {dmy(day(f.createdAt))} · {(f.size / 1048576).toFixed(1)} MB</small></span>
       <span className="acct"><a className="btn" href={fileUrl(f)} target="_blank" rel="noopener">View</a><a className="btn" href={fileUrl(f) + "?download=1"}>Download</a></span>
     </div>)}</div>}
@@ -156,12 +159,12 @@ function Designs() {
 /* ---------- Billing ---------- */
 const TAG = { received: ["Received", "Approved"], due: ["Due now", "Sent"], later: ["Later", ""] };
 
-function DocCard({ j, kind }) {
-  const x = j[kind], inv = kind === "invoice", [busy, setBusy] = useState(false);
+function DocCard({ j, x, inv = false }) {
+  const [busy, setBusy] = useState(false);
   return <div className="card">
-    <div className="line"><span><b>{inv ? "Invoice" : "Quotation"} {x.doc.no}{x.doc.rev ? " R" + x.doc.rev : ""}</b><small style={{ display: "block" }}>{j.title} · {dmy(x.doc.date)}{x.doc.expiry ? (inv ? " · due " : " · valid till ") + dmy(x.doc.expiry) : ""}</small></span>
+    <div className="line"><span><b>{inv ? "Invoice" : "Quotation"} {x.doc.no}</b><small style={{ display: "block" }}>{x.title || j.title}{x.doc.opt && !inv ? " · " + x.doc.opt : ""} · {dmy(x.doc.date)}{x.doc.expiry ? (inv ? " · due " : " · valid till ") + dmy(x.doc.expiry) : ""}</small></span>
       <button className="p" disabled={busy} onClick={async () => { setBusy(true); await downloadDoc(x.doc, inv, x.received || 0); setBusy(false); }}>{busy ? "Preparing…" : "Download PDF"}</button></div>
-    {x.doc.sections.filter((s) => s.items.length).map((s) => <div key={s.name} className="line"><span>{s.name}<small> · {s.items.length} item{s.items.length > 1 ? "s" : ""}</small></span><span>{rs(s.items.reduce((a, i) => a + i.qty * i.rate, 0))}</span></div>)}
+    {x.doc.sections.filter((s) => s.items.length).map((s, k) => <div key={k} className="line"><span>{s.name}<small> · {s.items.length} item{s.items.length > 1 ? "s" : ""}</small></span><span>{rs(s.items.reduce((a, i) => a + i.qty * i.rate, 0))}</span></div>)}
     {sumRows(x.doc, x.totals).map(([a, b]) => <div key={a} className="line"><span>{a}</span><span>{b}</span></div>)}
     {inv && <><div className="line"><span>Received</span><strong>{rs(x.received)}</strong></div><div className="line"><span>Balance due</span><strong>{rs(Math.max(0, x.totals.t - x.received))}</strong></div></>}
   </div>;
@@ -178,15 +181,26 @@ function Payments({ j }) {
   </>;
 }
 
+/** Quotations on three pages, High, Mid and Low, as set on each quotation by the studio. Older quotations without an option show on every page. */
+function Quotations({ list }) {
+  const loc = useLocation(), navigate = useNavigate(), asked = new URLSearchParams(loc.search).get("opt");
+  const at = OPTS.includes(asked) ? asked : OPTS.find((o) => list.some(({ x }) => x.doc.opt === o)) || OPTS[0];
+  const shown = list.filter(({ x }) => !OPTS.includes(x.doc.opt) || x.doc.opt === at);
+  return <>
+    <Seg value={at} options={OPTS.map((o) => [o, o])} onChange={(o) => navigate("/client/billing?tab=quotations&opt=" + o, { replace: true })} />
+    {shown.length ? shown.map(({ j, x }) => <DocCard key={j.id + x.id} j={j} x={x} />) : <Empty>No {at} quotation shared yet.</Empty>}
+  </>;
+}
+
 function Billing() {
   const d = useClient(), loc = useLocation(), navigate = useNavigate();
   const tab = new URLSearchParams(loc.search).get("tab") || "invoices";
-  const inv = d.jobs.filter((j) => j.invoice), quo = d.jobs.filter((j) => j.quotation), pay = d.jobs.filter((j) => j.payments);
+  const inv = d.jobs.filter((j) => j.invoice), quo = d.jobs.flatMap((j) => (j.quotations || []).map((x) => ({ j, x }))), pay = d.jobs.filter((j) => j.payments);
   return <>
     <div className="row"><H2 style={{ margin: 0 }}>Billing</H2></div>
     <Seg value={tab} options={[["invoices", "Invoices"], ["quotations", "Quotations"], ["payments", "Payments"]]} onChange={(v) => navigate("/client/billing?tab=" + v, { replace: true })} />
-    {tab == "invoices" ? (inv.length ? inv.map((j) => <DocCard key={j.id} j={j} kind="invoice" />) : <Empty>No invoices available.</Empty>)
-      : tab == "quotations" ? (quo.length ? quo.map((j) => <DocCard key={j.id} j={j} kind="quotation" />) : <Empty>No quotations shared yet.</Empty>)
+    {tab == "invoices" ? (inv.length ? inv.map((j) => <DocCard key={j.id} j={j} x={j.invoice} inv />) : <Empty>No invoices available.</Empty>)
+      : tab == "quotations" ? <Quotations list={quo} />
       : (pay.length ? pay.map((j) => <Payments key={j.id} j={j} />) : <Empty>No payment information shared yet.</Empty>)}
   </>;
 }
@@ -223,6 +237,7 @@ function Profile() {
       </div>
       {p ? PROFILE_ROWS.filter(([k]) => p[k]).map(([k, l]) => <div key={k} className="line"><small>{l}</small><span style={{ textAlign: "right" }}>{k === "website" ? <a href={/^https?:/.test(p[k]) ? p[k] : "https://" + p[k]} target="_blank" rel="noreferrer">{p[k]}</a> : p[k]}</span></div>)
         : <p className="m">The studio has not set up your profile yet.</p>}
+      <div className="line cp-look"><small>Light or dark look</small><ThemeButton /></div>
       <div className="line"><small>Projects</small><span>{d.jobs.length ? d.jobs.map((j) => j.title).join(", ") : "None shared yet"}</span></div>
     </div>
     <p className="m">To change these details, contact the L-Space team. To change your password, use <b>Password</b> at the top.</p>
@@ -233,6 +248,7 @@ function Profile() {
 const NAV = [["Home", "/client/dashboard", "home"], ["Projects", "/client/projects", "projects"], ["Designs", "/client/designs", "designs"], ["Billing", "/client/billing", "billing"], ["Updates", "/client/updates", "alert"], ["Schedule", "/client/schedule", "schedule"], ["Profile", "/client/profile", "people"]];
 
 export default function ClientApp() {
+  useTheme("client");
   const d = useClient(), navigate = useNavigate(), { pathname } = useLocation();
   useEffect(() => {
     document.title = "LSPACE Studio";
@@ -244,8 +260,19 @@ export default function ClientApp() {
   useEffect(() => { scrollTo(0, 0); }, [pathname]);
   const at = (NAV.slice(1).find(([, p]) => pathname.startsWith(p)) || NAV[0])[0];
   return <>
-    <main>
-      <header><img src={logoUrl} alt="L-Space" width="52" height="52" /><div><h1>LSPACE Studio</h1><small>Client dashboard</small></div><Account /></header>
+    <aside className="ov-side" aria-label="Client portal">
+      <div className="ov-brand"><img src={logoUrl} alt="" width="40" height="40" /><div><b>LSPACE Studio</b><small>Client dashboard</small></div></div>
+      <div role="navigation" aria-label="Sections" className="ov-links">
+        {NAV.map(([t, p, ic]) => <button key={t} className={"ov-link" + (t == at ? " on" : "")} aria-current={t == at ? "page" : undefined} onClick={() => navigate(p)}><Ico n={ic} />{t}</button>)}
+      </div>
+      <AccountCard />
+    </aside>
+    <main className="ov-main">
+      <header className="ov-head">
+        <img className="ov-logo-m" src={logoUrl} alt="L-Space" width="48" height="48" />
+        <div className="ov-title"><h1>LSPACE Studio</h1><small>Client dashboard</small></div>
+        <div className="ov-tools"><span className="ov-theme"><ThemeButton /></span><span className="cp-acc"><Account /></span></div>
+      </header>
       <div id="view" className="enter" key={pathname}>
         {!d ? (err ? <div className="card"><p>{err}</p><button className="p" onClick={load}>Try again</button></div> : <p className="m pulse" role="status">Loading…</p>) :
           <Routes>

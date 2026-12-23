@@ -126,7 +126,7 @@ export function teamAddDiary(u, jobId, text) {
 /* ---------- client: only projects shared with them, only the categories turned on ----------
  * Each block is added only when its visibility switch is on for this client and project.
  * Anything not switched on is never sent, so hiding is decided here and not in the browser. */
-const DOC_FIELDS = ["no", "rev", "date", "expiry", "state", "client", "addr", "gstin", "subject", "discType", "disc", "fee", "notes", "terms", "bank", "split", "noTax", "hideGstin", "showHsn"];
+const DOC_FIELDS = ["no", "opt", "date", "expiry", "state", "client", "addr", "gstin", "subject", "discType", "disc", "fee", "notes", "terms", "bank", "split", "noTax", "hideGstin", "showHsn"];
 function cleanDoc(q) {
   const out = {};
   for (const k of DOC_FIELDS) if (q[k] != null) out[k] = q[k];
@@ -144,7 +144,9 @@ export function clientView(u, shares, announcements, docsFor = () => []) {
     if (on.progress) Object.assign(out, { stage: j.stage, stageName: STAGES[j.stage] || "", progress: j.sch ? overall(j.sch) : pct(j) });
     if (on.schedule && j.sch) out.schedule = { start: j.sch.start, end: j.sch.end, works: (j.sch.tasks || []).map((t) => ({ name: t.name, from: t.from, to: t.to, done: t.done })) };
     if (on.tasks) out.tasks = (j.todo || []).map((t) => ({ t: t.t, due: t.due || "", done: !!t.done }));
-    if (on.quotation && j.q) out.quotation = { doc: { ...cleanDoc(j.q), bank: undefined }, totals: calc(j.q) }; // bank details only travel with invoices/payments
+    // Every quotation of the project the studio shows (not only the main one), each with its High / Mid / Low option.
+    // Bank details only travel with invoices/payments.
+    if (on.quotation) out.quotations = [j.q, ...(j.alts || [])].filter((q) => q && q.shown !== false).map((q, k) => ({ id: q.id || "q" + k, title: q.title || "", doc: { ...cleanDoc(q), bank: undefined }, totals: calc(q) }));
     if (on.invoice && j.inv) out.invoice = { doc: cleanDoc(j.inv), totals: calc(j.inv), received: r2(paid(j)) };
     if (on.payments && j.stage >= 4) {
       const T = totals(j), got = r2(paid(j)), SPLIT = jobSplit(j);

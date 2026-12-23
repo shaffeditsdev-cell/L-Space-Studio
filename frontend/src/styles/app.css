@@ -137,3 +137,12 @@ button.x{min-height:0;padding:2px 8px;font-size:12px;line-height:1.4;border-radi
 label .row{display:flex;justify-content:space-between;align-items:center}
 .share-note{margin:8px 0 0}.share-note .linkish{background:none;border:0;box-shadow:none;color:#ee3482;font-weight:600;padding:0;cursor:pointer;text-decoration:underline;font-size:inherit}
 .bar .add-work{color:#ee3482;border-color:#ee3482;font-weight:700}
+
+/* Flat brand palette, on wherever lib/theme.jsx sets data-mode (studio, client portal, sign-in): no colour washes or glass tints. */
+html:root[data-mode="light"]{--wash:#1e2424;--g:#ffffff;--g2:#ffffff;--sheen:linear-gradient(transparent,transparent);--shade:0 2px 10px rgb(0 0 0/.18)}
+html:root[data-mode="dark"]{--wash:#000000;--g:#1e2424;--g2:#1e2424;--sheen:linear-gradient(transparent,transparent);--shade:none}
+
+/* Quotation: numbered points in the preview, and the High / Mid / Low row in the editor */
+.pts{margin:5px 0;color:#1e2424b3;font-size:11px}.pts>b{display:block;color:#1e2424;margin-top:4px}.pts>div{display:flex;gap:6px}.pts>div>span:first-child{color:#ee3482;font-weight:600;min-width:18px;text-align:right;flex:none}
+.opt-row .pill-list button{min-width:64px;min-height:40px}
+[data-area="auth"] button.p{background:#ee3482;box-shadow:none}

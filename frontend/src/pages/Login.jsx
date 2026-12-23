@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { signIn, registerClient, setupStatus, setupAdmin, googleSignIn, request } from "../lib/auth.js";
 import { logoUrl } from "../lib/fx.js";
+import { useTheme } from "../lib/theme.jsx";
 import PasswordInput from "../components/PasswordInput.jsx";
 
 function Card({ intro, title, children }) {
+  useTheme("auth");
   useEffect(() => { document.title = title + " · LSPACE Studio"; }, [title]);
   return <main className="auth">
     <div className="card">

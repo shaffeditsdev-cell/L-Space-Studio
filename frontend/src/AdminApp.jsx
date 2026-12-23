@@ -35,7 +35,7 @@ export default function AdminApp() {
         <Route path="schedule" element={<ScheduleList />} />
         <Route path="schedule/:id" element={<ScheduleDetail />} />
         <Route path="quotations" element={<QuotationList />} />
-        <Route path="quotations/:id" element={<DocEditor inv={false} />} />
+        <Route path="quotations/:id/:qid?" element={<DocEditor inv={false} />} />
         <Route path="invoices" element={<InvoiceList />} />
         <Route path="invoices/:id" element={<DocEditor inv={true} />} />
         <Route path="payments" element={<PaymentList />} />

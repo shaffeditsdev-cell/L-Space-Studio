@@ -5,14 +5,63 @@ import { go } from "../lib/nav.js";
 import { toast, party } from "../lib/fx.js";
 import { openForm, confirmDelete } from "../components/Sheet.jsx";
 import { offerUndo } from "../lib/undo.js";
-import { Inp, Opt } from "../components/formFields.jsx";
-import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, totals, paid, r2, payments, jobSplit, splitName } from "../lib/core.js";
+import { Inp, Opt, Assignee } from "../components/formFields.jsx";
+import { request } from "../lib/auth.js";
+import { clientsSeeing, loadLogins } from "../lib/logins.js";
+import { saveNow } from "./sync.js";
+import { newQuote, newQuoteId, quotesOf, snap, OPTS, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, totals, paid, r2, payments, jobSplit, splitName } from "../lib/core.js";
 import { autoPlan } from "../lib/schedule.js";
 
-/** The document being edited: the quotation of job i (created on first open) or its invoice. */
-export const getDoc = (i, inv) => { const j = db.jobs[i]; if (!j) return null; return inv ? j.inv : j.q || (j.q = newQuote(i, i == 0)); };
+/** The document being edited: a quotation of job i (the main one is created on first open; qid picks another) or its invoice. */
+export const getDoc = (i, inv, qid) => { const j = db.jobs[i]; if (!j) return null; if (inv) return j.inv; return qid ? quotesOf(j).find((q) => q.id == qid) || null : j.q || (j.q = newQuote(i, i == 0)); };
 
-export function openQ(i) { freeze(i); ui.mode = "Edit"; ui.open = ""; const q = getDoc(i, false); ui.shown = calc(q).t; commit(); go("/quotations/" + i); }
+export function openQ(i, qid) { freeze(i); ui.mode = "Edit"; ui.open = ""; const q = getDoc(i, false, qid); if (!q) return; ui.shown = calc(q).t; commit(); go("/quotations/" + i + (qid && q !== db.jobs[i].q ? "/" + qid : "")); }
+
+/** Copies a whole quotation as another option of the same project. The client sees it only once it is shared. */
+export function duplicateQuote(i, qid) {
+  const j = db.jobs[i], q = getDoc(i, false, qid); if (!q) return;
+  const free = OPTS.find((o) => !quotesOf(j).some((x) => x.opt == o)) || q.opt;
+  openForm("Create a duplicate", <>
+    <p className="m">Copies everything in {q.no}. Change what you need in the copy, then share it with the client.</p>
+    <Opt n="opt" l="Option for the copy" list={OPTS.map((o) => [o, o])} val={free} />
+  </>, (d) => {
+    const all = quotesOf(j).map((x) => x.no), base = all.reduce((a, b) => (b.length < a.length ? b : a));
+    let k = 2; while (all.includes(base + "-" + k)) k++;
+    if (!j.q.id) j.q.id = newQuoteId();
+    const c = { ...snap(q), id: newQuoteId(), no: base + "-" + k, rev: 0, opt: d.opt, shown: false };
+    (j.alts ||= []).push(c);
+    openQ(i, c.id); toast("Duplicate created: " + d.opt);
+  });
+}
+
+/** Makes one of the project's quotations its main one, which sets the project's value, payments and invoice. */
+function makeMain(i, qid) {
+  const j = db.jobs[i], k = qid ? (j.alts || []).findIndex((q) => q.id == qid) : -1;
+  if (k < 0) return true;
+  if (j.inv) { toast("This project already has an invoice. Delete the invoice first."); return false; }
+  freeze(i);
+  const old = j.q; j.q = j.alts[k];
+  if (old) { if (!old.id) old.id = newQuoteId(); j.alts[k] = old; } else j.alts.splice(k, 1);
+  return true;
+}
+
+/** Shows a quotation in the client portal (on its High, Mid or Low page). Returns the clients who can see it now. */
+export async function shareQuote(i, qid) {
+  const j = db.jobs[i], q = getDoc(i, false, qid), job = j.id;
+  await loadLogins();
+  // Sharing this one opens the project's Quotation switch: others nobody chose to share must not come along.
+  if (!clientsSeeing(job).length) quotesOf(j).forEach((x) => { if (x !== q && x.shown == null) x.shown = false; });
+  if (!q.id) q.id = newQuoteId();
+  q.shown = true; if (j.stage < 3) j.stage = 3;
+  const id = q.id;
+  commit(); await saveNow();
+  const saved = db.jobs.find((x) => x.id == job);
+  if (!saved || !quotesOf(saved).some((x) => x.id == id && x.shown)) throw new Error("Not shared: the studio data changed on another device. Try again.");
+  const r = await request("POST", "/api/admin/quotation-share", { job });
+  await loadLogins();
+  return r.clients;
+}
+export function hideQuote(i, qid) { getDoc(i, false, qid).shown = false; commit(); toast("Hidden from the client"); }
 export function openI(i) { ui.mode = "Edit"; ui.open = ""; ui.shown = calc(db.jobs[i].inv).t; go("/invoices/" + i); }
 export function openP(i) { freeze(i); commit(); go("/projects/" + i); }
 export function openL(i) { go("/leads/" + i); }
@@ -44,16 +93,23 @@ export function removeAt(list, k, text) {
 export function later(leave, change) { leave?.(); setTimeout(() => { change(); commit(); }, 0); }
 
 /** Delete flows for a quotation, an invoice and a whole lead or project. Each asks first. */
-export function deleteQuote(i, after) {
+export function deleteQuote(i, after, qid) {
   const j = db.jobs[i]; if (!j?.q) return;
+  const alt = qid && (j.alts || []).find((q) => q.id == qid);
+  if (alt) {
+    confirmDelete({ title: "Delete quotation?", text: `${alt.no}${alt.opt ? ` (${alt.opt})` : ""} for ${alt.client || j.name} will be removed. The project's other quotations stay.`, yes: "Delete quotation",
+      onYes: () => later(after, () => removeAt(j.alts, j.alts.indexOf(alt), "Quotation deleted")) });
+    return;
+  }
   if (j.inv) { toast("This quotation has an invoice. Delete the invoice first."); return; }
   confirmDelete({
     title: "Delete quotation?",
-    text: `${j.q.no} for ${j.q.client || j.name} will be removed${j.stage >= 4 ? ". The project stays, but its payment amounts came from this quotation" : ""}.`,
-    also: j.stage < 4 ? `Also delete the lead "${j.name}" (notes and documents list)` : null,
+    text: `${j.q.no} for ${j.q.client || j.name} will be removed${j.alts?.length ? `. ${j.alts[0].no} becomes this project's main quotation${j.stage >= 4 ? " and sets its payment amounts" : ""}` : j.stage >= 4 ? ". The project stays, but its payment amounts came from this quotation" : ""}.`,
+    also: j.stage < 4 && !j.alts?.length ? `Also delete the lead "${j.name}" (notes and documents list)` : null,
     yes: "Delete quotation",
     onYes: (all) => later(after, () => {
       if (all) offerUndo("Quotation and lead deleted", removeJob(i));
+      else if (j.alts?.length) { freeze(i); const q = j.q, next = j.alts.shift(); j.q = next; offerUndo("Quotation deleted", () => { j.alts = [next, ...(j.alts || []).filter((x) => x !== next)]; j.q = q; }); }
       else { const q = j.q, st = j.stage; delete j.q; if (j.stage == 3) j.stage = 2; offerUndo("Quotation deleted", () => { j.q = q; j.stage = st; }); }
     }),
   });
@@ -69,8 +125,8 @@ export function deleteJob(i, kind, after) {
     onYes: () => later(after, () => offerUndo(kind[0].toUpperCase() + kind.slice(1) + " deleted", removeJob(i))) });
 }
 
-export function convert(i) { db.jobs[i].inv = invoiceFrom(i); commit(); openI(i); party(); toast("Invoice created"); }
-export function approve(i) { db.jobs[i].stage = 4; party(); toast("Approved. Project is on!"); commit(); }
+export function convert(i, qid) { if (!makeMain(i, qid)) return; db.jobs[i].inv = invoiceFrom(i); commit(); openI(i); party(); toast("Invoice created"); }
+export function approve(i, qid) { if (!makeMain(i, qid)) return; if (db.jobs[i].stage >= 4) { commit(); toast("This is now the project's quotation"); return; } db.jobs[i].stage = 4; party(); toast("Approved. Project is on!"); commit(); }
 /** Next receipt number across all projects: LS-RC-0001, LS-RC-0002… */
 export function nextReceiptNo() {
   let n = 0;
@@ -104,12 +160,12 @@ export function record(i, k) {
   const want = k == n - 1 ? 7 : k == 0 ? 5 : k == n - 2 ? 6 : 5;
   if (j.stage < want) j.stage = want; commit();
 }
-export function toInvoice(i) {
-  const j = db.jobs[i];
+export function toInvoice(i, qid) {
+  const j = db.jobs[i], q = getDoc(i, false, qid);
   if (j.inv) { openI(i); return; }
-  if (!j.q || !(calc(j.q).t > 0)) { toast("Add items first"); return; }
-  if (j.stage >= 4) { convert(i); return; }
-  openForm("Convert to invoice?", <p>This also marks the quotation as approved and the lead as won.</p>, () => { j.stage = 4; j.lost = false; info(j).next = ""; setTimeout(() => convert(i)); });
+  if (!q || !(calc(q).t > 0)) { toast("Add items first"); return; }
+  if (j.stage >= 4) { convert(i, qid); return; }
+  openForm("Convert to invoice?", <p>This also marks the quotation as approved and the lead as won.</p>, () => { j.stage = 4; j.lost = false; info(j).next = ""; setTimeout(() => convert(i, qid)); });
 }
 
 export function newLead() {
@@ -126,10 +182,11 @@ export function newLead() {
 export function newQuoteForm() {
   openForm("New quotation", <>
     <Inp n="qt" l="Quotation name" placeholder="Studio setup" /><Inp n="qc" l="Client name" /><Inp n="qa" l="Site address" />
+    <Opt n="opt" l="Options" list={OPTS.map((o) => [o, o])} />
     <Opt n="qs" l="Start from" list={[["", "Blank template"], ["1", "Studio setup items"]]} />
   </>, (d) => {
     const i = db.jobs.push({ name: d.qc, place: d.qa, stage: 2, lines: [], disc: 0, task: [] }) - 1;
-    db.jobs[i].q = { ...newQuote(i, !!d.qs), title: d.qt };
+    db.jobs[i].q = { ...newQuote(i, !!d.qs), title: d.qt, opt: d.opt };
     openQ(i); toast("Quotation created");
   });
 }
@@ -148,7 +205,7 @@ export function newTask(i) {
   if (!list.length) { toast("Approve a quotation first"); return; }
   openForm("Add task", <>
     <Opt n="job" l="Project" list={list} val={i} /><Inp n="t" l="Task" />
-    <Opt n="who" l="Assign to" list={db.team.map((p) => [p.n, short(p.n)])} />
+    <Assignee team={db.team} />
     <Inp n="due" l="Due date" t="date" required={false} def={today(2)} />
   </>, (d) => { todo(db.jobs[+d.job]).push({ t: d.t, who: d.who, due: d.due, done: false }); toast("Task assigned"); });
 }
