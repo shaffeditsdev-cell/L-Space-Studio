@@ -1,7 +1,7 @@
 // Design presentation PDF, ported line for line from the original buildDeck().
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { db } from "../store/db.js";
-import { calc, sumRows, m, r2, dmy, splitOf, splitName } from "./core.js";
+import { ADDRESS, calc, sumRows, m, r2, dmy, splitOf, splitName } from "./core.js";
 import { getLogoBytes } from "./fx.js";
 import { IMG, loadImgs } from "./images.js";
 
@@ -41,6 +41,6 @@ box(560,250,360,190,ink);text("Grand total, including GST",588,400,12,{c:white})
 {const sp=splitOf(q),n=sp.length,cw=366/n;sp.forEach((s,i)=>{const x=560+i*cw;box(x,110,cw-6,118,soft);text(s+"%",x+Math.min(12,cw/10),195,n>4?16:24,{b:1,c:pink});text(splitName(i,n),x+Math.min(12,cw/10),170,n>4?9:11,{b:1,fit:cw-14});text(m(T.t*s/100),x+Math.min(12,cw/10),140,n>4?8:10,{fit:cw-14})})}}
 head("Payments, timeline and warranty");const col=(x,t,list)=>{box(x,70,280,370,soft);box(x,436,280,4,pink);text(t,x+18,408,15,{b:1});let y=380;for(const l of list)y=para(l,x+18,y,244,12,{},84)-12};
 col(40,"Payments",["50% advance on confirmation of the order.","40% running payment at about 50% completion.","10% final payment at 90% completion, before handover."]);col(340,"Timeline",["Interior works: about 30 to 60 days from the purchase order, subject to site conditions and material availability.","Civil work timelines depend on scope."]);col(640,"Warranty",["2 years of basic maintenance.","10 years for manufacturing defects of BWP IS-710.","5 years for manufacturing defects of MR 303."]);
-page(ink);box(0,0,W,12,pink);text("Let's build your space.",60,340,40,{b:1,c:white});text("+91 7550221993   |   enquiries.lspace@gmail.com   |   www.lspace.in",60,300,13,{c:white});text("Chintadripet, Chennai 600002",60,278,13,{c:white});
+page(ink);box(0,0,W,12,pink);text("Let's build your space.",60,340,40,{b:1,c:white});text("+91 7550221993   |   enquiries.lspace@gmail.com   |   www.lspace.in",60,300,13,{c:white});text(ADDRESS,60,278,13,{c:white});
 text("Design approval: "+d.client,60,140,13,{c:white,fit:400});box(60,100,260,1,white);text("Signature and date",60,84,10,{c:white});box(640,100,260,1,white);text("For LSPACE",640,84,10,{c:white});
 return D}
