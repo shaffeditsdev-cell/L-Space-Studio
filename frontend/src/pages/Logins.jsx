@@ -20,11 +20,12 @@ function JobPicker({ value, onChange }) {
   </label>)}</div>;
 }
 
+/** A form in the bottom sheet. onSave may return a function: it then runs instead of closing the sheet. */
 function Sheet({ title, children, onSave }) {
   const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   async function submit(e) {
     e.preventDefault(); setBusy(true); setErr("");
-    try { await onSave(Object.fromEntries(new FormData(e.target))); closeSheet(); }
+    try { const next = await onSave(Object.fromEntries(new FormData(e.target))); if (typeof next === "function") next(); else closeSheet(); }
     catch (x) { setErr(x.message); setBusy(false); }
   }
   return <>
@@ -37,12 +38,40 @@ function Sheet({ title, children, onSave }) {
   </>;
 }
 
-const PasswordField = ({ label = "Password (share it privately; they can change it)" }) =>
-  <label>{label}<input name="password" type="text" autoComplete="off" required minLength={8} defaultValue={suggestPassword()} spellCheck={false} /></label>;
+/** The suggestion is made once per form (never on a re-render) and only fills the box when `prefill` is set or it is asked for. */
+function PasswordField({ label = "Password (share it privately; they can change it)", prefill = true }) {
+  const [pw, setPw] = useState(() => (prefill ? suggestPassword() : ""));
+  return <>
+    <label>{label}<input name="password" type="text" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} data-novoice="" required minLength={8} value={pw} onChange={(e) => setPw(e.target.value)} placeholder="At least 8 characters" /></label>
+    <p style={{ margin: "6px 0 0" }}><button type="button" onClick={() => setPw(suggestPassword())}>Suggest a password</button></p>
+  </>;
+}
+
+/** After saving: the exact password that was saved, ready to send. Only a hash is stored, so it cannot be shown again later. */
+function showSaved(u, password, reset) {
+  const link = location.origin + (u.role === "client" ? "/client" : "/studio-login");
+  const text = `Hello ${u.name}, here is your LSPACE Studio login.\n\nSign in: ${link}\nEmail: ${u.email}\nPassword: ${password}`;
+  openSheet(function SavedPassword() {
+    const [msg, setMsg] = useState("");
+    const copy = (t, done) => { const no = () => setMsg("Copying is blocked here. Press and hold the text to copy it."); try { navigator.clipboard.writeText(t).then(() => setMsg(done), no); } catch (e) { no(); } };
+    return <>
+      <h2 style={{ marginTop: 0 }}>Password saved for {u.name}</h2>
+      <div className="saved-login">
+        <small>Sign in at</small><span>{link}</span>
+        <small>Email</small><span>{u.email}</span>
+        <small>Password</small><b>{password}</b>
+      </div>
+      <p className="warn">Send it now. For safety this password is not shown again after you close this.</p>
+      {reset && <p className="m">When they sign in, they are asked to choose their own password. Once they do, this one stops working.</p>}
+      {msg && <p className="m" role="status">{msg}</p>}
+      <p className="row"><button type="button" onClick={closeSheet}>Done</button><span className="acct"><button type="button" onClick={() => copy(password, "Password copied")}>Copy password</button><button type="button" className="p" onClick={() => copy(text, "Message copied. Paste it in WhatsApp or email.")}>Copy message</button></span></p>
+    </>;
+  }, "Password saved");
+}
 
 function newTeam() {
   openSheet(function TeamLogin() {
-    return <Sheet title="New team login" onSave={(d) => saveLogin(null, { role: "team", ...d }).then(() => toast("Team login created"))}>
+    return <Sheet title="New team login" onSave={(d) => saveLogin(null, { role: "team", ...d }).then((u) => () => showSaved(u, d.password))}>
       <label>Team member (their tasks are matched by this name)<select name="member" required onChange={(e) => { e.target.form.name.value = short(e.target.value); }}>{db.team.map((p) => <option key={p.n} value={p.n}>{short(p.n)} · {p.r}</option>)}</select></label>
       <label>Name<input name="name" required defaultValue={short(db.team[0]?.n || "")} /></label>
       <label>Email<input name="email" type="email" required autoComplete="off" /></label>
@@ -55,7 +84,7 @@ function newClient(preJob) {
   openSheet(function ClientLogin() {
     const [jobs, setJobs] = useState(preJob ? [preJob] : []);
     const first = db.jobs.find((j) => j.id === jobs[0]);
-    return <Sheet title="New client login" onSave={(d) => { if (!jobs.length) throw new Error("Pick at least one project"); return saveNow().then(() => saveLogin(null, { role: "client", ...d, jobIds: jobs })).then(() => toast("Client login created")); }}>
+    return <Sheet title="New client login" onSave={(d) => { if (!jobs.length) throw new Error("Pick at least one project"); return saveNow().then(() => saveLogin(null, { role: "client", ...d, jobIds: jobs })).then((u) => () => showSaved(u, d.password)); }}>
       <label>Name<input name="name" required defaultValue={first ? short(first.name) : ""} key={first?.id} /></label>
       <label>Email<input name="email" type="email" required autoComplete="off" /></label>
       <PasswordField />
@@ -77,8 +106,9 @@ function editProjects(u) {
 
 function resetPassword(u) {
   openSheet(function Reset() {
-    return <Sheet title={`New password for ${u.name}`} onSave={(d) => saveLogin(u.id, { password: d.password }).then(() => toast("Password changed. They are signed out everywhere."))}>
-      <PasswordField label="New password (share it privately)" />
+    return <Sheet title={`New password for ${u.name}`} onSave={(d) => saveLogin(u.id, { password: d.password }).then((x) => () => showSaved(x, d.password, true))}>
+      <p className="m">Their current password cannot be shown, and it stays the same unless you press Save. Saving a new one signs them out everywhere.</p>
+      <PasswordField label="New password" prefill={false} />
     </Sheet>;
   }, "Reset password");
 }
