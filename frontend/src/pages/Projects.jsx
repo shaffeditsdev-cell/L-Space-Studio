@@ -114,15 +114,15 @@ function siteNote(e, i) {
 function Access({ j }) {
   const { users } = useLogins();
   if (!users) return null;
-  const team = users.filter((u) => u.role === "team"), clients = users.filter((u) => u.role === "client" && u.jobIds.includes(j.id));
-  const viaTask = (u) => (j.todo || []).some((t) => t.who === u.member);
+  const team = users.filter((u) => u.role === "admin" || u.role === "team"), clients = users.filter((u) => u.role === "client" && u.jobIds.includes(j.id));
+  const viaTask = (u) => (j.todo || []).some((t) => t.who === (u.member || u.name));
   const toggle = (u) => { const c = new Set(j.crew || []); c.has(u.id) ? c.delete(u.id) : c.add(u.id); j.crew = [...c]; commit(); };
   return <>
     <H2>Access</H2>
     <div className="card">
-      <small>Team members on this project (they also see projects where they have a task)</small>
+      <small>Assigned to this project. Admins see every project; team members see the ones they are on or have a task in.</small>
       <div className="pill-list" style={{ margin: "8px 0 14px" }}>
-        {team.length ? team.map((u) => <button key={u.id} className={(j.crew || []).includes(u.id) ? "on" : ""} aria-pressed={(j.crew || []).includes(u.id)} onClick={() => toggle(u)}>{u.name}{viaTask(u) ? " · has tasks" : ""}</button>) : <span className="m">No team logins yet. Add them in People › Logins.</span>}
+        {team.length ? team.map((u) => <button key={u.id} className={(j.crew || []).includes(u.id) ? "on" : ""} aria-pressed={(j.crew || []).includes(u.id)} onClick={() => toggle(u)}>{u.name}{u.role === "admin" ? " · admin" : ""}{viaTask(u) ? " · has tasks" : ""}</button>) : <span className="m">No team logins yet. Add them in People › Logins.</span>}
       </div>
       <small>Client portal</small>
       {clients.length ? clients.map((u) => <div key={u.id} className="line"><span>{u.name}<small> · {u.email}{u.active ? "" : " · disabled"} · {Object.values(u.share[j.id] || {}).filter(Boolean).length} of 8 categories shared</small></span><button onClick={() => { openSharing(u.id); go("/people"); }}>Sharing</button></div>)

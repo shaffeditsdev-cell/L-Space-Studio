@@ -9,13 +9,14 @@ import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "./lib/auth.js";
 import { StaffLogin, ClientLogin } from "./pages/Login.jsx";
+import { useTheme } from "./lib/theme.jsx";
 import NotFound from "./pages/NotFound.jsx";
 
 const AdminApp = lazy(() => import("./AdminApp.jsx"));
 const TeamApp = lazy(() => import("./pages/team/TeamApp.jsx"));
 const ClientApp = lazy(() => import("./pages/client/ClientApp.jsx"));
 
-export const Loading = () => <main><p className="m pulse" role="status" style={{ marginTop: 80, textAlign: "center" }}>Loading…</p></main>;
+export function Loading() { useTheme("auth"); return <main><p className="m pulse" role="status" style={{ marginTop: 80, textAlign: "center" }}>Loading…</p></main>; }
 
 function Workspace({ user }) {
   if (!user) return <Navigate to="/client" replace />;

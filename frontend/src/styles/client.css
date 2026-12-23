@@ -1,0 +1,35 @@
+/* Client portal: the studio's flat palette (overview.css) with the last gradients in app.css replaced by solid brand colours. */
+[data-area="client"] :is(button.p,nav button.on,.seg button.on,.meter i,.steps i.d,.work-bar i,#toast){background:#ee3482;color:#ffffff;box-shadow:none}
+[data-area="client"] .quick .ic{background:#ee3482;box-shadow:none}
+[data-area="client"] .ov-main .hero{background:#000000;box-shadow:none}
+[data-area="client"][data-mode="dark"] .ov-main .hero{background:#1e2424}
+[data-area="client"] .hero::after{display:none}
+[data-area="client"] #nav{background:#000000;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 0 0 1px rgb(255 255 255/.14)}
+[data-area="client"][data-mode="dark"] #nav{background:#1e2424}
+@media(min-width:768px){.cp-acc,.cp-look{display:none!important}}
+
+[data-area="client"][data-mode="dark"] .card a.btn{background:#000000}
+@media(max-width:767.98px){
+  [data-area="client"] .ov-head{flex-wrap:nowrap;gap:8px}
+  [data-area="client"] .ov-head .ov-logo-m{width:42px;height:42px;flex:none}
+  [data-area="client"] .ov-title h1{font-size:17px}
+  [data-area="client"] .ov-title small{font-size:12px}
+  [data-area="client"] .ov-head .who{gap:6px}
+  [data-area="client"] .ov-head .who button{padding:9px;font-size:12px;white-space:nowrap}
+}
+
+/* Phones: long file names wrap inside the card, and their buttons go underneath */
+[data-area="client"] .line>span:first-child{min-width:0;overflow-wrap:anywhere}
+[data-area="client"] .line:not(.check)>:not(:first-child){flex-shrink:0}
+[data-area="client"] .line.check>span{min-width:0;overflow-wrap:anywhere}
+[data-area="client"] .profile-card .line>span:last-child{flex-shrink:1;min-width:0;overflow-wrap:anywhere}
+[data-area="client"] .thumbs figure{min-width:0;overflow-wrap:anywhere}
+[data-area="client"] :is(.banner>div,.job span,.list button>span:nth-child(2)){min-width:0;overflow-wrap:anywhere}
+[data-area="client"] .tile{min-width:0}
+@media(max-width:560px){[data-area="client"] .tiles.three .tile{padding:14px 10px}[data-area="client"] .tiles.three .tile>b{font-size:16px;white-space:nowrap}}
+@media(max-width:560px){
+  .file-line{flex-wrap:wrap}
+  .file-line>span:first-child{flex:1 1 100%}
+  .file-line .acct{flex:1 1 100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .file-line .btn{text-align:center}
+}

@@ -80,10 +80,28 @@ export function planBoxes(v) {
 /* ---------- quotations and invoices ---------- */
 export const item = (k, qty) => { const x = db.lib[k]; return { title: x.t, desc: x.d, unit: x.u, qty, rate: x.r, gst: 18, hsn: HSN, meas: "" }; };
 
+/** Quotation options, as shown on the document and as pages in the client portal. */
+export const OPTS = ["High", "Mid", "Low"];
+/** Every quotation of a project: the main one (j.q, which sets the project's value) and the others (j.alts). */
+export const quotesOf = (j) => [j.q, ...(j.alts || [])].filter(Boolean);
+export const newQuoteId = () => "q" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+/** Lines of a description or of the terms, numbered: [{ n, t }]. Numbers restart after a heading (n is null), which is
+ *  a line ending in ":" or one followed by a typed "1.". A number, dash or dot typed by hand is not printed twice. */
+export function points(text) {
+  const TYPED = /^\(?(\d{1,2})[.)](?!\d)\s*(\S.*)$/;
+  const l = String(text || "").split("\n").map((t) => t.replace(/\s+/g, " ").trim().replace(/^[-–•*·]\s*/, "")).filter(Boolean).map((t) => ({ t, typed: t.match(TYPED) }));
+  let n = 0;
+  return l.map(({ t, typed }, k) => {
+    if (typed) { n = +typed[1]; return { n, t: typed[2] }; }
+    if (/:$/.test(t) || (l[k + 1]?.typed && +l[k + 1].typed[1] == 1)) { n = 0; return { n: null, t }; }
+    return { n: ++n, t };
+  });
+}
+
 export function newQuote(i, demo) {
   const j = db.jobs[i];
   return {
-    no: "LS-QT-DRAFT-" + (i + 1), rev: 0, date: today(), expiry: today(5), state: "33", client: j.name, addr: j.place, gstin: "",
+    id: newQuoteId(), shown: false, opt: "", no: "LS-QT-DRAFT-" + (i + 1), rev: 0, date: today(), expiry: today(5), state: "33", client: j.name, addr: j.place, gstin: "",
     subject: "Proposed estimated quote including all the scopes for " + j.place,
     sections: demo ? [{ name: "Carpentry work", items: Object.keys(ITEMS).map((k, n) => item(k, [1, 172, 21, 90, 3, 120, 12][n])) }] : [{ name: "Carpentry work", items: [] }],
     discType: "%", disc: 0, fee: FEE_PCT, split: [...SPLIT], noTax: false, hideGstin: false, showHsn: false,
@@ -126,6 +144,8 @@ export const paid = (j) => {
 export const termBlocks = (t) => t.split(/\n\s*\n/).map((b) => b.split("\n").filter((l) => l.trim())).filter((b) => b.length).map((b) => (b[0].endsWith(":") ? [b[0].slice(0, -1), b.slice(1)] : ["", b]));
 export const snap = (q) => JSON.parse(JSON.stringify({ ...q, history: [] }));
 export const tagOf = (j) => (j.stage >= 4 ? "Approved" : j.stage == 3 ? "Sent" : "Draft");
+/** Tag of one quotation: the main one follows the project, the others are sent once the client can see them. */
+export const tagFor = (j, q) => (q === j.q ? tagOf(j) : q.shown ? "Sent" : "Draft");
 export const invTag = (j) => { const p = paid(j), t = totals(j).t; return p >= t - 0.5 ? "Paid" : p > 0 ? "Part paid" : "Unpaid"; };
 export const invoiceFrom = (i) => {
   const j = db.jobs[i];

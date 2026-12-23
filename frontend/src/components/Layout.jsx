@@ -12,6 +12,7 @@ import { useAuth, signOut } from "../lib/auth.js";
 import { Toast } from "./Toast.jsx";
 import { InstallButton } from "./InstallButton.jsx";
 import { UndoBar } from "./UndoBar.jsx";
+import { useTheme, ThemeButton } from "../lib/theme.jsx";
 import "../styles/overview.css";
 
 // [label, path, icon]
@@ -23,29 +24,6 @@ const activeTab = (path) => {
   const hit = NAV.find(([, p]) => p != "/" && path.startsWith(p));
   return hit ? hit[0] : "Overview";
 };
-
-/* ---------- light / dark theme (the CSS already has both; this adds a switch, remembered on this device) ---------- */
-const THEME_KEY = "ls-theme";
-const systemDark = () => matchMedia("(prefers-color-scheme: dark)").matches;
-// data-theme: the user's choice (the original CSS reads it). data-mode: the theme in effect, light or dark,
-// so overview.css can lay the palette out without repeating each rule for "chosen" and "system" dark.
-const applyTheme = (t) => {
-  const root = document.documentElement;
-  if (t) root.dataset.theme = t; else delete root.dataset.theme;
-  root.dataset.mode = t || (systemDark() ? "dark" : "light");
-};
-applyTheme(localStorage.getItem(THEME_KEY));
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme(localStorage.getItem(THEME_KEY)));
-
-function ThemeButton() {
-  const [dark, setDark] = useState(() => document.documentElement.dataset.mode == "dark");
-  const flip = () => { const t = dark ? "light" : "dark"; localStorage.setItem(THEME_KEY, t); applyTheme(t); setDark(!dark); };
-  return <button className="ov-icon" onClick={flip} aria-label={dark ? "Switch to light theme" : "Switch to dark theme"} title={dark ? "Light theme" : "Dark theme"}>
-    <svg viewBox="0 0 24 24" aria-hidden="true">{dark
-      ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>
-      : <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />}</svg>
-  </button>;
-}
 
 function useClock() {
   const [now, setNow] = useState(() => new Date());
@@ -83,6 +61,7 @@ function PhoneMenu({ at, onGo, onClose }) {
 }
 
 export default function Layout() {
+  useTheme("studio");
   const { jobs } = useStore();
   const navigate = useNavigate();
   const { pathname } = useLocation();

@@ -8,29 +8,30 @@ import { openSheet, closeSheet, DeleteButton } from "../components/Sheet.jsx";
 import { BillingTabs, newPayment } from "./Payments.jsx";
 import { ItemPicker } from "./ItemLibrary.jsx";
 import { makeDoc } from "../lib/pdfQuote.js";
-import { ADDRESS, calc, m, r2, dmy, words, sumRows, sectionTotal, termBlocks, snap, tagOf, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, PHASES, HSN, splitOf, payments, splitNames, splitNote } from "../lib/core.js";
-import { getDoc, openQ, openI, convert, toInvoice, approve, newQuoteForm, deleteQuote, deleteInvoice } from "../store/actions.jsx";
+import { ADDRESS, calc, m, r2, dmy, words, sumRows, sectionTotal, termBlocks, points, quotesOf, OPTS, tagFor, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, PHASES, HSN, splitOf, payments, splitNames, splitNote } from "../lib/core.js";
+import { getDoc, openQ, openI, convert, toInvoice, approve, newQuoteForm, duplicateQuote, shareQuote, hideQuote, deleteQuote, deleteInvoice } from "../store/actions.jsx";
 import { addToLib } from "../lib/catalog.js";
-import { Docs } from "../components/Docs.jsx";
+import { Docs, ShareNote } from "../components/Docs.jsx";
+import { useLogins, clientsSeeing } from "../lib/logins.js";
 
 const Switcher = BillingTabs;
 
 export function QuotationList() {
   const { jobs } = useStore();
-  const all = jobs.map((j, i) => ({ j, i })).filter((x) => x.j.q).reverse();
-  const shown = all.filter((x) => ui.qf == "All" || tagOf(x.j) == ui.qf);
+  const all = jobs.flatMap((j, i) => quotesOf(j).map((q) => ({ j, i, q, qid: q === j.q ? undefined : q.id }))).reverse();
+  const shown = all.filter((x) => ui.qf == "All" || tagFor(x.j, x.q) == ui.qf);
   return <>
     <Switcher at="/quotations" />
     <div className="row"><H2 style={{ margin: 0 }}>Quotations</H2><button className="p" onClick={newQuoteForm}>+ New quotation</button></div>
     <p><button onClick={() => openSheet(() => <ItemPicker a={null} />, "Item library")}>📚 Item library and import</button></p>
-    <div className="chips">{["All", "Draft", "Sent", "Approved"].map((f) => <Chip key={f} on={ui.qf == f} onClick={() => { ui.qf = f; commit(); }}>{f} {f == "All" ? all.length : all.filter((x) => tagOf(x.j) == f).length}</Chip>)}</div>
-    {shown.length ? shown.map(({ j, i }) => <div key={i}>
-      <button className="card job" onClick={() => openQ(i)}>
-        <span className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}><JobTitle>{j.q.title || j.place}</JobTitle><span className={`tag ${tagOf(j)}`}>{tagOf(j)}</span></span>
-        <small>{j.q.no}{j.q.rev ? " R" + j.q.rev : ""} · {j.q.client} · {dmy(j.q.date)}</small>
-        <span className="row" style={{ marginTop: 10 }}><b>₹{m(calc(j.q).t)}</b><small>Open →</small></span>
+    <div className="chips">{["All", "Draft", "Sent", "Approved"].map((f) => <Chip key={f} on={ui.qf == f} onClick={() => { ui.qf = f; commit(); }}>{f} {f == "All" ? all.length : all.filter((x) => tagFor(x.j, x.q) == f).length}</Chip>)}</div>
+    {shown.length ? shown.map(({ j, i, q, qid }) => <div key={i + (qid || "")}>
+      <button className="card job" onClick={() => openQ(i, qid)}>
+        <span className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}><JobTitle>{q.title || j.place}</JobTitle><span className={`tag ${tagFor(j, q)}`}>{tagFor(j, q)}</span></span>
+        <small>{q.no}{q.opt ? " · " + q.opt : ""} · {q.client} · {dmy(q.date)}</small>
+        <span className="row" style={{ marginTop: 10 }}><b>₹{m(calc(q).t)}</b><small>Open →</small></span>
       </button>
-      <p className="row" style={{ margin: "-2px 0 16px" }}><button onClick={() => toInvoice(i)}>{j.inv ? "Open invoice" : "Convert to invoice"}</button><DeleteButton small onClick={() => deleteQuote(i)}>Delete</DeleteButton></p>
+      <p className="row" style={{ margin: "-2px 0 16px" }}><span className="acct">{(!qid || j.stage < 4) && <button onClick={() => toInvoice(i, qid)}>{j.inv ? "Open invoice" : "Convert to invoice"}</button>}<button onClick={() => duplicateQuote(i, qid)}>Create a duplicate</button></span><DeleteButton small onClick={() => deleteQuote(i, undefined, qid)}>Delete</DeleteButton></p>
     </div>) : <p className="m">No {ui.qf.toLowerCase()} quotations yet.</p>}
   </>;
 }
@@ -66,14 +67,32 @@ function Total({ value }) {
   return <b className="n" id="total" ref={ref}>₹{m(value)}</b>;
 }
 
+/** Numbered points, as in the PDF: headings stand on their own and restart the count. */
+const Points = ({ text }) => <div className="pts">{points(text).map((p, k) => p.n == null ? <b key={k}>{p.t}</b> : <div key={k}><span>{p.n}.</span><span>{p.t}</span></div>)}</div>;
+
+/** Whether the client can see this quotation, with the button to change it. */
+function ClientShare({ i, j, q, qid }) {
+  useLogins();
+  const [busy, setBusy] = useState(false), [res, setRes] = useState(null);
+  const seen = q.shown !== false ? clientsSeeing(j.id) : [];
+  const share = async () => { setBusy(true); try { setRes(await shareQuote(i, qid)); } catch (e) { toast(e.message); } setBusy(false); };
+  return <div className="card">
+    <div className="row"><span><b>Client portal</b><small style={{ display: "block" }}>{seen.length ? `${seen.map((c) => c.name || c.email).join(", ")} can see this${q.opt ? ` on the ${q.opt} page` : ". Choose High, Mid or Low to place it on a page"}.` : "The client cannot see this quotation."}</small></span>
+      {seen.length ? <button onClick={() => { setRes(null); hideQuote(i, qid); }}>Hide from client</button> : <button className="p" disabled={busy || !q.opt} onClick={share}>{busy ? "Sharing…" : "Share with client"}</button>}</div>
+    {!seen.length && !q.opt && <p className="warn">Choose High, Mid or Low above first.</p>}
+    {res && !res.length && <ShareNote clients={res} what="this quotation" />}
+  </div>;
+}
+
 function Preview({ q, T, inv, got }) {
   let n = 0;
   return <div className="paper">
     <div className="ph"><img src={logoUrl} alt="L-Space" width="76" /><address>{ADDRESS}<br />+91 7550221993<br />enquiries.lspace@gmail.com<br />www.lspace.in{!q.hideGstin && <><br />GSTIN 33AAJFL6780H1Z2</>}</address></div>
     <div className="ttl">{inv ? (q.noTax ? "Invoice" : "Tax invoice") : "Estimated quote"}<span>.</span></div>
     <div className="meta">
-      <div><i>{inv ? "Invoice no" : "Quote no"}</i>{q.no}{q.rev ? " R" + q.rev : ""}</div><div><i>Date</i>{dmy(q.date)}</div>
+      <div><i>{inv ? "Invoice no" : "Quote no"}</i>{q.no}</div><div><i>Date</i>{dmy(q.date)}</div>
       <div><i>{inv ? "Due date" : "Valid till"}</i>{dmy(q.expiry)}</div><div><i>Place of supply</i>{q.state == "33" ? "Tamil Nadu (33)" : "Outside Tamil Nadu"}</div>
+      {!inv && q.opt && <div><i>Options</i>{q.opt}</div>}
     </div>
     <div className="bill"><div><i>{inv ? "Billed to" : "Prepared for"}</i><b>{q.client}</b><br />{q.addr}{q.gstin && !q.hideGstin && <><br />GSTIN {q.gstin}</>}</div><div className="amt"><i>Grand total</i><b>₹{m(T.t)}</b></div></div>
     <p>{q.subject}</p>
@@ -81,7 +100,7 @@ function Preview({ q, T, inv, got }) {
       <div className="sh"><span>{s.name}</span><span>{m(sectionTotal(s))}</span></div>
       {s.items.map((x, xi) => <div key={xi} className="li"><em>{String(++n).padStart(2, "0")}</em><div>
         <b>{x.title}</b>{q.showHsn ? " · HSN/SAC " + (x.hsn || HSN) : ""}
-        <ul>{x.desc.split("\n").filter((t) => t.trim()).map((t, k) => <li key={k}>{t}</li>)}</ul>
+        <Points text={x.desc} />
         {(+x.qty || +x.rate) ? <div className="calc"><span>{m(x.qty)} {x.unit} × {m(x.rate)}</span><b>{m(r2(x.qty * x.rate))}</b></div> : null}
       </div></div>)}
     </div>)}
@@ -92,22 +111,23 @@ function Preview({ q, T, inv, got }) {
       : <div className="pay">{splitOf(q).map((p, i, a) => <div key={i}><b>{p}%</b>₹{m((T.t * p) / 100)}<i>{splitNote(i, a.length)}</i></div>)}</div>}
     <p>{q.notes}</p>
     <div className="ttl sm">Terms<span>.</span></div>
-    {termBlocks(q.terms).map(([h, l], k) => <div key={k}><i className="th">{h}</i><ul>{l.map((t, z) => <li key={z}>{t.replace(/^-\s*/, "")}</li>)}</ul></div>)}
+    {termBlocks(q.terms).map(([h, l], k) => <div key={k}><i className="th">{h}</i><Points text={l.join("\n")} /></div>)}
   </div>;
 }
 
 export function DocEditor({ inv }) {
   const { jobs } = useStore();
-  const i = +useParams().id, j = jobs[i];
+  const { id: at, qid } = useParams(), i = +at, j = jobs[i];
   const [msg, setMsg] = useState("");
-  if (!j || (inv && !j.inv)) return <Navigate to={inv ? "/invoices" : "/quotations"} replace />;
-  const q = getDoc(i, inv), T = calc(q), got = inv ? paid(j) : 0;
+  if (!j || (inv && !j.inv) || (qid && !getDoc(i, false, qid))) return <Navigate to={inv ? "/invoices" : "/quotations"} replace />;
+  const q = getDoc(i, inv, qid), T = calc(q), got = inv ? paid(j) : 0;
 
   /** Set a field by dotted path, the original set(). */
   const set = (path, v) => { const p = path.split("."), k = p.pop(); p.reduce((o, x) => o[x], q)[k] = v; commit(); };
   const fld = (label, path, val, type = "text", extra = {}) => type == "date"
     ? <DateFld label={label} value={val} onCommit={(v) => set(path, v)} />
     : <Fld label={label} type={type} value={val} onCommit={(v) => set(path, v)} {...extra} />;
+  const main = inv || q === j.q, others = inv ? [] : quotesOf(j);
   const area = (label, path, val, rows) => <AreaFld label={label} rows={rows} value={val} onCommit={(v) => set(path, v)} />;
   const details = (id) => ({ open: ui.open == id, onToggle: (e) => { if (e.currentTarget.open) ui.open = id; } });
 
@@ -119,20 +139,13 @@ export function DocEditor({ inv }) {
     } catch (e) { setMsg("The PDF was not saved. Try again."); }
   };
   const copyMsg = () => {
-    const t = `Hello ${q.client}, here is our ${inv ? "invoice" : "quotation"} ${q.no} for ${q.title || j.place}. Grand total Rs. ${m(calc(q).t)}, ${inv ? "due on" : "valid till"} ${dmy(q.expiry)}. - LSPACE`;
+    const t = `Hello ${q.client}, here is our ${inv ? "invoice" : "quotation"} ${q.no}${!inv && q.opt ? ` (${q.opt})` : ""} for ${q.title || j.place}. Grand total Rs. ${m(calc(q).t)}, ${inv ? "due on" : "valid till"} ${dmy(q.expiry)}. - LSPACE`;
     try { navigator.clipboard.writeText(t).then(() => toast("Message copied"), () => setMsg(t)); } catch (e) { setMsg(t); }
   };
   const items = (a) => q.sections[a].items;
   const move = (a, b, d) => { const l = items(a), c = b + d; if (l[c]) { [l[b], l[c]] = [l[c], l[b]]; ui.open = a + "-" + c; commit(); } };
   const dup = (a, b) => { const l = items(a); l.splice(b + 1, 0, { ...l[b] }); commit(); };
   const keep = (a, b) => { const x = items(a)[b]; if (!x.title) return; const k = addToLib({ t: x.title, d: x.desc, u: x.unit, r: x.rate }); Object.assign(db.lib[k], { d: x.desc, u: x.unit }); commit(); setMsg("Saved to library."); };
-  const same = (a, b) => JSON.stringify({ ...a, rev: 0, saved: "" }) === JSON.stringify({ ...b, rev: 0, saved: "" });
-  const revise = () => {
-    const last = q.history[q.history.length - 1];
-    if (last && same(snap(q), snap(last))) { toast(`No changes since R${last.rev}`); return; }
-    q.history.push({ ...snap(q), saved: new Date().toISOString() }); q.rev++; commit(); toast(`Saved as R${q.rev - 1}`);
-  };
-  const restore = (k) => { const h = q.history; j.q = { ...snap(h[k]), rev: q.rev + 1, history: [...h, snap(q)] }; commit(); };
   const resync = () => { const o = q; j.inv = { ...invoiceFrom(i), no: o.no, date: o.date, expiry: o.expiry, bank: o.bank, received: o.received }; commit(); toast("Items reloaded"); };
   const picker = (a) => openSheet(() => <ItemPicker a={a} q={q} />, "Item library");
   /** Floating "+ Add work": straight to the library for one section, otherwise ask which section. */
@@ -160,29 +173,34 @@ export function DocEditor({ inv }) {
   const Actions = () => inv
     ? <p><button onClick={resync}>Reload items from quotation</button></p>
     : <>
-      <p><button onClick={revise}>Save as revision</button>{" "}
-        {j.stage < 4 ? <><button onClick={() => { j.stage = 3; commit(); }}>Mark as sent</button> <button className="p" disabled={!(T.t > 0)} onClick={() => approve(i)}>Client approved</button></>
+      <p>{j.stage < 4 ? <>{main && <button onClick={() => { j.stage = 3; commit(); }}>Mark as sent</button>} <button className="p" disabled={!(T.t > 0)} onClick={() => approve(i, qid)}>Client approved</button></>
+          : !main ? !j.inv && <button className="p" disabled={!(T.t > 0)} onClick={() => approve(i, qid)}>Client approved this one instead</button>
           : j.inv ? <button className="p" onClick={() => openI(i)}>Open invoice</button>
             : <button className="p" disabled={!(T.t > 0)} onClick={() => convert(i)}>Convert to invoice</button>}</p>
-      {q.history.map((h, k) => <div key={k} className="row card"><span>R{h.rev} · ₹{m(calc(h).t)}{h.saved && <small> · saved {new Date(h.saved).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</small>}</span><button onClick={() => restore(k)}>Restore</button></div>)}
     </>;
 
   const bar = <div className="bar row">
-    <div><small>{q.no}{q.rev ? " · R" + q.rev : ""} · Grand Total</small><Total value={T.t} /></div>
+    <div><small>{q.no}{!inv && q.opt ? " · " + q.opt : ""} · Grand Total</small><Total value={T.t} /></div>
     <div>{["Edit", "Preview"].map((x) => <span key={x}><button className={ui.mode == x ? "p" : ""} onClick={() => { ui.mode = x; commit(); }}>{x}</button> </span>)}<button onClick={pdf}>PDF</button>{ui.mode != "Preview" && <> <button className="add-work" onClick={addWork}>+ Add work</button></>}</div>
     <small id="msg">{msg}</small>
   </div>;
   // Kept out of the sticky bar so it does not cover the page while scrolling on smaller screens.
-  const convertBtn = !inv && <button className="p" style={{ width: "100%", margin: "4px 0 10px" }} onClick={() => toInvoice(i)}>{j.inv ? "Open invoice" : "Convert to invoice"}</button>;
+  const convertBtn = !inv && (main || j.stage < 4) && <button className="p" style={{ width: "100%", margin: "4px 0 10px" }} onClick={() => toInvoice(i, qid)}>{j.inv ? "Open invoice" : "Convert to invoice"}</button>;
+  // Which option this quotation is, the project's other quotations, and whether the client sees it.
+  const optRow = !inv && <>
+    {others.length > 1 && <div className="chips">{others.map((x, k) => <Chip key={x.id || k} on={x === q} onClick={() => openQ(i, x === j.q ? undefined : x.id)}>{x.opt || x.no} · ₹{m(calc(x).t)}</Chip>)}</div>}
+    <div className="card row opt-row"><b>Options</b><div className="pill-list">{OPTS.map((o) => <button key={o} className={q.opt == o ? "on" : ""} aria-pressed={q.opt == o} onClick={() => set("opt", o)}>{o}</button>)}</div><button onClick={() => duplicateQuote(i, qid)}>Create a duplicate</button></div>
+    <ClientShare key={qid || "main"} i={i} j={j} q={q} qid={qid} />
+  </>;
   const share = <p><button onClick={copyMsg}>Copy message for WhatsApp</button><br /><small>To share the PDF, download it with the PDF button, then attach it in WhatsApp or email.</small></p>;
   const back = <button onClick={() => go(inv ? "/invoices" : "/quotations")}>← All {inv ? "invoices" : "quotations"}</button>;
 
   const docs = j.id && <Docs section="billing" jobId={j.id} title="Invoices, quotations and receipts" cats={inv ? ["Invoice", "Receipt", "Quotation", "Other"] : ["Quotation", "Invoice", "Receipt", "Other"]} hint="Signed copies, receipts and bills issued outside this app." />;
-  if (ui.mode == "Preview") return <>{back}{bar}{convertBtn}<Preview q={q} T={T} inv={inv} got={got} /><Actions />{share}{docs}</>;
+  if (ui.mode == "Preview") return <>{back}{bar}{convertBtn}{optRow}<Preview q={q} T={T} inv={inv} got={got} /><Actions />{share}{docs}</>;
 
   let n = 0;
   return <>
-    {back}{bar}{convertBtn}
+    {back}{bar}{convertBtn}{optRow}
     <details className="card" {...details("head")}>
       <summary><strong>{inv ? "Invoice" : "Quote"} and client details</strong></summary>
       <div className="grid">
@@ -266,6 +284,6 @@ export function DocEditor({ inv }) {
     {docs}
     <p className="delrow">{inv
       ? <DeleteButton onClick={() => deleteInvoice(i, () => go("/invoices"))}>Delete this invoice</DeleteButton>
-      : <DeleteButton onClick={() => deleteQuote(i, () => go("/quotations"))}>Delete this quotation</DeleteButton>}</p>
+      : <DeleteButton onClick={() => deleteQuote(i, () => go("/quotations"), qid)}>Delete this quotation</DeleteButton>}</p>
   </>;
 }

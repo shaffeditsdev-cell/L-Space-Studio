@@ -16,6 +16,9 @@ export function useLogins() {
   return s;
 }
 
+/** Client logins that have this project with its Quotation switch on. */
+export const clientsSeeing = (jobId) => (state.users || []).filter((u) => u.role === "client" && u.active !== false && u.jobIds.includes(jobId) && u.share?.[jobId]?.quotation);
+
 export async function saveLogin(id, patch) {
   const r = id ? await request("PATCH", "/api/admin/users/" + encodeURIComponent(id), patch) : await request("POST", "/api/admin/users", patch);
   await loadLogins();

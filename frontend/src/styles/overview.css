@@ -108,9 +108,8 @@ html.menu-open{overflow:hidden}
 /* ---------- brand palette proportions ----------
  * Light: charcoal page #1e2424 (40%), white cards (30%), black sidebar and text (15%), pink accents (15%).
  * Dark:  black page, charcoal cards and sidebar, white text, pink accents.
- * Solid colours only: the pink and lavender background glows and glass tints are switched off. */
-html:root[data-mode="light"]{--wash:#1e2424;--g:#ffffff;--g2:#ffffff;--sheen:linear-gradient(transparent,transparent);--shade:0 2px 10px rgb(0 0 0/.18)}
-html:root[data-mode="dark"]{--wash:#000000;--g:#1e2424;--g2:#1e2424;--sheen:linear-gradient(transparent,transparent);--shade:none}
+ * Solid colours only: the pink and lavender background glows and glass tints are switched off
+ * (html:root[data-mode] in app.css, which the sign-in pages use too). */
 
 /* Light: text straight on the charcoal page is white... */
 [data-mode="light"] main.ov-main{--ink:#ffffff;--mute:rgb(255 255 255/.72);--line:rgb(255 255 255/.16);--tint:rgb(238 52 130/.18);color:var(--ink)}
