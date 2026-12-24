@@ -7,7 +7,7 @@
 //    onto the admin's document, so nobody's change is lost. Anything else is a conflict (409).
 import crypto from "node:crypto";
 import { jsonFile } from "./jsonFile.js";
-import { STAGES, r2, calc, totals, paid, pct, overall, jobSplit, splitNames } from "./quoteMath.js";
+import { STAGES, r2, calc, totals, paid, pct, overall, jobSplit, splitNames, splitOf } from "./quoteMath.js";
 
 const store = jsonFile("studio.json", () => ({ rev: 0, data: null, ops: [] }));
 const KEEP_OPS = 500;
@@ -90,7 +90,7 @@ export function teamView(u) {
   const me = memberOf(u);
   const jobs = (data?.jobs || []).filter((j) => teamCanSee(u, j)).map((j) => ({
     id: j.id,
-    title: j.q?.title || j.place || "Project",
+    title: j.q?.title || j.title || j.place || "Project",
     place: j.place || "",
     client: short(j.name),
     stage: j.stage, stageName: STAGES[j.stage] || "",
@@ -135,14 +135,28 @@ function cleanDoc(q) {
 }
 const fileInfo = (s) => ({ id: s.id, title: s.title, mime: s.mime || "application/pdf", size: s.size, createdAt: s.createdAt });
 
+/** What the browser needs to draw the same schedule chart as the studio (frontend/src/lib/schedule.js, drawSch).
+ *  Amounts are included only when the client may see payments. */
+function chartOf(j, money) {
+  const s = j.sch, pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] != null).map((k) => [k, o[k]]));
+  const opt = s.opt || (["High", "Mid", "Low"].includes(j.q?.opt) ? j.q.opt : "");
+  const out = { name: j.name, place: j.place || "", schLabel: opt, noMoney: !money, sch: { ...pick(s, ["start", "end", "ph", "p2", "p3", "mode", "own"]), tasks: (s.tasks || []).map((t) => pick(t, ["name", "from", "to", "done", "ic"])) } };
+  if (!money) return out;
+  // Same rule as schQuote() in the studio: the invoice, or the quotation of the schedule's option.
+  const doc = j.inv || (opt && [j.q, ...(j.alts || [])].find((q) => q && q.opt === opt)) || (opt && j.q?.opt ? null : j.q) || null;
+  out.sch.value = s.value != null ? s.value : doc ? calc(doc).t : 0;
+  out.sch.pay = Array.isArray(s.pay) ? s.pay : splitOf(doc);
+  return { ...out, stage: j.stage, got: r2(paid(j)), pay: (Array.isArray(j.pay) ? j.pay : []).map((p) => pick(p, ["amount", "towards", "ph"])) };
+}
+
 /** docsFor(jobId): PDF documents the admin has shown to this client on that project, already filtered by its switches (lib/documents.js). */
 export function clientView(u, shares, announcements, docsFor = () => []) {
   const ids = new Set(u.jobIds || []);
   const jobs = (store.get().data?.jobs || []).filter((j) => ids.has(j.id)).map((j) => {
     const on = (u.share && u.share[j.id]) || {};
-    const out = { id: j.id, title: j.q?.title || j.place || "Your project", place: j.place || "", visible: Object.keys(on).filter((k) => on[k]) };
+    const out = { id: j.id, title: j.q?.title || j.title || j.place || "Your project", place: j.place || "", visible: Object.keys(on).filter((k) => on[k]) };
     if (on.progress) Object.assign(out, { stage: j.stage, stageName: STAGES[j.stage] || "", progress: j.sch ? overall(j.sch) : pct(j) });
-    if (on.schedule && j.sch) out.schedule = { start: j.sch.start, end: j.sch.end, works: (j.sch.tasks || []).map((t) => ({ name: t.name, from: t.from, to: t.to, done: t.done })) };
+    if (on.schedule && j.sch) out.schedule = { start: j.sch.start, end: j.sch.end, works: (j.sch.tasks || []).map((t) => ({ name: t.name, from: t.from, to: t.to, done: t.done })), chart: chartOf(j, !!on.payments && j.stage >= 4) };
     if (on.tasks) out.tasks = (j.todo || []).map((t) => ({ t: t.t, due: t.due || "", done: !!t.done }));
     // Every quotation of the project the studio shows (not only the main one), each with its High / Mid / Low option.
     // Bank details only travel with invoices/payments.
@@ -153,7 +167,7 @@ export function clientView(u, shares, announcements, docsFor = () => []) {
       out.payments = {
         total: T.t, received: got, balance: Math.max(0, r2(T.t - got)), bank: j.inv?.bank || "", invoiceNo: j.inv?.no || "",
         history: (Array.isArray(j.pay) ? j.pay : []).filter((p) => +p.amount).map((p) => ({ no: p.no || "", date: p.date || "", amount: +p.amount, mode: p.mode || "", towards: p.towards || "" })),
-        milestones: (() => { let cum = 0, due = false; return splitNames(SPLIT.length).map((name, k) => { cum += SPLIT[k]; const done = j.stage >= 7 || got >= (T.t * cum) / 100 - 0.5, status = done ? "received" : due ? "later" : ((due = true), "due"); return { name, pct: SPLIT[k], amount: r2((T.t * SPLIT[k]) / 100), status }; }); })(),
+        milestones: (() => { let cum = 0, due = false; return splitNames(SPLIT.length).map((name, k) => { cum += SPLIT[k]; const done = j.stage >= 7 || got >= (T.t * cum) / 100 - 0.5, status = done ? "received" : due ? "later" : ((due = true), "due"); const amount = r2((T.t * SPLIT[k]) / 100); return { name, pct: SPLIT[k], amount, status, ...(status === "due" ? { got: Math.max(0, r2(got - (T.t * (cum - SPLIT[k])) / 100)) } : {}) }; }); })(),
       };
     }
     if (on.updates) out.updates = (j.log || []).filter((l) => l.client).map((l) => ({ id: l.id, t: l.t, d: l.d }));

@@ -6,7 +6,7 @@ import { db, ui, useStore, commit } from "../store/db.js";
 import { saveNow } from "../store/sync.js";
 import { request } from "../lib/auth.js";
 import { toast } from "../lib/fx.js";
-import { short, dmy, quotesOf, STAGES } from "../lib/core.js";
+import { titleOf, short, dmy, quotesOf, STAGES } from "../lib/core.js";
 import { useLogins, saveLogin } from "../lib/logins.js";
 import { H2 } from "../components/ui.jsx";
 import { newClient } from "./Logins.jsx";
@@ -33,12 +33,12 @@ async function save(u, jobIds, share, msg) {
 
 function ProjectShare({ u, j }) {
   const shared = u.jobIds.includes(j.id), on = u.share[j.id] || ALL_OFF;
-  const setProject = (v) => save(u, v ? [...u.jobIds, j.id] : u.jobIds.filter((x) => x !== j.id), {}, v ? "Project shared. Now choose what they see." : "Project unshared. It is gone from their dashboard.");
+  const setProject = (v) => save(u, v ? [...u.jobIds, j.id] : u.jobIds.filter((x) => x !== j.id), {}, v ? "Project shared. Tap a category to hide it." : "Project unshared. It is gone from their dashboard.");
   // Turning Quotation on with every quotation hidden would show the client nothing: show the main one.
   const setCats = (next, msg) => { if (next.quotation && !on.quotation && j.q && !quotesOf(j).some((q) => q.shown !== false)) { j.q.shown = true; commit(); } return save(u, u.jobIds, { [j.id]: next }, msg); };
   return <div className="card">
     <div className="row" style={{ flexWrap: "nowrap" }}>
-      <span style={{ flex: 1 }}><b>{j.q?.title || j.place}</b><small style={{ display: "block" }}>{short(j.name)} · {j.place} · {STAGES[j.stage]}</small></span>
+      <span style={{ flex: 1 }}><b>{titleOf(j)}</b><small style={{ display: "block" }}>{short(j.name)} · {j.place} · {STAGES[j.stage]}</small></span>
       <button className={shared ? "p" : ""} aria-pressed={shared} onClick={() => setProject(!shared)}>{shared ? "Shared ✓" : "Share project"}</button>
     </div>
     {shared && <>
@@ -96,7 +96,7 @@ function Announcements({ u }) {
   return <>
     <H2>Announcements to {u.name}</H2>
     <form className="card" onSubmit={post}>
-      <label>About<select name="job"><option value="">General (always shown)</option>{u.jobIds.map((id) => { const j = db.jobs.find((x) => x.id === id); return j && <option key={id} value={id}>{j.q?.title || j.place} (needs Updates on)</option>; })}</select></label>
+      <label>About<select name="job"><option value="">General (always shown)</option>{u.jobIds.map((id) => { const j = db.jobs.find((x) => x.id === id); return j && <option key={id} value={id}>{titleOf(j)} (needs Updates on)</option>; })}</select></label>
       <label>Title<input name="title" maxLength={120} placeholder="Site visit on Saturday" required={false} /></label>
       <label>Message<textarea name="text" rows={3} maxLength={2000} required placeholder="Our team will be on site from 10 am to finalise the laminate samples." /></label>
       <button className="p">Post announcement</button>
@@ -110,11 +110,11 @@ export default function Sharing() {
   const { users } = useLogins();
   if (!users) return <p className="m pulse">Loading…</p>;
   const clients = users.filter((u) => u.role === "client");
-  if (!clients.length) return <div className="card"><p className="m">No client accounts yet. Clients can create one at /client, or you can add one.</p><button className="p" onClick={() => newClient()}>+ Client login</button></div>;
+  if (!clients.length) return <div className="card"><p className="m">No client logins yet. Add a client with an email in People › Clients, or add a login here.</p><button className="p" onClick={() => newClient()}>+ Client login</button></div>;
   const u = clients.find((x) => x.id === ui.shareClient) || clients[0];
   const shared = db.jobs.filter((j) => u.jobIds.includes(j.id)), rest = db.jobs.filter((j) => !u.jobIds.includes(j.id));
   return <>
-    <p className="m">Pick a client, then choose what appears on their dashboard. Nothing is visible until you share it, and unsharing removes it from their dashboard straight away.</p>
+    <p className="m">Pick a client, then choose what appears on their dashboard. A new project of a client is shared with them by itself. Unsharing removes it from their dashboard straight away.</p>
     <div className="card">
       <label>Client<select value={u.id} onChange={(e) => { ui.shareClient = e.target.value; commit(); }}>{clients.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.email}{c.jobIds.length ? ` · ${c.jobIds.length} shared` : ""}{c.active ? "" : " · disabled"}</option>)}</select></label>
       <small>{u.jobIds.length ? `${u.jobIds.length} project${u.jobIds.length > 1 ? "s" : ""} shared` : "Nothing shared yet: their dashboard is empty."}</small>

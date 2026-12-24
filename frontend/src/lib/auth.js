@@ -59,23 +59,9 @@ export async function loadMe() {
   catch { set({ status: "ready", user: null }); }
 }
 
-/** kind: "staff" or "client". Each posts to its own endpoint, which only accepts its own roles. */
+/** kind: "staff" or "client". Each posts to its own endpoint, which only accepts its own roles. Clients send only their email. */
 export async function signIn(kind, email, password) {
   const { user } = await request("POST", `/api/auth/${kind}/login`, { email, password });
-  set({ status: "ready", user });
-  return user;
-}
-
-/** Client self sign-up. The server always creates a client account with no projects, and signs it in. */
-export async function registerClient(name, email, password) {
-  const { user } = await request("POST", "/api/auth/client/register", { name, email, password });
-  set({ status: "ready", user });
-  return user;
-}
-
-/** Sign in with Google (clients only): the server verifies Google's ID token. */
-export async function googleSignIn(credential) {
-  const { user } = await request("POST", "/api/auth/client/google", { credential });
   set({ status: "ready", user });
   return user;
 }

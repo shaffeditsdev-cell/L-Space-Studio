@@ -25,7 +25,7 @@ export function linkGoogle(id, sub) { const u = findById(id); if (u) { u.googleS
 /** What may leave the server about a user. Never the hash. */
 export function publicUser(u) {
   if (!u) return null;
-  const out = { id: u.id, role: u.role, email: u.email, name: u.name, active: u.active !== false, createdAt: u.createdAt, google: !!u.googleSub, hasPassword: !!u.hash, mustChange: !!u.mustChange };
+  const out = { id: u.id, role: u.role, email: u.email, name: u.name, active: u.active !== false, createdAt: u.createdAt, google: !!u.googleSub, hasPassword: !!u.hash, mustChange: u.role !== "client" && !!u.mustChange };
   if (u.role === "team") out.member = u.member || u.name;
   if (u.role === "client") { out.jobIds = [...(u.jobIds || [])]; out.selfSignup = !!u.selfSignup; out.share = cleanShare(u.share, u.jobIds || []); }
   return out;
@@ -35,17 +35,17 @@ function fail(message, status = 400, code = "bad_request") { const e = new Error
 
 /** extraAdmin: allow an admin when one already exists (only scripts/set-accounts.js passes it). */
 export async function createUser({ role, email, name, password, member, jobIds, selfSignup, googleSub, extraAdmin = false }) {
-  // Google sign-in (clients only) may create an account without a password: it then signs in with Google only.
-  const viaGoogle = role === "client" && typeof googleSub === "string" && !!googleSub && password == null;
+  // Clients sign in with their email only: no password is made for them.
+  const noPassword = role === "client";
   if (!ROLES.includes(role)) throw fail("Unknown role");
   email = normEmail(email);
   if (!EMAIL.test(email)) throw fail("Enter a valid email address");
   if (!String(name || "").trim()) throw fail("Name is required");
-  const pp = viaGoogle ? null : passwordProblem(password);
+  const pp = noPassword ? null : passwordProblem(password);
   if (pp) throw fail(pp);
   // Hash first (slow, async), then check and save in one synchronous step, so two requests arriving
   // together cannot both pass the checks or overwrite each other's new account.
-  const hash = viaGoogle ? null : await hashPassword(password);
+  const hash = noPassword ? null : await hashPassword(password);
   const users = allUsers();
   if (findByEmail(email)) throw fail("An account with this email already exists", 409, "conflict");
   if (role === "admin" && !extraAdmin && users.some((u) => u.role === "admin")) throw fail("There is already an admin account", 409, "conflict");
@@ -94,10 +94,26 @@ export async function updateUser(id, patch) {
   if (patch.mustChange != null) u.mustChange = !!patch.mustChange;
   if (u.role === "team" && patch.member != null) u.member = String(patch.member).trim().slice(0, 80);
   if (u.role === "client" && (patch.jobIds != null || patch.share != null)) {
-    if (patch.jobIds != null) u.jobIds = cleanIds(patch.jobIds);
+    if (patch.jobIds != null) {
+      // Projects taken away by hand stay away: lib/clientAccess.js does not link them again by itself.
+      const next = cleanIds(patch.jobIds), gone = (u.jobIds || []).filter((x) => !next.includes(x));
+      u.unlinked = [...new Set([...(u.unlinked || []), ...gone])].filter((x) => !next.includes(x));
+      u.jobIds = next;
+    }
     // Unsharing a project also drops its category settings; a project shared again starts hidden.
     u.share = cleanShare(patch.share != null ? { ...(u.share || {}), ...patch.share } : u.share, u.jobIds || []);
   }
+  store.save();
+  return u;
+}
+
+/** A client's sign-in email changed on their profile. The account keeps its projects and sharing. */
+export function renameClient(id, email) {
+  const u = findById(id); email = normEmail(email);
+  if (!u || u.role !== "client") throw fail("Account not found", 404, "not_found");
+  if (!EMAIL.test(email)) throw fail("Enter a valid email address");
+  if (findByEmail(email)) throw fail("An account with this email already exists", 409, "conflict");
+  u.email = email; delete u.googleSub;
   store.save();
   return u;
 }

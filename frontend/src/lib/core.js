@@ -34,7 +34,7 @@ export const splitOf = (q) => (q && Array.isArray(q.split) && q.split.length >= 
 export const splitName = (i, n) => (n == 1 ? "Full payment" : i == 0 ? "Advance" : i == n - 1 ? "Final" : n == 3 ? "Running" : "Running " + i);
 export const splitNames = (n) => Array.from({ length: n }, (_, i) => splitName(i, n));
 
-export const jobSplit = (j) => splitOf(j && (j.inv || j.q));
+export const jobSplit = (j) => (!j ? SPLIT : j.inv || j.q ? splitOf(j.inv || j.q) : splitOf({ split: j.sch?.pay }));
 /** Payments recorded on the Payments page. */
 export const payments = (j) => (Array.isArray(j.pay) ? j.pay : []);
 export const TASKS = [["Final drawings", "Designer"], ["Material order", "Purchase"], ["Carpentry", "Site supervisor"], ["Finishing and handover", "Site supervisor"]];
@@ -51,6 +51,8 @@ export const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 export const K = (n) => { const a = Math.abs(n); return (n < 0 ? "-" : "") + (a >= 1e5 ? "₹" + (a / 1e5).toFixed(2) + "L" : rs(a)); };
 export const today = (n = 0) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-CA");
 export const dmy = (s) => (s ? s.split("-").reverse().join("/") : "");
+/** What a project is called everywhere: its quotation's name, or the name given when it was added, or its address. */
+export const titleOf = (j) => j.q?.title || j.title || j.place || short(j.name);
 export const short = (s) => String(s).replace("Sample: ", "");
 export const sum = (l, f) => l.reduce((s, x) => s + f(x), 0);
 export const inRs = (v) => "₹" + v.toLocaleString("en-IN", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
@@ -102,7 +104,7 @@ export function newQuote(i, demo) {
   const j = db.jobs[i];
   return {
     id: newQuoteId(), shown: false, opt: "", no: "LS-QT-DRAFT-" + (i + 1), rev: 0, date: today(), expiry: today(5), state: "33", client: j.name, addr: j.place, gstin: "",
-    subject: "Proposed estimated quote including all the scopes for " + j.place,
+    ...(j.title ? { title: j.title } : {}), subject: "Proposed estimated quote including all the scopes for " + (j.place || titleOf(j)),
     sections: demo ? [{ name: "Carpentry work", items: Object.keys(ITEMS).map((k, n) => item(k, [1, 172, 21, 90, 3, 120, 12][n])) }] : [{ name: "Carpentry work", items: [] }],
     discType: "%", disc: 0, fee: FEE_PCT, split: [...SPLIT], noTax: false, hideGstin: false, showHsn: false,
     notes: "We truly appreciate the opportunity to work with you and look forward to doing business together. Please review the terms and conditions on the page below.",
@@ -131,7 +133,16 @@ export function calc(q) {
   if (fee && !(FEE_GST in by)) { const h = r2((fee * FEE_GST) / 200); tax.push(...(q.state == "33" ? [["CGST " + FEE_GST / 2 + "%", h, fee], ["SGST " + FEE_GST / 2 + "%", h, fee]] : [["IGST " + FEE_GST + "%", r2((fee * FEE_GST) / 100), fee]])); }
   return { sub, fee, d, tax, t: r2(sub + fee - d + tax.reduce((a, x) => a + x[1], 0)) };
 }
-export function totals(j) { const d = j.inv || j.q; return d ? calc(d) : { t: 0 }; }
+/** The project's value: its invoice or quotation, or else the value typed on its work schedule. */
+export function totals(j) { const d = j.inv || j.q, T = d ? calc(d) : { t: 0 }; return T.t > 0 ? T : { ...T, t: +j.sch?.value || 0 }; }
+/** Changes the payment split of a quotation or invoice. "Phase N - X%" wording in its terms follows:
+ *  "Phase 1 - 50% | Phase 2 - 40% | …" lines are rebuilt for any number of parts, single mentions are updated. */
+export function setDocSplit(q, sp) {
+  q.split = [...sp];
+  q.terms = String(q.terms || "")
+    .replace(/Phase\s*\d+\s*[-–]\s*\d+(?:\.\d+)?%(?:\s*\|\s*Phase\s*\d+\s*[-–]\s*\d+(?:\.\d+)?%)+/g, () => sp.map((p, n) => "Phase " + (n + 1) + " - " + p + "%").join(" | "))
+    .replace(/(Phase\s*(\d+)\s*[-–]\s*)\d+(?:\.\d+)?%/g, (all, pre, n) => (sp[n - 1] != null ? pre + sp[n - 1] + "%" : all));
+}
 export const feeLabel = (q) => "Site Management & Handling Fee " + (+q.fee || 0) + "%";
 export const sumRows = (q, T) => [["Sub Total", m(T.sub)], ...(T.fee ? [[feeLabel(q), m(T.fee)]] : []), ...(T.d ? [["Discount", "-" + m(T.d)]] : []), ...(T.d || T.fee ? [["Taxable Value", m(r2(T.sub + T.fee - T.d))]] : []), ...T.tax.map((x) => [x[0] + " on " + m(x[2]), m(x[1])]), ["Grand Total", m(T.t)]];
 export const sectionTotal = (s) => s.items.reduce((v, x) => v + r2(x.qty * x.rate), 0);
@@ -155,6 +166,8 @@ export function freeze(i) { const j = db.jobs[i]; if (j && j.stage >= 4 && j.got
 
 /* ---------- jobs, tasks, leads ---------- */
 export const todo = (j) => { if (!j.todo) j.todo = TASKS.map(([t, r], i) => ({ t, who: (db.team.find((p) => p.r == r) || { n: r }).n, due: today(i * 7 + 1), done: !!(j.task || [])[i] })); return j.todo; };
+/** Shown as a project: won ones, and those started by adding a client (People › Clients) while they are being quoted. */
+export const isProject = (j) => j.stage >= 4 || (!!j.proj && !j.lost);
 export const live = (j) => j.stage >= 4 && j.stage < 7;
 export const pct = (j) => (j.stage >= 7 ? 100 : j.stage < 4 ? 0 : Math.round((todo(j).filter((t) => t.done).length / Math.max(1, todo(j).length)) * 100));
 export const dueIn = (j) => (j.stage >= 4 ? Math.max(0, r2(totals(j).t - paid(j))) : 0);
@@ -164,5 +177,5 @@ export const status = (j) => (j.stage >= 4 ? "Won" : j.lost ? "Lost" : j.stage =
 export const isOpen = (j) => j.stage < 4 && !j.lost;
 export const wa = (p) => { const d = String(p).replace(/\D/g, ""); return d.length == 10 ? "91" + d : d; };
 export const when = (d) => (!d ? "No follow-up set" : d < today() ? "Overdue since " + dmy(d) : d == today() ? "Follow up today" : "Follow up " + dmy(d));
-export const jobOpts = (f) => db.jobs.map((j, i) => ({ j, i })).filter((x) => f(x.j)).map((x) => [x.i, `${short(x.j.name)} · ${x.j.place}`]);
+export const jobOpts = (f) => db.jobs.map((j, i) => ({ j, i })).filter((x) => f(x.j)).map((x) => [x.i, [short(x.j.name), titleOf(x.j)].filter((t, k, l) => t && l.indexOf(t) == k).join(" · ")]);
 

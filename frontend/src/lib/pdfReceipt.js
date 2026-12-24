@@ -1,7 +1,7 @@
 // Payment receipt (one payment) and payment statement (all payments of a project) as PDF,
 // in the same look as the quotation/invoice PDF (lib/pdfQuote.js).
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { ADDRESS, calc, m, r2, dmy, words, payments } from "./core.js";
+import { ADDRESS, totals, m, r2, dmy, words, payments } from "./core.js";
 import { getLogoBytes } from "./fx.js";
 import ubuntuUrl from "../assets/fonts/Ubuntu-Regular.ttf?url";
 import ubuntuBoldUrl from "../assets/fonts/Ubuntu-Bold.ttf?url";
@@ -41,7 +41,7 @@ const refOf = (j) => { const q = docOf(j); return q.no ? (j.inv ? "Invoice " : "
 /** Receipt for payment k of project j. */
 export async function makeReceipt(j, k) {
   const o = await setup(), { L, R, c } = o, q = docOf(j), list = payments(j), p = list[k];
-  const T = j.inv || j.q ? calc(j.inv || j.q) : { t: 0 };
+  const T = totals(j);
   const upto = r2(list.slice(0, k + 1).reduce((a, x) => a + (+x.amount || 0), 0));
   o.head(q, "Payment receipt");
   [["Receipt no", p.no || "-"], ["Date", dmy(p.date) || "-"], ["Mode", p.mode || "-"], ["Against", refOf(j) || "-"]].forEach(([a, b], i) => { const x = [L, 190, 300, 400][i]; o.label(a, x, 655); o.wrap(b, [130, 100, 90, 147][i], 9.5, o.B).slice(0, 2).forEach((l, n) => o.text(l, x, 641 - n * 11, { z: 9.5, b: 1 })); });
@@ -84,7 +84,7 @@ export async function makeStatement(j) {
   const page = () => { P = D.addPage([W, H]); rect(39.6, 791.3, 566.6, 792, foot); };
   const rs = (v) => "₹ " + m(v), rs0 = (v) => "₹" + m(v);
 
-  const q = docOf(j), T = j.inv || j.q ? calc(j.inv || j.q) : { t: 0 }, list = payments(j).filter((p) => +p.amount);
+  const q = docOf(j), T = totals(j), list = payments(j).filter((p) => +p.amount);
   const docNo = q.no || "", docDate = q.date || "";
   // Transactions in date order: the invoice (or approved quotation), then each payment. Earlier entries without a date sit on the document date.
   const tx = [{ date: docDate, kind: "doc" }, ...list.map((p) => ({ date: p.date || docDate, kind: "pay", p }))].sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.kind == "doc" ? -1 : 1));

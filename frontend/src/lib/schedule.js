@@ -1,5 +1,5 @@
 // Work schedule maths and the chart drawing, ported from the original.
-import { calc, today, SPLIT, inRs, OPTS, quotesOf } from "./core.js";
+import { calc, today, SPLIT, inRs, OPTS, quotesOf, payments, paid, splitNames } from "./core.js";
 import { ICON, schIcons } from "./icons.js";
 import { logoImg } from "./fx.js";
 
@@ -30,21 +30,30 @@ export function copyOption(s, opt) {
   const { before, value, rec, paid, own, mode, ...c } = JSON.parse(JSON.stringify(s));
   return { ...c, opt, ...(mode && mode !== "own" ? { mode } : {}), tasks: c.tasks.map((t) => ({ ...t, done: 0 })) };
 }
-/** Another schedule (`to`) takes over from the one in use: what the client has paid belongs to the project, so the real
- *  amounts move with it. With a different number of phases the total goes in the first one; payPlan spreads it forward. */
-export function moveMoney(j, to) {
-  const P = payPlan(schView(j, j.sch)), n = phases(to).length || 3;
-  to.rec = n === P.rec.length ? [...P.rec] : [P.got, ...Array(n - 1).fill(0)];
-  delete to.paid;
+/** The phase a recorded payment belongs to: typed on the schedule (p.ph), or by name (Advance, Running, Final). -1: none. */
+export const phaseOf = (p, np) => { const k = p.ph != null ? +p.ph : splitNames(np).indexOf(p.towards); return k >= 0 && k < np ? k : -1; };
+/** Money received per phase, in paise. The project's payments (j.pay, Billing › Payments) are the only record of money;
+ *  s.rec and s.paid are amounts typed here before that, still shown until the project has a payment.
+ *  Payments that name no phase fill the phases in order. */
+function received(j, np, due) {
+  const P = (v) => Math.round((+v || 0) * 100), rec = Array(np).fill(0), l = payments(j).filter((p) => +p.amount), s = j.sch;
+  if (j.schAlt) return rec;
+  let loose = 0;
+  if (l.length) for (const p of l) { const k = phaseOf(p, np); if (k >= 0) rec[k] += P(p.amount); else loose += P(p.amount); }
+  else if (j.stage >= 4 && paid(j) > 0) loose = P(paid(j));
+  else return due.map((d, i) => (s.rec ? P(s.rec[i]) : s.paid?.[i] ? d : 0));
+  for (let i = 0; i < np && loose > 0; i++) { const a = Math.min(loose, Math.max(0, due[i] - rec[i])); rec[i] += a; loose -= a; }
+  if (loose > 0) rec[due.some(Boolean) ? np - 1 : 0] += loose;
+  return rec;
 }
-export function payPlan(j){const s=j.sch,q=schQuote(j),P=v=>Math.round(v*100),total=P(s.value!=null?s.value:q?calc(q).t:0),np=phases(s).length||3,pct=(s.pay&&s.pay.length==np?s.pay:np==3?[...SPLIT]:Array.from({length:np},(_,i)=>i<np-1?Math.floor(100/np):100-Math.floor(100/np)*(np-1))),sum=Math.round(pct.reduce((a,b)=>a+b,0)*100)/100;
+export function payPlan(j){const s=j.sch,q=schQuote(j),P=v=>Math.round(v*100),total=P(s.value!=null?s.value:q?calc(q).t:0),np=phases(s).length||3,own=q&&Array.isArray(q.split)&&q.split.length==np?q.split.map(v=>+v||0):null,pct=(s.pay&&s.pay.length==np?s.pay:own?own:np==3?[...SPLIT]:Array.from({length:np},(_,i)=>i<np-1?Math.floor(100/np):100-Math.floor(100/np)*(np-1))),sum=Math.round(pct.reduce((a,b)=>a+b,0)*100)/100;
 const due=pct.map(p=>Math.round(total*p/100));if(sum==100)due[np-1]=total-due.slice(0,-1).reduce((a,b)=>a+b,0);
-const rec=pct.map((_,i)=>s.rec?P(s.rec[i]||0):s.paid?.[i]?due[i]:0),got=rec.reduce((a,b)=>a+b,0);
+const rec=received(j,np,due),got=rec.reduce((a,b)=>a+b,0);
 let left=got;const applied=due.map(d=>{const a=Math.min(d,left);left-=a;return a}),bal=due.map((d,i)=>d-applied[i]);
 return{total:total/100,pct,sum,due:due.map(v=>v/100),rec:rec.map(v=>v/100),bal:bal.map(v=>v/100),applied:applied.map(v=>v/100),got:got/100,balance:Math.max(0,total-got)/100,extra:total?Math.max(0,got-total)/100:0,
 moved:total>0&&rec.some((r,i)=>r*1!=applied[i]),when:pct.map((_,i)=>i==0?"Advance, before work starts":i==np-1?"Final, before handover":"Before Phase "+(i+2)+" starts"),
 state:due.map((d,i)=>!total||!d?"":bal[i]==0?"Paid":applied[i]>0?"Part paid":"Due")}}
-export function drawSch(j){normalise(j.sch);const s=j.sch,W=Math.max(1684,300+j.sch.tasks.length*108),panels=1,PH=0,extra=phases(j.sch).length?390+Math.max(0,phases(j.sch).length-3)*66:0,H=1191+extra,c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
+export function drawSch(j){normalise(j.sch);const s=j.sch,W=Math.max(1684,300+j.sch.tasks.length*108),panels=1,PH=0,extra=!j.noMoney&&phases(j.sch).length?390+Math.max(0,phases(j.sch).length-3)*66:0,H=1191+extra,c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
 const box=(a,b,w,h,col,r=0)=>{x.fillStyle=col;x.beginPath();x.roundRect?x.roundRect(a,b,w,h,r):x.rect(a,b,w,h);x.fill()};
 const text=(t,a,b,z,col="#1e2424",bold,align="left",max)=>{x.font=`${bold?700:400} ${z}px Inter, Helvetica, Arial, sans-serif`;x.fillStyle=col;x.textAlign=align;t=String(t);if(max&&x.measureText(t).width>max){while(t.length>1&&x.measureText(t+"…").width>max)t=t.slice(0,-1);t+="…"}x.fillText(t,a,b)};
 const a=dnum(s.start),b=dnum(s.end),n=b-a+1,now=dnum(today()),full=d=>dshort(d)+" "+dstr(d).slice(0,4);

@@ -1,6 +1,6 @@
 // Actions shared across screens (open a quotation, convert to invoice, the "add" forms...).
 // Each mirrors a function of the same name in the original index.html.
-import { db, ui, commit } from "./db.js";
+import { db, ui, commit, newJobId } from "./db.js";
 import { go } from "../lib/nav.js";
 import { toast, party } from "../lib/fx.js";
 import { openForm, confirmDelete } from "../components/Sheet.jsx";
@@ -9,8 +9,9 @@ import { Inp, Opt, Assignee } from "../components/formFields.jsx";
 import { request } from "../lib/auth.js";
 import { clientsSeeing, loadLogins } from "../lib/logins.js";
 import { saveNow } from "./sync.js";
-import { newQuote, newQuoteId, quotesOf, snap, OPTS, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, totals, paid, r2, payments, jobSplit, splitName } from "../lib/core.js";
-import { autoPlan } from "../lib/schedule.js";
+import { useState } from "react";
+import { STAGES, newQuote, newQuoteId, quotesOf, snap, OPTS, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, totals, paid, r2, payments, jobSplit, splitName, titleOf, setDocSplit } from "../lib/core.js";
+import { autoPlan, payPlan, phaseOf, schView, schQuote } from "../lib/schedule.js";
 
 /** The document being edited: a quotation of job i (the main one is created on first open; qid picks another) or its invoice. */
 export const getDoc = (i, inv, qid) => { const j = db.jobs[i]; if (!j) return null; if (inv) return j.inv; return qid ? quotesOf(j).find((q) => q.id == qid) || null : j.q || (j.q = newQuote(i, i == 0)); };
@@ -125,7 +126,7 @@ export function deleteJob(i, kind, after) {
     onYes: () => later(after, () => offerUndo(kind[0].toUpperCase() + kind.slice(1) + " deleted", removeJob(i))) });
 }
 
-export function convert(i, qid) { if (!makeMain(i, qid)) return; db.jobs[i].inv = invoiceFrom(i); commit(); openI(i); party(); toast("Invoice created"); }
+export function convert(i, qid) { if (!makeMain(i, qid)) return; if (!db.jobs[i].q) { toast("Create the quotation first"); newQuoteForm(i); return; } db.jobs[i].inv = invoiceFrom(i); commit(); openI(i); party(); toast("Invoice created"); }
 export function approve(i, qid) { if (!makeMain(i, qid)) return; if (db.jobs[i].stage >= 4) { commit(); toast("This is now the project's quotation"); return; } db.jobs[i].stage = 4; party(); toast("Approved. Project is on!"); commit(); }
 /** Next receipt number across all projects: LS-RC-0001, LS-RC-0002… */
 export function nextReceiptNo() {
@@ -141,14 +142,90 @@ export function addPayment(i, p) {
   if (!j.pay.length) { const before = j.stage >= 4 ? r2(paid(j)) : 0; if (before > 0) j.pay.push({ no: "", date: "", amount: before, mode: "", towards: "Earlier", ref: "", note: "Received before payments were tracked here" }); }
   const entry = { no: nextReceiptNo(), date: p.date || today(), amount: r2(+p.amount || 0), mode: p.mode || "", towards: p.towards || "", ref: p.ref || "", note: p.note || "" };
   j.pay.push(entry);
-  const t = totals(j).t, got = paid(j), s = jobSplit(j);
-  if (j.inv) j.inv.received = got; j.got = got;
-  if (t > 0 && s.length > 1) { if (j.stage == 4 && got >= (t * s[0]) / 100 - 0.5) j.stage = 5; if (j.stage == 5 && s.length > 2 && got >= (t * s.slice(0, -1).reduce((a, b) => a + b, 0)) / 100 - 0.5) j.stage = 6; }
+  setGot(j, paid(j)); advance(j);
   commit();
   return entry;
 }
+/** Moves the project on when the received total covers a milestone (never to Handed over). */
+function advance(j) {
+  const t = totals(j).t, got = paid(j), s = jobSplit(j);
+  if (t > 0 && s.length > 1) { if (j.stage == 4 && got >= (t * s[0]) / 100 - 0.5) j.stage = 5; if (j.stage == 5 && s.length > 2 && got >= (t * s.slice(0, -1).reduce((a, b) => a + b, 0)) / 100 - 0.5) j.stage = 6; }
+}
 /** The received total kept beside the list of payments (used when the list is empty). */
 function setGot(j, got) { j.got = got; if (j.inv) j.inv.received = got; }
+/** Everything about a project's money and stage, to put back with Undo. */
+function moneySnap(j) {
+  const was = { pay: Array.isArray(j.pay) ? j.pay.map((p) => ({ ...p })) : null, got: j.got, received: j.inv?.received, stage: j.stage, lost: j.lost, proj: j.proj, q: j.q, alts: j.alts && [...j.alts], next: j.lead?.next, rec: j.sch?.rec, paid: j.sch?.paid };
+  const put = (o, k, v) => { if (!o) return; if (v === undefined) delete o[k]; else o[k] = v; };
+  return () => {
+    if (was.pay) j.pay = was.pay; else delete j.pay;
+    for (const k of ["got", "stage", "lost", "proj", "q", "alts"]) put(j, k, was[k]);
+    put(j.inv, "received", was.received); put(j.lead, "next", was.next); put(j.sch, "rec", was.rec); put(j.sch, "paid", was.paid);
+  };
+}
+/** A payment with no bank details or note of its own: made by Record or typed on the schedule, so it may be changed there. */
+const plain = (p) => !p.mode && !p.ref && !p.note;
+
+/** "Amount received" of phase k on the work schedule. It is the project's payment for that phase: one entry in
+ *  Billing › Payments (with a receipt), which Projects, Money, the invoice and the client's page all count. */
+export function setPhaseMoney(i, k, amount) {
+  const j = db.jobs[i], view = () => schView(j, j.sch), P = payPlan(view()), np = P.rec.length, diff = r2(Math.max(0, r2(+amount || 0)) - P.rec[k]);
+  if (!diff) return;
+  const back = moneySnap(j);
+  const entry = (ph, amount, no, date) => ({ no, date, amount, mode: "", towards: splitName(ph, np), ref: "", note: "", ph });
+  // Money known only as a total (or typed here before payments were listed) becomes one entry per phase first.
+  if (!payments(j).length) j.pay = P.rec.map((v, ph) => entry(ph, v, "", "")).filter((p) => p.amount > 0);
+  const mine = j.pay.filter((p) => phaseOf(p, np) === k && plain(p));
+  if (diff > 0) {
+    if (mine.length) mine.at(-1).amount = r2(mine.at(-1).amount + diff);
+    else j.pay.push(entry(k, diff, nextReceiptNo(), today()));
+  } else {
+    let less = -diff;
+    for (const p of [...mine].reverse()) { const a = Math.min(less, p.amount); p.amount = r2(p.amount - a); less = r2(less - a); }
+    if (less > 0) { back(); commit(); toast("Part of this was added in Billing › Payments. Delete it there first."); return; }
+    j.pay = j.pay.filter((p) => +p.amount > 0);
+  }
+  delete j.sch.rec; delete j.sch.paid;
+  const got = paid({ ...j, inv: null, got: 0 });
+  let won = false;
+  if (j.stage < 4 && got > 0) { // an advance means the client said yes, to the option this schedule is for
+    const q = schQuote(view());
+    if (q && q !== j.q) makeMain(i, q.id);
+    j.stage = 4; j.lost = false; info(j).next = ""; won = true;
+  }
+  setGot(j, got); stepBack(j); advance(j); commit();
+  offerUndo(`Phase ${k + 1}: ₹${r2(P.rec[k] + diff).toLocaleString("en-IN")} received${won ? ". Project approved" : ""}`, back);
+}
+
+/** The shares of schedule s, once they add up to 100%, become the payment split of its quotation and the project's invoice. */
+export function syncShares(i, s) {
+  const j = db.jobs[i], sp = s.pay;
+  if (!sp || r2(sp.reduce((a, b) => a + b, 0)) !== 100 || sp.some((v) => !(v > 0))) return false;
+  freeze(i);
+  const view = schView(j, s), docs = new Set(view.schAlt ? [schQuote(view)] : [j.inv, schQuote({ ...view, inv: null })]);
+  docs.forEach((d) => d && setDocSplit(d, sp));
+  return true;
+}
+
+/** The step before this one on the project page, or null when there is none: { label, run }. */
+export function stageBack(i) {
+  const j = db.jobs[i], st = j.stage;
+  if (!(st > 0)) return null;
+  const s = jobSplit(j), t = totals(j).t, got = paid(j), covers = (x) => t > 0 && got >= (t * s.slice(0, x).reduce((a, b) => a + b, 0)) / 100 - 0.5;
+  const step = (to, extra) => () => { freeze(i); const back = moneySnap(j); j.stage = to; extra?.(); commit(); offerUndo("Moved back one phase", back); };
+  if (st === 7) return { label: "Undo handover", run: step(6) };
+  if (st > 4) {
+    let k = -1; while (k + 1 < s.length && covers(k + 2)) k++;
+    const by = s.length > 2 && covers(s.length - 1) ? 6 : s.length > 1 && covers(1) ? 5 : 4;
+    return k >= 0 && by >= st ? { label: `Undo ${splitName(k, s.length).toLowerCase()} payment`, run: () => undoRecord(i, k) } : { label: "Back to " + STAGES[st - 1].toLowerCase(), run: step(st - 1) };
+  }
+  if (st === 4) return { label: "Undo approval", run: () => {
+    if (j.inv) { toast("This project has an invoice. Delete the invoice first."); return; }
+    if (got > 0) { toast("Money is recorded on this project. Take the payments back first."); return; }
+    step(j.q ? 3 : 2, () => { j.proj = true; delete j.got; })();
+  } };
+  return { label: "Back to " + STAGES[st - 1].toLowerCase(), run: step(st - 1) };
+}
 /** After money is taken back: the project's stage goes back to what the received total still covers. */
 function stepBack(j) {
   const t = totals(j).t, s = jobSplit(j), n = s.length, got = paid(j), covers = (x) => got >= (t * s.slice(0, x).reduce((a, b) => a + b, 0)) / 100 - 0.5;
@@ -172,19 +249,14 @@ export function record(i, k) {
  *  project's stage back. Payments typed on Billing › Payments carry real details, so those are deleted there instead. */
 export function undoRecord(i, k) {
   const j = db.jobs[i], t = totals(j).t, s = jobSplit(j), n = s.length, upTo = (x) => r2((t * s.slice(0, x).reduce((a, b) => a + b, 0)) / 100);
-  const was = { pay: Array.isArray(j.pay) ? j.pay.map((p) => ({ ...p })) : null, got: j.got, received: j.inv?.received, stage: j.stage };
-  const l = payments(j), last = l.at(-1);
+  const back = moneySnap(j);
+  const l = payments(j), last = l.at(-1), at = l.findLastIndex((p) => plain(p) && (p.no || p.ph != null) && phaseOf(p, n) === k);
   if (!last) setGot(j, upTo(k)); // from before payments were listed: only the total is known
-  else if (last.no && !last.mode && last.towards === splitName(k, n)) { l.pop(); setGot(j, l.length ? paid(j) : 0); }
+  else if (at >= 0) { l.splice(at, 1); setGot(j, l.length ? paid(j) : 0); }
   else if (!last.no && l.length === 1 && Math.abs(last.amount - upTo(k + 1)) < 1) { if (k) last.amount = upTo(k); else l.pop(); setGot(j, upTo(k)); }
   else { ui.payOpen = j.id; ui.payF = "All"; go("/payments"); commit(); toast("This was added in Payments. Delete it here."); return; }
   stepBack(j); commit();
-  offerUndo(splitName(k, n) + " is no longer received", () => {
-    if (was.pay) j.pay = was.pay; else delete j.pay;
-    if (was.got === undefined) delete j.got; else j.got = was.got;
-    if (j.inv) { if (was.received === undefined) delete j.inv.received; else j.inv.received = was.received; }
-    j.stage = was.stage;
-  });
+  offerUndo(splitName(k, n) + " is no longer received", back);
 }
 export function toInvoice(i, qid) {
   const j = db.jobs[i], q = getDoc(i, false, qid);
@@ -192,6 +264,15 @@ export function toInvoice(i, qid) {
   if (!q || !(calc(q).t > 0)) { toast("Add items first"); return; }
   if (j.stage >= 4) { convert(i, qid); return; }
   openForm("Convert to invoice?", <p>This also marks the quotation as approved and the lead as won.</p>, () => { j.stage = 4; j.lost = false; info(j).next = ""; setTimeout(() => convert(i, qid)); });
+}
+
+/** A client's new project. It shows at once in Projects, Designs, Schedule, Billing and Money, ready to be filled in. */
+export function addProject(c, title) {
+  const place = [c.address, c.city].filter(Boolean).join(", ");
+  const j = { id: newJobId(), clientId: c.id, name: c.name, phone: c.phone || "", place, title: title || c.name, proj: true, stage: 0, lines: [], disc: 0, task: [],
+    lead: { type: "Residential", space: title || c.name, source: "Other", budget: "", next: "", need: "" } };
+  db.jobs.push(j);
+  return j;
 }
 
 export function newLead() {
@@ -205,14 +286,30 @@ export function newLead() {
   </>, (d) => { db.jobs.push({ name: d.n, phone: d.p, place: d.a, stage: 0, lines: [], disc: 0, task: [], lead: { type: d.type, space: d.space, source: d.source, budget: d.budget, next: d.next, need: "" } }); toast("Lead added"); });
 }
 
-export function newQuoteForm() {
+/** Which project the quotation is for: one that exists (another option of it), or a new client. */
+function QuoteFor({ pre }) {
+  const [job, setJob] = useState(pre == null ? "" : db.jobs[pre].id);
+  const list = db.jobs.map((j) => [j.id, `${short(j.name)} · ${titleOf(j)}`]).sort((a, b) => a[1].localeCompare(b[1])), j = db.jobs.find((x) => x.id === job);
+  return <>
+    <label>Client project<select name="job" value={job} onChange={(e) => setJob(e.target.value)}><option value="">+ New client</option>{list.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
+    {job ? <Inp key={job} n="qt" l="Quotation name" def={titleOf(j)} /> : <><Inp key="new" n="qt" l="Quotation name" placeholder="Studio setup" /><Inp n="qc" l="Client name" /><Inp n="qa" l="Site address" /></>}
+  </>;
+}
+export function newQuoteForm(pre) {
   openForm("New quotation", <>
-    <Inp n="qt" l="Quotation name" placeholder="Studio setup" /><Inp n="qc" l="Client name" /><Inp n="qa" l="Site address" />
+    <QuoteFor pre={typeof pre === "number" ? pre : null} />
     <Opt n="opt" l="Options" list={OPTS.map((o) => [o, o])} />
     <Opt n="qs" l="Start from" list={[["", "Blank template"], ["1", "Studio setup items"]]} />
   </>, (d) => {
-    const i = db.jobs.push({ name: d.qc, place: d.qa, stage: 2, lines: [], disc: 0, task: [] }) - 1;
-    db.jobs[i].q = { ...newQuote(i, !!d.qs), title: d.qt, opt: d.opt };
+    const old = d.job ? db.jobs.findIndex((j) => j.id === d.job) : -1;
+    if (d.job && old < 0) { toast("That project was removed. Try again."); return; }
+    const i = old >= 0 ? old : db.jobs.push({ name: d.qc, place: d.qa, stage: 2, lines: [], disc: 0, task: [] }) - 1, j = db.jobs[i];
+    const q = { ...newQuote(i, !!d.qs), title: d.qt, opt: d.opt };
+    if (j.q) { // another quotation of the same project
+      const all = quotesOf(j).map((x) => x.no), base = q.no; let k = 2; while (all.includes(q.no)) q.no = base + "-" + k++;
+      (j.alts ||= []).push(q); openQ(i, q.id); toast("Quotation created"); return;
+    }
+    j.q = q; if (j.stage < 2) j.stage = 2;
     openQ(i); toast("Quotation created");
   });
 }
@@ -244,9 +341,9 @@ export function newPerson(k) {
   </>, (d) => { v ? db.vendors.push({ n: d.n, k: d.k, p: d.p }) : db.team.push({ n: d.n, r: d.k }); });
 }
 
-export function newDeck() {
+export function newDeck(pre) {
   openForm("New design presentation", <>
-    <Opt n="job" l="Client" list={db.jobs.map((j, i) => [i, `${short(j.name)} · ${j.place}`])} />
+    <Opt n="job" l="Client" list={db.jobs.map((j, i) => [i, `${short(j.name)} · ${titleOf(j)}`])} val={typeof pre === "number" ? pre : undefined} />
     <Inp n="title" l="Title" def="Design proposal" />
   </>, (d) => {
     const j = db.jobs[+d.job];
@@ -258,7 +355,7 @@ export function newDeck() {
 
 export function newSch(pre) {
   openForm("New work schedule", <>
-    <Opt n="job" l="Client" list={db.jobs.map((j, i) => [i, `${short(j.name)} · ${j.place}`])} val={pre} />
+    <Opt n="job" l="Client" list={db.jobs.map((j, i) => [i, `${short(j.name)} · ${titleOf(j)}`])} val={pre} />
     <Inp n="start" l="Start date" t="date" def={today()} />
     <Inp n="end" l="Handover date" t="date" def={today(45)} />
   </>, (d) => {

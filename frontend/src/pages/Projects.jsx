@@ -3,8 +3,11 @@ import { db, ui, useStore, commit } from "../store/db.js";
 import { go } from "../lib/nav.js";
 import { toast, party } from "../lib/fx.js";
 import { H2, JobTitle, Ring, Seg, In } from "../components/ui.jsx";
-import { STAGES, jobSplit, splitNames, K, rs, dmy, short, totals, paid, spentOn, live, todo, pct, dueIn, today } from "../lib/core.js";
-import { openP, openQ, openI, convert, record, undoRecord, newTask, newBill, openSch, deleteJob, removeAt } from "../store/actions.jsx";
+import { titleOf, STAGES, jobSplit, splitNames, K, rs, dmy, short, totals, paid, spentOn, live, todo, pct, dueIn, today, isProject } from "../lib/core.js";
+import { byClient, clientName } from "../lib/clients.js";
+import { ClientGroup, projectsNote } from "../components/ClientGroup.jsx";
+import { openClient } from "./Clients.jsx";
+import { stageBack, newQuoteForm, openP, openQ, openI, convert, record, undoRecord, newTask, newBill, openSch, deleteJob, removeAt } from "../store/actions.jsx";
 import { DeleteButton, confirmDelete } from "../components/Sheet.jsx";
 import { useLogins } from "../lib/logins.js";
 import { newClient } from "./Logins.jsx";
@@ -25,22 +28,22 @@ export function BillRow({ b }) {
 
 export function ProjectList() {
   const { jobs } = useStore();
-  const F = { All: (j) => j.stage >= 4, "On site": live, "Handed over": (j) => j.stage >= 7 };
+  const F = { All: isProject, "Not started": (j) => isProject(j) && j.stage < 4, "On site": live, "Handed over": (j) => j.stage >= 7 };
   if (!F[ui.seg.proj]) ui.seg.proj = "All";
   const shown = jobs.map((j, i) => ({ j, i })).filter(({ j }) => F[ui.seg.proj](j));
   return <>
-    <div className="row"><H2 style={{ margin: 0 }}>Projects</H2></div>
+    <div className="row"><H2 style={{ margin: 0 }}>Projects</H2><button className="p" onClick={() => openClient(null)}>+ New client</button></div>
     <Seg value={ui.seg.proj} options={Object.keys(F).map((k) => [k, k])} onChange={(v) => { ui.seg.proj = v; commit(); }} />
-    <div className="cards">{shown.length ? shown.map(({ j, i }) => (
-      <button key={i} className="card job" onClick={() => openP(i)}>
+    {shown.length ? byClient(shown).map((g) => <ClientGroup key={g.id} g={g} note={projectsNote(g.items.length)}><div className="cards">{g.items.map(({ j, i }) => (
+      <button key={j.id} className="card job" onClick={() => openP(i)}>
         <span className="row" style={{ flexWrap: "nowrap" }}>
           <span className="av">{short(j.name)[0] || "?"}</span>
-          <span style={{ flex: 1 }}><JobTitle>{j.q?.title || j.place}</JobTitle><small style={{ display: "block" }}>{short(j.name)} · {j.place}</small></span>
-          <span className="tag Sent">{STAGES[j.stage]}</span>
+          <span style={{ flex: 1 }}><JobTitle>{titleOf(j)}</JobTitle><small style={{ display: "block" }}>{[short(j.name), j.place].filter(Boolean).join(" · ")}</small></span>
+          <span className="tag Sent">{j.stage < 1 ? "Not started" : STAGES[j.stage]}</span>
         </span>
         <span className="steps">{STAGES.slice(1).map((_, n) => <i key={n} className={n < j.stage ? "d" : ""} />)}</span>
       </button>
-    )) : <p className="m">{jobs.length ? "No projects here yet." : "No projects yet."}</p>}</div>
+    ))}</div></ClientGroup>) : <p className="m">{jobs.length ? "No projects here yet." : "No projects yet. Add a client to start one."}</p>}
   </>;
 }
 
@@ -56,12 +59,13 @@ export function ProjectDetail() {
   const i = +useParams().id, j = jobs[i];
   if (!j) return <Navigate to="/projects" replace />;
   const T = totals(j), sp = spentOn(i);
-  const next = j.stage < 2 ? [`Mark ${STAGES[j.stage + 1].toLowerCase()}`, () => { j.stage++; commit(); }] : j.stage < 4 ? ["Open quotation", () => openQ(i)] : !j.inv ? ["Convert to invoice", () => convert(i)] : ["Open invoice", () => openI(i)];
+  const next = j.stage < 2 ? [`Mark ${STAGES[j.stage + 1].toLowerCase()}`, () => { j.stage++; commit(); }] : j.stage < 4 ? (j.q ? ["Open quotation", () => openQ(i)] : ["Create quotation", () => newQuoteForm(i)]) : !j.inv && !j.q ? ["Create quotation", () => newQuoteForm(i)] : !j.inv ? ["Convert to invoice", () => convert(i)] : ["Open invoice", () => openI(i)];
+  const back = stageBack(i);
   const mine = bills.filter((b) => b.job == i);
   return <>
     <button onClick={() => go("/projects")}>← All projects</button> <button className="p" onClick={() => openSch(i)}>Work schedule</button>
-    <div className="hero banner"><div><small>{short(j.name)} · {STAGES[j.stage]}</small><b className="n">{j.q?.title || j.place}</b><small>{j.place}</small></div><Ring p={Math.round((j.stage / 7) * 100)} /></div>
-    <div className="row"><button className="p" onClick={next[1]}>{next[0]}</button>
+    <div className="hero banner"><div><small>{clientName(j)} · {j.stage < 1 ? "Not started" : STAGES[j.stage]}</small><b className="n">{titleOf(j)}</b><small>{j.place}</small></div><Ring p={Math.round((j.stage / 7) * 100)} /></div>
+    <div className="row"><span className="acct"><button className="p" onClick={next[1]}>{next[0]}</button>{back && <button onClick={back.run} title="Take the last step back">↶ {back.label}</button>}</span>
       <span>{j.q && <button onClick={() => openQ(i)}>Quotation</button>} {j.stage >= 6 && j.stage < 7 && !dueIn(j) && <button onClick={() => { j.stage = 7; party(); commit(); }}>Hand over</button>}</span></div>
     <div className="tiles three">
       <div className="card tile"><small>Value</small><b>{K(T.t)}</b></div>
@@ -73,8 +77,8 @@ export function ProjectDetail() {
     {j.stage >= 4 && <>
       <H2>Payments</H2>
       <div className="card">{(() => { const sp = jobSplit(j), got = paid(j); let cum = 0, first = -1; const st = sp.map((p, k) => { cum += p; const d = j.stage >= 7 || got >= (T.t * cum) / 100 - 0.5; if (!d && first < 0) first = k; return d; }); return splitNames(sp.length).map((n, k) => {
-        const done = st[k], now = k == first, last = T.t > 0 && k == st.findLastIndex((d, x) => d && sp[x] > 0);
-        return <div key={n} className="line"><span>{n} {jobSplit(j)[k]}%<small> {rs((T.t * jobSplit(j)[k]) / 100)}</small></span>
+        const done = st[k], now = k == first, part = now && T.t > 0 ? got - (T.t * sp.slice(0, k).reduce((a, b) => a + b, 0)) / 100 : 0, last = T.t > 0 && k == st.findLastIndex((d, x) => d && sp[x] > 0);
+        return <div key={n} className="line"><span>{n} {jobSplit(j)[k]}%<small> {rs((T.t * jobSplit(j)[k]) / 100)}{part > 0.5 && <><br />{rs(part)} received, {rs((T.t * sp[k]) / 100 - part)} to go</>}</small></span>
           {done ? <span className="row" style={{ gap: 8, flexWrap: "nowrap" }}>{last && <button type="button" aria-label={`Undo: ${n} not received`} onClick={() => undoRecord(i, k)}>Undo</button>}<span className="tag Approved">Received</span></span> : now ? <button className="p" onClick={() => { record(i, k); party(); }}>Record</button> : <small>Later</small>}</div>;
       }); })()}</div>
       <H2 text={`Tasks ${pct(j)}%`}>Tasks <Ring p={pct(j)} /></H2>

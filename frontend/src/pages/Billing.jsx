@@ -8,47 +8,67 @@ import { openSheet, closeSheet, DeleteButton } from "../components/Sheet.jsx";
 import { BillingTabs, newPayment } from "./Payments.jsx";
 import { ItemPicker } from "./ItemLibrary.jsx";
 import { makeDoc } from "../lib/pdfQuote.js";
-import { ADDRESS, calc, m, r2, dmy, words, sumRows, sectionTotal, termBlocks, points, quotesOf, OPTS, tagFor, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, PHASES, HSN, splitOf, payments, splitNames, splitNote } from "../lib/core.js";
+import { titleOf, isProject, setDocSplit, ADDRESS, calc, m, r2, dmy, words, sumRows, sectionTotal, termBlocks, points, quotesOf, OPTS, tagFor, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, PHASES, HSN, splitOf, payments, splitNames, splitNote } from "../lib/core.js";
 import { getDoc, openQ, openI, convert, toInvoice, approve, newQuoteForm, duplicateQuote, shareQuote, hideQuote, deleteQuote, deleteInvoice } from "../store/actions.jsx";
 import { addToLib } from "../lib/catalog.js";
 import { Docs, ShareNote } from "../components/Docs.jsx";
+import { byClient, clientName, key } from "../lib/clients.js";
+import { ClientGroup, NotStarted, projectsNote } from "../components/ClientGroup.jsx";
+import { phases, schQuote, schView } from "../lib/schedule.js";
 import { useLogins, clientsSeeing } from "../lib/logins.js";
 
 const Switcher = BillingTabs;
 
+/** Quotations of one project on one card: its name, then High / Mid / Low to look through. */
+function QuoteCard({ title, client, list, asked }) {
+  const at = "q:" + client + title, all = [...list].sort((a, b) => (OPTS.indexOf(a.q.opt) + 1 || 9) - (OPTS.indexOf(b.q.opt) + 1 || 9));
+  const fits = (x) => asked == "All" || tagFor(x.j, x.q) == asked;
+  const id = (x) => x.q.id || x.j.id, pick = ui.qPick?.[at];
+  const x = all.find((y) => id(y) === pick && fits(y)) || all.find((y) => y.j.stage >= 4 && y.q === y.j.q && fits(y)) || all.find(fits) || all[0];
+  const { j, i, q, qid } = x, same = (o) => all.filter((y) => y.q.opt === o).length > 1;
+  return <div className="card qcard">
+    <div className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}><JobTitle>{title}</JobTitle><span className={`tag ${tagFor(j, q)}`}>{tagFor(j, q)}</span></div>
+    {all.length > 1 && <div className="seg qopts" role="group" aria-label="Options">{all.map((y) => <button key={id(y)} className={y === x ? "on" : ""} aria-pressed={y === x} onClick={() => { (ui.qPick ||= {})[at] = id(y); if (!fits(y)) ui.qf = "All"; commit(); }}>{y.q.opt || "No option"}{same(y.q.opt) && <small> {y.q.no.split("-").slice(-2).join("-")}</small>}</button>)}</div>}
+    <button className="qopen" onClick={() => openQ(i, qid)}><span><b>₹{m(calc(q).t)}</b><small>{q.no}{q.opt ? " · " + q.opt : ""} · {dmy(q.date)}</small></span><small>Open →</small></button>
+    <div className="row"><span className="acct">{(!qid || j.stage < 4) && <button onClick={() => toInvoice(i, qid)}>{j.inv ? "Open invoice" : "Convert to invoice"}</button>}<button onClick={() => duplicateQuote(i, qid)}>Create a duplicate</button></span><DeleteButton small onClick={() => deleteQuote(i, undefined, qid)}>Delete</DeleteButton></div>
+  </div>;
+}
+
 export function QuotationList() {
   const { jobs } = useStore();
-  const all = jobs.flatMap((j, i) => quotesOf(j).map((q) => ({ j, i, q, qid: q === j.q ? undefined : q.id }))).reverse();
-  const shown = all.filter((x) => ui.qf == "All" || tagFor(x.j, x.q) == ui.qf);
+  const all = jobs.flatMap((j, i) => quotesOf(j).map((q) => ({ j, i, q, qid: q === j.q ? undefined : q.id })));
+  const find = (ui.qFind || "").trim().toLowerCase(), f = ui.qf;
+  const hit = (j, qs) => [titleOf(j), clientName(j), j.name, j.place, ...qs.flatMap((q) => [q.no, q.opt, q.title])].join(" ").toLowerCase().includes(find);
+  // One card per project name and client, even when its options were made as separate projects.
+  const cards = byClient(jobs.map((j, i) => ({ j, i })).filter(({ j }) => quotesOf(j).length || isProject(j))).map((g) => {
+    const m = new Map();
+    for (const { j, i } of g.items) { const k = key(titleOf(j)); if (!m.has(k)) m.set(k, { title: titleOf(j), j, i, list: [] }); m.get(k).list.push(...all.filter((x) => x.i === i)); }
+    return { ...g, cards: [...m.values()].filter((c) => (f == "All" || c.list.some((x) => tagFor(x.j, x.q) == f)) && (c.list.length ? c.list.some((x) => hit(x.j, c.list.map((y) => y.q))) : hit(c.j, []))) };
+  }).filter((g) => g.cards.length);
   return <>
     <Switcher at="/quotations" />
     <div className="row"><H2 style={{ margin: 0 }}>Quotations</H2><button className="p" onClick={newQuoteForm}>+ New quotation</button></div>
     <p><button onClick={() => openSheet(() => <ItemPicker a={null} />, "Item library")}>📚 Item library and import</button></p>
-    <div className="chips">{["All", "Draft", "Sent", "Approved"].map((f) => <Chip key={f} on={ui.qf == f} onClick={() => { ui.qf = f; commit(); }}>{f} {f == "All" ? all.length : all.filter((x) => tagFor(x.j, x.q) == f).length}</Chip>)}</div>
-    {shown.length ? shown.map(({ j, i, q, qid }) => <div key={i + (qid || "")}>
-      <button className="card job" onClick={() => openQ(i, qid)}>
-        <span className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}><JobTitle>{q.title || j.place}</JobTitle><span className={`tag ${tagFor(j, q)}`}>{tagFor(j, q)}</span></span>
-        <small>{q.no}{q.opt ? " · " + q.opt : ""} · {q.client} · {dmy(q.date)}</small>
-        <span className="row" style={{ marginTop: 10 }}><b>₹{m(calc(q).t)}</b><small>Open →</small></span>
-      </button>
-      <p className="row" style={{ margin: "-2px 0 16px" }}><span className="acct">{(!qid || j.stage < 4) && <button onClick={() => toInvoice(i, qid)}>{j.inv ? "Open invoice" : "Convert to invoice"}</button>}<button onClick={() => duplicateQuote(i, qid)}>Create a duplicate</button></span><DeleteButton small onClick={() => deleteQuote(i, undefined, qid)}>Delete</DeleteButton></p>
-    </div>) : <p className="m">No {ui.qf.toLowerCase()} quotations yet.</p>}
+    <input type="search" aria-label="Search quotations" placeholder="Search project, client or quote number" value={ui.qFind || ""} style={{ width: "100%" }} onChange={(e) => { ui.qFind = e.target.value; commit(); }} />
+    <div className="chips">{["All", "Draft", "Sent", "Approved"].map((t) => <Chip key={t} on={f == t} onClick={() => { ui.qf = t; commit(); }}>{t} {t == "All" ? all.length : all.filter((x) => tagFor(x.j, x.q) == t).length}</Chip>)}</div>
+    {cards.length ? cards.map((g) => <ClientGroup key={g.id} g={g} note={projectsNote(g.cards.length)}>{g.cards.map((c) => c.list.length
+      ? <QuoteCard key={c.j.id} title={c.title} client={g.id} list={c.list} asked={f} />
+      : <NotStarted key={c.j.id} title={c.title} sub="No quotation yet" action="+ Quotation" onClick={() => newQuoteForm(c.i)} />)}</ClientGroup>) : <p className="m">{find ? "Nothing matches your search." : f == "All" ? "No quotations yet." : `No ${f.toLowerCase()} quotations yet.`}</p>}
   </>;
 }
 
 export function InvoiceList() {
   const { jobs } = useStore();
-  const have = jobs.map((j, i) => ({ j, i })).filter((x) => x.j.inv).reverse(), wait = jobs.map((j, i) => ({ j, i })).filter((x) => x.j.q && !x.j.inv && x.j.stage >= 4);
+  const l = byClient(jobs.map((j, i) => ({ j, i })).filter(({ j }) => j.inv || (j.q && j.stage >= 4)));
   return <>
     <Switcher at="/invoices" />
     <H2 style={{ marginTop: 0 }}>Invoices</H2>
-    {have.map(({ j, i }) => <button key={i} className="card job" onClick={() => openI(i)}>
-      <span className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}><JobTitle>{j.inv.title || j.place}</JobTitle><span className={`tag ${invTag(j) == "Paid" ? "Approved" : "Sent"}`}>{invTag(j)}</span></span>
-      <small>{j.inv.no} · {j.inv.client} · due {dmy(j.inv.expiry)}</small>
+    {!l.some((g) => g.items.some((x) => x.j.inv)) && <p className="m">No invoices yet. Convert an approved quotation to create one.</p>}
+    {l.map((g) => <ClientGroup key={g.id} g={g} note={projectsNote(g.items.length)}>{g.items.map(({ j, i }) => j.inv ? <button key={j.id} className="card job" onClick={() => openI(i)}>
+      <span className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}><JobTitle>{j.inv.title || titleOf(j)}</JobTitle><span className={`tag ${invTag(j) == "Paid" ? "Approved" : "Sent"}`}>{invTag(j)}</span></span>
+      <small>{j.inv.no} · due {dmy(j.inv.expiry)}</small>
       <span className="row" style={{ marginTop: 10 }}><b>₹{m(calc(j.inv).t)}</b><small>Balance ₹{m(r2(calc(j.inv).t - paid(j)))}</small></span>
-    </button>)}
-    {!have.length && <p className="m">No invoices yet. Convert an approved quotation to create one.</p>}
-    {wait.length > 0 && <><H2>Approved, ready to invoice</H2>{wait.map(({ j, i }) => <div key={i} className="card row"><div><strong>{j.q.title || j.place}</strong><br /><small>₹{m(calc(j.q).t)}</small></div><button className="p" onClick={() => convert(i)}>Convert to invoice</button></div>)}</>}
+    </button> : <NotStarted key={j.id} title={titleOf(j)} sub={`Approved, ready to invoice · ₹${m(calc(j.q).t)}`} action="Convert to invoice" onClick={() => convert(i)} />)}</ClientGroup>)}
   </>;
 }
 
@@ -139,7 +159,7 @@ export function DocEditor({ inv }) {
     } catch (e) { setMsg("The PDF was not saved. Try again."); }
   };
   const copyMsg = () => {
-    const t = `Hello ${q.client}, here is our ${inv ? "invoice" : "quotation"} ${q.no}${!inv && q.opt ? ` (${q.opt})` : ""} for ${q.title || j.place}. Grand total Rs. ${m(calc(q).t)}, ${inv ? "due on" : "valid till"} ${dmy(q.expiry)}. - LSPACE`;
+    const t = `Hello ${q.client}, here is our ${inv ? "invoice" : "quotation"} ${q.no}${!inv && q.opt ? ` (${q.opt})` : ""} for ${q.title || titleOf(j)}. Grand total Rs. ${m(calc(q).t)}, ${inv ? "due on" : "valid till"} ${dmy(q.expiry)}. - LSPACE`;
     try { navigator.clipboard.writeText(t).then(() => toast("Message copied"), () => setMsg(t)); } catch (e) { setMsg(t); }
   };
   const items = (a) => q.sections[a].items;
@@ -158,11 +178,9 @@ export function DocEditor({ inv }) {
   }, "Add work");
   /** Payment split (Advance / Running / Final %). The "Phase N - X%" lines in the terms follow it. */
   const applySplit = (sp) => {
-    q.split = sp;
-    // "Phase 1 - 50% | Phase 2 - 40% | Phase 3 - 10%" style lines are rebuilt for any number of parts; single "Phase N - X%" mentions follow too.
-    q.terms = String(q.terms || "")
-      .replace(/Phase\s*\d+\s*[-–]\s*\d+(?:\.\d+)?%(?:\s*\|\s*Phase\s*\d+\s*[-–]\s*\d+(?:\.\d+)?%)+/g, () => sp.map((p, n) => "Phase " + (n + 1) + " - " + p + "%").join(" | "))
-      .replace(/(Phase\s*(\d+)\s*[-–]\s*)\d+(?:\.\d+)?%/g, (all, pre, n) => (sp[n - 1] != null ? pre + sp[n - 1] + "%" : all));
+    setDocSplit(q, sp);
+    // The work schedule that takes its amounts from this document shows the same shares.
+    for (const s of [j.sch, ...(j.schAlts || [])]) if (s && schQuote(schView(j, s)) === q && phases(s).length === sp.length) s.pay = [...sp];
     commit();
   };
   const setSplit = (k, v) => { const sp = [...splitOf(q)]; sp[k] = Math.max(0, Math.min(100, +v || 0)); applySplit(sp); };
@@ -204,7 +222,7 @@ export function DocEditor({ inv }) {
     <details className="card" {...details("head")}>
       <summary><strong>{inv ? "Invoice" : "Quote"} and client details</strong></summary>
       <div className="grid">
-        {fld(inv ? "Invoice name" : "Quotation name", "title", q.title || j.place)}
+        {fld(inv ? "Invoice name" : "Quotation name", "title", q.title || titleOf(j))}
         {fld(inv ? "Invoice No" : "Quote No", "no", q.no)}
         {fld(inv ? "Invoice Date" : "Quote Date", "date", q.date, "date")}
         {fld(inv ? "Due Date" : "Expiry Date", "expiry", q.expiry, "date")}

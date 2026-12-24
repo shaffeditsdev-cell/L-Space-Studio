@@ -5,10 +5,23 @@ import { readBillFree } from "../lib/ocr.js";
 import { billsPdf } from "../lib/billsPdf.js";
 import { H2, Ring, Seg, In, DateIn } from "../components/ui.jsx";
 import { showImg, confirmDelete, DeleteButton } from "../components/Sheet.jsx";
-import { K, rs, dmy, today, short, sum, dueIn, totals, spentOn, jobOpts } from "../lib/core.js";
+import { titleOf, K, rs, dmy, today, short, sum, dueIn, totals, spentOn, isProject, paid } from "../lib/core.js";
+import { byClient } from "../lib/clients.js";
+import { ClientGroup, dueNote } from "../components/ClientGroup.jsx";
 import { openP, newBill, removeAt } from "../store/actions.jsx";
 import { BillRow } from "./Projects.jsx";
 import { Docs } from "../components/Docs.jsx";
+
+/** The projects a bill can be for, under their clients. */
+const billJobs = () => byClient(db.jobs.map((j, i) => ({ j, i })).filter(({ j, i }) => isProject(j) || db.bills.some((b) => +b.job === i)));
+/** The project picked at the top of Scan bills (kept by id: positions change when a project is deleted). */
+const scanJob = () => (ui.billJob === "general" ? -1 : ui.billJob ? db.jobs.findIndex((j) => j.id === ui.billJob) : null);
+const JobOptions = ({ byId }) => billJobs().map((g) => <optgroup key={g.id} label={g.name}>{g.items.map(({ j, i }) => <option key={j.id} value={byId ? j.id : i}>{titleOf(j)}</option>)}</optgroup>);
+/** Bills under their projects, clients A to Z, then the ones for no project. List: [{ b, … }]. */
+function billGroups(list) {
+  const of = (i) => list.filter((x) => +x.b.job === i), own = db.jobs.map((j, i) => ({ j, i, l: of(i) })).filter((x) => x.l.length), rest = list.filter((x) => !db.jobs[x.b.job]);
+  return [...byClient(own).flatMap((g) => g.items.map((x) => ({ id: x.j.id, name: g.name === titleOf(x.j) ? g.name : `${titleOf(x.j)} · ${g.name}`, client: g.client, l: x.l }))), ...(rest.length ? [{ id: "general", name: "General or office", l: rest }] : [])];
+}
 
 /* ---------- bill scanning (ported from the original addFiles / readNext / saveBill) ---------- */
 let reading = false, qid = 0;
@@ -22,7 +35,7 @@ async function addFiles(files) {
   if (!list.length) return;
   ui.seg.money = "scan";
   for (const f of list) {
-    const d = { id: ++qid, state: "Waiting", job: -1, name: "", paid: null, vendor: "", billNo: "", date: "", due: "", subtotal: 0, gst: 0, total: 0, gstin: "", what: "", unsure: [], note: "" };
+    const d = { id: ++qid, state: "Waiting", job: scanJob() ?? -1, name: "", paid: null, vendor: "", billNo: "", date: "", due: "", subtotal: 0, gst: 0, total: 0, gstin: "", what: "", unsure: [], note: "" };
     try { d.file = f; d.blob = await shrink(f); d.url = URL.createObjectURL(d.blob); ui.queue.push(d); } catch (e) { toast("One file is not a readable photo"); }
   }
   commit();
@@ -92,7 +105,7 @@ function Review({ d }) {
     {f("Bill name", "name", "text", "e.g. Plywood for the Anna Nagar site")}
     <div className="grid">{f("Vendor", "vendor")}{f("Bill number", "billNo")}{f("Bill date", "date", "date")}{f("Due date", "due", "date")}{f("Before GST", "subtotal", "number")}{f("GST", "gst", "number")}{f("Total", "total", "number")}{f("Vendor GSTIN", "gstin")}</div>
     {f("What for", "what", "text", "What was bought and why")}
-    <label>Project<select defaultValue={String(d.job)} onChange={(e) => qset(d.id, "job", e.target.value)}><option value="-1">General or office</option>{jobOpts((j) => j.stage >= 4).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
+    <label>Project<select defaultValue={String(d.job)} onChange={(e) => qset(d.id, "job", e.target.value)}><option value="-1">General or office</option><JobOptions /></select></label>
     <fieldset className="paidq"><legend>Has this bill been paid?</legend>
       <label className="check"><input type="radio" name={"paid" + d.id} defaultChecked={d.paid === true} onChange={() => qset(d.id, "paid", true)} /> Yes, paid</label>
       <label className="check"><input type="radio" name={"paid" + d.id} defaultChecked={d.paid === false} onChange={() => qset(d.id, "paid", false)} /> Not paid yet</label>
@@ -114,6 +127,7 @@ function shownBills() {
   return db.bills.map((b, n) => ({ b, n }))
     .filter((x) => x.b.img && !(x.b.temp && x.b.gone))
     .filter((x) => [x.b.name, x.b.v, x.b.billNo, x.b.what, x.b.a].join(" ").toLowerCase().includes(q))
+    .filter((x) => { const at = scanJob(); return at == null || (at < 0 ? !db.jobs[x.b.job] : +x.b.job === at); })
     .filter((x) => (!from || billDay(x.b) >= from) && (!to || billDay(x.b) <= to))
     .filter((x) => st == "All" || (st == "Paid") == !!x.b.paid)
     .sort((x, y) => billDay(y.b).localeCompare(billDay(x.b)) || y.n - x.n);
@@ -156,7 +170,7 @@ function BillLib() {
         </span>
       </div>
       {ui.pdfBusy && <p className="warn pulse">{ui.pdfBusy}</p>}
-      {l.map(({ b, n }) => <div key={n} className="line billline">
+      {billGroups(l).map((g) => <ClientGroup key={g.id} g={g} note={`${g.l.length} bill${g.l.length == 1 ? "" : "s"} · ${rs(sum(g.l, (x) => x.b.a))}`}>{g.l.map(({ b, n }) => <div key={n} className="line billline">
         <span className="row" style={{ flexWrap: "nowrap" }}>
           <input type="checkbox" aria-label={"Select " + (b.name || b.v)} checked={!!ui.billSel[n]} onChange={() => toggle(n)} />
           <button className="photo mini" onClick={() => showImg(b.img)}><img src={b.img} alt="Open bill" onError={(e) => (e.target.alt = "Photo not available")} /></button>
@@ -164,13 +178,15 @@ function BillLib() {
         </span>
         <span style={{ textAlign: "right" }}><strong>{rs(b.a)}</strong><br />
           <button type="button" className={"paidtag" + (b.paid ? " on" : "")} title={b.paid ? "Tap to mark as not paid" : "Tap to mark as paid"} onClick={() => setPaid(n, !b.paid)}>{b.paid ? "Paid" : "To pay"}</button><br /><DeleteButton small onClick={() => delBill(n)}>Delete</DeleteButton></span>
-      </div>)}
+      </div>)}</ClientGroup>)}
     </>}
   </>;
 }
 
 function ScanView() {
   return <>
+    <div className="card"><label>Client project<select value={scanJob() == null ? "" : ui.billJob} onChange={(e) => { ui.billJob = e.target.value; ui.billSel = {}; commit(); }}><option value="">All projects</option><JobOptions byId /><option value="general">General or office</option></select></label>
+      <small>{scanJob() == null ? "Pick a project first and new bills are filed under it. You can also choose it on each bill." : "New bills are filed here, and only its bills are listed below."}</small></div>
     <label className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}>
       <b>+</b><strong>Take a photo or choose bills</strong><small>Pick many at once. JPG or PNG.</small>
       <input type="file" accept="image/*" multiple onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
@@ -189,22 +205,22 @@ export default function Money() {
   let body;
   if (s == "scan") body = <ScanView />;
   else if (s == "collect") {
-    const l = jobs.map((j, i) => ({ j, i })).filter(({ j }) => dueIn(j));
-    body = <div className="card">{l.length ? l.map(({ j, i }) => <div key={i} className="line"><span>{short(j.name)}<small style={{ display: "block" }}>{j.q?.title || j.place}</small></span><span style={{ textAlign: "right" }}><strong>{rs(dueIn(j))}</strong><br /><button onClick={() => openP(i)}>Record payment</button></span></div>) : <p className="m">No pending payments.</p>}</div>;
+    const l = byClient(jobs.map((j, i) => ({ j, i })).filter(({ j }) => dueIn(j) || (isProject(j) && j.stage < 7)));
+    body = l.length ? l.map((g) => <ClientGroup key={g.id} g={g} note={dueNote(sum(g.items, (x) => dueIn(x.j)))}><div className="card">{g.items.map(({ j, i }) => <div key={j.id} className="line"><span>{titleOf(j)}<small style={{ display: "block" }}>{dueIn(j) ? `${K(paid(j))} received of ${K(totals(j).t)}` : j.stage < 4 ? (j.q ? "Quotation not approved yet" : "No quotation yet") : "Nothing to collect"}</small></span><span style={{ textAlign: "right" }}>{dueIn(j) > 0 && <><strong>{rs(dueIn(j))}</strong><br /></>}<button onClick={() => openP(i)}>{dueIn(j) ? "Record payment" : "Open"}</button></span></div>)}</div></ClientGroup>) : <p className="m">No pending payments.</p>;
   } else if (s == "pay") {
-    const l = bills.map((b, n) => ({ b, n })).sort((a, c) => a.b.paid - c.b.paid || String(a.b.due).localeCompare(String(c.b.due)));
-    body = <><div className="card">{l.length ? l.map((x) => <BillRow key={x.n} b={x.b} />) : <p className="m">No bills yet.</p>}</div><button className="p" onClick={() => setSeg("scan")}>Scan bills</button> <button onClick={() => newBill()}>Type a bill</button></>;
+    const l = billGroups(bills.map((b, n) => ({ b, n })).sort((a, c) => a.b.paid - c.b.paid || String(a.b.due).localeCompare(String(c.b.due))));
+    body = <>{l.length ? l.map((g) => <ClientGroup key={g.id} g={g} note={(v => (v ? K(v) + " to pay" : "All paid"))(sum(g.l.filter((x) => !x.b.paid), (x) => x.b.a))}><div className="card">{g.l.map((x) => <BillRow key={x.n} b={x.b} />)}</div></ClientGroup>) : <div className="card"><p className="m">No bills yet.</p></div>}<button className="p" onClick={() => setSeg("scan")}>Scan bills</button> <button onClick={() => newBill()}>Type a bill</button></>;
   } else {
-    body = <div className="card">{jobs.map((j, i) => {
-      if (j.stage < 4) return null;
-      const v = totals(j).t / 1.18, c = spentOn(i), p = v ? Math.round(((v - c) / v) * 100) : 0;
-      return <div key={i} className="line"><span>{j.q?.title || j.place}<small style={{ display: "block" }}>Work {K(v)} · Bills {K(c)}</small></span><Ring p={Math.max(0, p)} /></div>;
-    })}{jobs.some((j) => j.stage >= 4) ? null : <p className="m">No won projects yet.</p>}<small>Margin before GST, counting only bills entered so far.</small></div>;
+    const l = byClient(jobs.map((j, i) => ({ j, i })).filter(({ j, i }) => j.stage >= 4 || (isProject(j) && spentOn(i))));
+    body = <>{l.map((g) => <ClientGroup key={g.id} g={g}><div className="card">{g.items.map(({ j, i }) => {
+      const v = j.stage >= 4 ? totals(j).t / 1.18 : 0, c = spentOn(i), p = v ? Math.round(((v - c) / v) * 100) : 0;
+      return <div key={j.id} className="line"><span>{titleOf(j)}<small style={{ display: "block" }}>Work {K(v)} · Bills {K(c)}</small></span><Ring p={Math.max(0, p)} /></div>;
+    })}</div></ClientGroup>)}{!l.length && <p className="m">No won projects yet.</p>}<small>Margin before GST, counting only bills entered so far.</small></>;
   }
   return <>
     <H2 style={{ marginTop: 0 }}>Money</H2>
     <Seg value={s} options={[["collect", "To collect " + K(col)], ["pay", "To pay " + K(pay)], ["scan", "Scan bills"], ["profit", "Profit"]]} onChange={setSeg} />
     {body}
-    <Docs section="money" title="Financial documents" cats={["Bank statement", "Payment proof", "Financial statement", "Tax or GST", "Other"]} jobs={jobs.filter((x) => x.id).map((x) => [x.id, short(x.name) + " · " + (x.q?.title || x.place || "")])} hint="Statements and payment documents. Link one to a project to keep it with that client." />
+    <Docs section="money" title="Financial documents" cats={["Bank statement", "Payment proof", "Financial statement", "Tax or GST", "Other"]} jobs={jobs.filter((x) => x.id).map((x) => [x.id, short(x.name) + " · " + (titleOf(x))])} hint="Statements and payment documents. Link one to a project to keep it with that client." />
   </>;
 }

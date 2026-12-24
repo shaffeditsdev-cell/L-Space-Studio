@@ -23,7 +23,7 @@ export function ShareNote({ clients, what = "it" }) {
   if (clients.length) return <p className="m share-note" role="status">✓ {clients.map((c) => c.name || c.email).join(", ")} can see {what} on their client portal now.</p>;
   return <p className="warn share-note" role="status">No client can see {what} yet: this project is not shared with any client login.{" "}
     <button className="linkish" onClick={() => { ui.seg.people = "sharing"; commit(); go("/people"); }}>Open People › Sharing</button> to share the project with the client's login,
-    or set the client login on their profile in People › Clients.</p>;
+    or add the client's email to their profile in People › Clients.</p>;
 }
 
 const UploadIcon = () => <svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>;
