@@ -147,9 +147,11 @@ export function addPayment(i, p) {
   commit();
   return entry;
 }
+/** The received total kept beside the list of payments (used when the list is empty). */
+function setGot(j, got) { j.got = got; if (j.inv) j.inv.received = got; }
 export function removePayment(i, k) {
   const j = db.jobs[i];
-  const sync = () => { const got = paid(j); j.got = got; if (j.inv) j.inv.received = got; };
+  const sync = () => setGot(j, j.pay.length ? paid(j) : 0);
   const [x] = j.pay.splice(k, 1); sync(); commit();
   offerUndo("Payment deleted", () => { j.pay.splice(Math.min(k, j.pay.length), 0, x); sync(); });
 }
@@ -159,6 +161,26 @@ export function record(i, k) {
   if (amount > 0) addPayment(i, { amount, towards: splitName(k, n) });
   const want = k == n - 1 ? 7 : k == 0 ? 5 : k == n - 2 ? 6 : 5;
   if (j.stage < want) j.stage = want; commit();
+}
+/** Takes back the last milestone marked Received (k) by the Record button: removes its payment and receipt, and moves the
+ *  project's stage back. Payments typed on Billing › Payments carry real details, so those are deleted there instead. */
+export function undoRecord(i, k) {
+  const j = db.jobs[i], t = totals(j).t, s = jobSplit(j), n = s.length, upTo = (x) => r2((t * s.slice(0, x).reduce((a, b) => a + b, 0)) / 100);
+  const was = { pay: Array.isArray(j.pay) ? j.pay.map((p) => ({ ...p })) : null, got: j.got, received: j.inv?.received, stage: j.stage };
+  const l = payments(j), last = l.at(-1);
+  if (!last) setGot(j, upTo(k)); // from before payments were listed: only the total is known
+  else if (last.no && !last.mode && last.towards === splitName(k, n)) { l.pop(); setGot(j, l.length ? paid(j) : 0); }
+  else if (!last.no && l.length === 1 && Math.abs(last.amount - upTo(k + 1)) < 1) { if (k) last.amount = upTo(k); else l.pop(); setGot(j, upTo(k)); }
+  else { ui.payOpen = j.id; ui.payF = "All"; go("/payments"); commit(); toast("This was added in Payments. Delete it here."); return; }
+  const got = paid(j);
+  j.stage = Math.min(j.stage, n > 2 && got >= upTo(n - 1) - 0.5 ? 6 : n > 1 && got >= upTo(1) - 0.5 ? 5 : 4);
+  commit();
+  offerUndo(splitName(k, n) + " is no longer received", () => {
+    if (was.pay) j.pay = was.pay; else delete j.pay;
+    if (was.got === undefined) delete j.got; else j.got = was.got;
+    if (j.inv) { if (was.received === undefined) delete j.inv.received; else j.inv.received = was.received; }
+    j.stage = was.stage;
+  });
 }
 export function toInvoice(i, qid) {
   const j = db.jobs[i], q = getDoc(i, false, qid);
@@ -240,12 +262,12 @@ export function newSch(pre) {
     if (d.end < d.start) { toast("Handover date must be after the start date"); return; }
     if (j.sch) { toast("This client already has a schedule"); go("/schedule/" + i); return; }
     j.sch = { start: d.start, end: d.end, tasks: [] };
-    autoPlan(j); ui.sday = null;
+    autoPlan(j); ui.sday = ui.schOpt = null;
     go("/schedule/" + i);
   });
 }
 
 export function openSch(i) {
   if (!db.jobs[i].sch) { go("/schedule"); newSch(i); return; }
-  ui.sday = null; go("/schedule/" + i);
+  ui.sday = ui.schOpt = null; go("/schedule/" + i);
 }

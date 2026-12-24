@@ -1,5 +1,5 @@
 // Work schedule maths and the chart drawing, ported from the original.
-import { calc, today, SPLIT, inRs } from "./core.js";
+import { calc, today, SPLIT, inRs, OPTS, quotesOf } from "./core.js";
 import { ICON, schIcons } from "./icons.js";
 import { logoImg } from "./fx.js";
 
@@ -13,7 +13,24 @@ export function normalise(s){for(const t of s.tasks)if(t.from>t.to)[t.from,t.to]
 export function phases(s){if(s.ph&&s.ph.length)return s.ph.map(([f,t],i)=>({name:"Phase "+(i+1),f:dnum(f),t:dnum(t)}));const a=dnum(s.start),b=dnum(s.end),n=b-a+1;if(n<3)return[];const cl=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const two=cl(s.p2?dnum(s.p2):a+Math.round(n/3),a+1,b-1),three=cl(s.p3?dnum(s.p3):a+Math.round(2*n/3),two+1,b);
 return[[a,two-1],[two,three-1],[three,b]].map(([f,t],i)=>({name:"Phase "+(i+1),f,t}))}
-export function payPlan(j){const s=j.sch,q=j.inv||j.q,P=v=>Math.round(v*100),total=P(s.value!=null?s.value:q?calc(q).t:0),np=phases(s).length||3,pct=(s.pay&&s.pay.length==np?s.pay:np==3?[...SPLIT]:Array.from({length:np},(_,i)=>i<np-1?Math.floor(100/np):100-Math.floor(100/np)*(np-1))),sum=Math.round(pct.reduce((a,b)=>a+b,0)*100)/100;
+/* High / Mid / Low: j.sch is the schedule in use (project progress and the client portal read it); the others wait in j.schAlts.
+ * Until a schedule is given an option, it counts as the option of the project's main quotation. */
+export const schOpt = (j) => j.sch?.opt || (OPTS.includes(j.q?.opt) ? j.q.opt : "");
+export const schFor = (j, o) => (o && o !== schOpt(j) && (j.schAlts || []).find((s) => s.opt === o)) || j.sch;
+/** The project as seen through one of its schedules; the maths and the chart work on this. */
+export const schView = (j, s) => ({ ...j, sch: s, schAlt: s !== j.sch, schLabel: s === j.sch ? schOpt(j) : s.opt });
+/** The quotation or invoice a schedule's project value comes from. Never another option's amount. */
+export function schQuote(j) {
+  const o = "schLabel" in j ? j.schLabel : schOpt(j), match = o && quotesOf(j).find((q) => q.opt === o);
+  if (j.schAlt) return match || null;
+  return j.inv || match || (o && j.q?.opt ? null : j.q) || null;
+}
+/** Another option's schedule, starting from the works, dates and shares of this one. Progress and money are not copied. */
+export function copyOption(s, opt) {
+  const { before, value, rec, paid, own, mode, ...c } = JSON.parse(JSON.stringify(s));
+  return { ...c, opt, ...(mode && mode !== "own" ? { mode } : {}), tasks: c.tasks.map((t) => ({ ...t, done: 0 })) };
+}
+export function payPlan(j){const s=j.sch,q=schQuote(j),P=v=>Math.round(v*100),total=P(s.value!=null?s.value:q?calc(q).t:0),np=phases(s).length||3,pct=(s.pay&&s.pay.length==np?s.pay:np==3?[...SPLIT]:Array.from({length:np},(_,i)=>i<np-1?Math.floor(100/np):100-Math.floor(100/np)*(np-1))),sum=Math.round(pct.reduce((a,b)=>a+b,0)*100)/100;
 const due=pct.map(p=>Math.round(total*p/100));if(sum==100)due[np-1]=total-due.slice(0,-1).reduce((a,b)=>a+b,0);
 const rec=pct.map((_,i)=>s.rec?P(s.rec[i]||0):s.paid?.[i]?due[i]:0),got=rec.reduce((a,b)=>a+b,0);
 let left=got;const applied=due.map(d=>{const a=Math.min(d,left);left-=a;return a}),bal=due.map((d,i)=>d-applied[i]);
@@ -26,7 +43,7 @@ const text=(t,a,b,z,col="#1e2424",bold,align="left",max)=>{x.font=`${bold?700:40
 const a=dnum(s.start),b=dnum(s.end),n=b-a+1,now=dnum(today()),full=d=>dshort(d)+" "+dstr(d).slice(0,4);
 const state=t=>t.done>=100?"done":dnum(t.from)<=now&&(dnum(t.to)>=now||t.done>0)?"now":dnum(t.to)<now?"late":"next";
 box(0,0,W,H,"#fff");box(0,0,W,200,"#1e2424");
-text("Your project timeline",60,62,26,"#cfd3d3");text(j.name.replace("Sample: ",""),60,126,52,"#fff",1,"left",760);{x.font="400 21px Inter, Helvetica, Arial, sans-serif";const pl=[""];for(const w of String(j.place||"").split(/\s+/)){const t=pl.at(-1)?pl.at(-1)+" "+w:w;if(pl.at(-1)&&x.measureText(t).width>780)pl.push(w);else pl[pl.length-1]=t}pl.slice(0,2).forEach((l,i)=>text(l,60,160+i*27,21,"#cfd3d3",0,"left",780))}
+text("Your project timeline"+(j.schLabel?" · "+j.schLabel+" option":""),60,62,26,"#cfd3d3");text(j.name.replace("Sample: ",""),60,126,52,"#fff",1,"left",760);{x.font="400 21px Inter, Helvetica, Arial, sans-serif";const pl=[""];for(const w of String(j.place||"").split(/\s+/)){const t=pl.at(-1)?pl.at(-1)+" "+w:w;if(pl.at(-1)&&x.measureText(t).width>780)pl.push(w);else pl[pl.length-1]=t}pl.slice(0,2).forEach((l,i)=>text(l,60,160+i*27,21,"#cfd3d3",0,"left",780))}
 [["We start",full(a),880],["Handover",full(b),1160],["Total",n+" days",1450]].forEach(([k,v,px])=>{text(k,px,92,22,"#cfd3d3");text(v,px,138,34,"#fff",1)});
 const p=overall(s),cur=s.tasks.filter(t=>state(t)=="now").map(t=>t.name);
 text(p+"% completed",60,252,28,"#1e2424",1);text(finished(s)+" of "+s.tasks.length+" works done",60,310,19,"#626666");box(60,268,360,16,"#eef0f0",8);if(p)box(60,268,Math.max(16,360*p/100),16,"#ee3482",8);

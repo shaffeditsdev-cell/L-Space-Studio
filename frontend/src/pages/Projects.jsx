@@ -4,7 +4,7 @@ import { go } from "../lib/nav.js";
 import { toast, party } from "../lib/fx.js";
 import { H2, JobTitle, Ring, Seg, In } from "../components/ui.jsx";
 import { STAGES, jobSplit, splitNames, K, rs, dmy, short, totals, paid, spentOn, live, todo, pct, dueIn, today } from "../lib/core.js";
-import { openP, openQ, openI, convert, record, newTask, newBill, openSch, deleteJob, removeAt } from "../store/actions.jsx";
+import { openP, openQ, openI, convert, record, undoRecord, newTask, newBill, openSch, deleteJob, removeAt } from "../store/actions.jsx";
 import { DeleteButton, confirmDelete } from "../components/Sheet.jsx";
 import { useLogins } from "../lib/logins.js";
 import { newClient } from "./Logins.jsx";
@@ -73,9 +73,9 @@ export function ProjectDetail() {
     {j.stage >= 4 && <>
       <H2>Payments</H2>
       <div className="card">{(() => { const sp = jobSplit(j), got = paid(j); let cum = 0, first = -1; const st = sp.map((p, k) => { cum += p; const d = j.stage >= 7 || got >= (T.t * cum) / 100 - 0.5; if (!d && first < 0) first = k; return d; }); return splitNames(sp.length).map((n, k) => {
-        const done = st[k], now = k == first;
+        const done = st[k], now = k == first, last = k == st.lastIndexOf(true);
         return <div key={n} className="line"><span>{n} {jobSplit(j)[k]}%<small> {rs((T.t * jobSplit(j)[k]) / 100)}</small></span>
-          {done ? <span className="tag Approved">Received</span> : now ? <button className="p" onClick={() => { record(i, k); party(); }}>Record</button> : <small>Later</small>}</div>;
+          {done ? <span className="row" style={{ gap: 8, flexWrap: "nowrap" }}>{last && <button type="button" aria-label={`Undo: ${n} not received`} onClick={() => undoRecord(i, k)}>Undo</button>}<span className="tag Approved">Received</span></span> : now ? <button className="p" onClick={() => { record(i, k); party(); }}>Record</button> : <small>Later</small>}</div>;
       }); })()}</div>
       <H2 text={`Tasks ${pct(j)}%`}>Tasks <Ring p={pct(j)} /></H2>
       <div className="card">

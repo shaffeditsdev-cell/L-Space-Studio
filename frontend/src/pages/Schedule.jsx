@@ -1,13 +1,13 @@
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { useParams, Navigate } from "react-router-dom";
 import { PDFDocument } from "pdf-lib";
 import { db, ui, useStore, commit, refresh } from "../store/db.js";
 import { go } from "../lib/nav.js";
 import { toast, saveFile, logoImg } from "../lib/fx.js";
 import { H2, Ico, In, DateIn } from "../components/ui.jsx";
-import { showImg, confirmDelete, DeleteButton } from "../components/Sheet.jsx";
-import { dmy, today, short, inRs } from "../lib/core.js";
-import { dnum, dstr, dshort, overall, finished, okDate, normalise, phases, payPlan, drawSch } from "../lib/schedule.js";
+import { showImg, confirmDelete, openForm, DeleteButton } from "../components/Sheet.jsx";
+import { dmy, today, short, inRs, OPTS, calc } from "../lib/core.js";
+import { dnum, dstr, dshort, overall, finished, okDate, normalise, phases, payPlan, drawSch, schOpt, schFor, schView, schQuote, copyOption } from "../lib/schedule.js";
 import { schIcons, ICON_NAMES } from "../lib/icons.js";
 import { newSch, openSch, later } from "../store/actions.jsx";
 import { offerUndo } from "../lib/undo.js";
@@ -20,7 +20,7 @@ export function ScheduleList() {
     <div className="row"><H2 style={{ margin: 0 }}>Work schedules</H2><button className="p" onClick={() => newSch()}>+ New schedule</button></div>
     <p className="m">Set the start and handover dates, adjust the works, then share one page with the client.</p>
     {l.length ? l.map(([j, i]) => <button key={i} className="card job" onClick={() => openSch(i)}>
-      <strong>{short(j.name)}</strong><small style={{ display: "block" }}>{j.place} · {dmy(j.sch.start)} to {dmy(j.sch.end)}</small><small style={{ display: "block" }}>{overall(j.sch)}% complete</small>
+      <strong>{short(j.name)}</strong>{schOpt(j) && OPTS.filter((o) => o === schOpt(j) || (j.schAlts || []).some((s) => s.opt === o)).map((o) => <Fragment key={o}> <span className={"tag " + (o === schOpt(j) ? "Sent" : "")}>{o}</span></Fragment>)}<small style={{ display: "block" }}>{j.place} · {dmy(j.sch.start)} to {dmy(j.sch.end)}</small><small style={{ display: "block" }}>{overall(j.sch)}% complete</small>
     </button>) : <div className="card">No schedules yet.</div>}
   </>;
 }
@@ -94,7 +94,7 @@ function PhaseCard({ s, j }) {
 function PayCard({ j }) {
   const l = phases(j.sch);
   if (!l.length) return null;
-  const s = j.sch, P = payPlan(j);
+  const s = j.sch, P = payPlan(j), q = schQuote(j);
   const setPay = (k, i, v) => {
     const n = Math.max(0, Math.round((+v || 0) * 100) / 100);
     if (k == "value") { if (v === "") delete s.value; else s.value = n; }
@@ -105,6 +105,7 @@ function PayCard({ j }) {
   const row = (a, b) => <div className="row"><span>{a}</span><strong>{b}</strong></div>;
   return <div className="card">
     <small>Phase payments (shown on the chart)</small>
+    {s.value != null ? <p><small>You typed this value yourself. Clear it to use the quotation's amount.</small></p> : q ? <p><small>Value from {q.no}{q.opt ? ` (${q.opt})` : ""}: {inRs(calc(q).t)}</small></p> : j.schLabel ? <p><small>There is no {j.schLabel} quotation for this project yet. Type the value, or make that quotation and it fills in here.</small></p> : null}
     <label>Project value ₹ (incl. GST)<In type="number" min="0" step="any" value={P.total || ""} placeholder="Type the agreed amount" onCommit={(v) => setPay("value", 0, v)} /></label>
     {l.map((p, i) => <div key={i}>
       {i > 0 && <hr />}
@@ -124,7 +125,7 @@ function PayCard({ j }) {
   </div>;
 }
 
-function CopyCard({ j, sj }) {
+function CopyCard({ j, sj, replace }) {
   const l = db.jobs.map((x, i) => [x, i]).filter(([x, i]) => i != sj && x.sch?.tasks.length);
   if (!l.length && !j.sch.before) return null;
   const copyWorks = () => {
@@ -145,7 +146,35 @@ function CopyCard({ j, sj }) {
       <button className="p" onClick={copyWorks}>Copy works</button>
       <p><small>Work names, order, durations and gaps are copied. Progress starts at 0%. Payments are not copied.</small></p>
     </>}
-    {j.sch.before && <button onClick={() => { j.sch = j.sch.before; applySch(j.sch, "Copy undone"); }}>Undo copy</button>}
+    {j.sch.before && <button onClick={() => { const b = j.sch.before; replace(b); applySch(b, "Copy undone"); }}>Undo copy</button>}
+  </div>;
+}
+
+/** High, Mid and Low: each has its own works, dates, phases and payments. One of them is the project's schedule. */
+function OptionCard({ job, s, show }) {
+  const now = schOpt(job), alts = job.schAlts || [], at = s === job.sch ? now : s.opt;
+  const pick = (o) => {
+    if (o === at) return;
+    if (!now) { job.sch.opt = o; commit(); toast("This is now the " + o + " schedule"); offerUndo("Marked as " + o, () => { if (!job.schAlts?.length) delete job.sch.opt; }); return; }
+    if (o === now || alts.some((x) => x.opt === o)) { show(o); return; }
+    openForm(`Add a ${o} schedule?`, <p>It starts with the works, dates and payment shares of the {at} schedule, at 0% progress. Then change what is different. The {at} schedule stays as it is.</p>, () => {
+      job.sch.opt = now; // from here on it no longer follows the quotation's option
+      const c = copyOption(s, o);
+      (job.schAlts ||= []).push(c); show(o); toast(o + " schedule added");
+    });
+  };
+  const use = () => openForm(`Use the ${at} schedule?`, <p>Project progress and the client's page will follow the {at} schedule. The {now} schedule is kept. Money already received is carried over.</p>, () => {
+    const old = job.sch, k = alts.indexOf(s);
+    if (k < 0) return;
+    // What the client has paid belongs to the project, not to an option.
+    if (s.rec == null && s.paid == null && phases(s).length === phases(old).length) { if (old.rec) s.rec = [...old.rec]; else if (old.paid) s.paid = [...old.paid]; }
+    alts[k] = old; job.sch = s; show(at); toast(at + " is now the project's schedule");
+  });
+  return <div className="card opt-row" id="schopt">
+    <div className="row"><b>Options</b><div className="pill-list">{OPTS.map((o) => { const there = o === now || alts.some((x) => x.opt === o); return <button key={o} type="button" className={o === at ? "on" : ""} aria-pressed={o === at} onClick={() => pick(o)}>{now && !there ? "+ " : ""}{o}</button>; })}</div></div>
+    {!now ? <p><small>Choose which option this schedule is for. Then you can add the others.</small></p>
+      : s === job.sch ? <p><small>In use for this project{alts.length ? ": progress and the client's page follow it" : ". Tap another option to add its schedule"}.</small></p>
+        : <p className="row"><small>Not in use. The project and the client's page follow the {now} schedule.</small><button type="button" onClick={use}>Use {at} for the project</button></p>}
   </div>;
 }
 
@@ -153,7 +182,7 @@ async function exportSch(j, kind) {
   if (!j.sch.tasks.length) { toast("Add at least one work first"); return; }
   if (phases(j.sch).length && payPlan(j).sum != 100) { toast("Payment shares must add up to 100%"); return; }
   try {
-    const c = drawSch(j), base = (j.name.replace("Sample: ", "") + " work schedule").replace(/[^\w -]/g, "");
+    const c = drawSch(j), base = (j.name.replace("Sample: ", "") + " work schedule" + (j.schLabel ? " " + j.schLabel : "")).replace(/[^\w -]/g, "");
     let blob, name;
     if (kind == "png") { blob = await new Promise((r) => c.toBlob(r, "image/png")); name = base + ".png"; }
     else {
@@ -195,11 +224,14 @@ function dragWork(ev, s) {
 
 export function ScheduleDetail() {
   const { jobs } = useStore();
-  const sj = +useParams().id, j = jobs[sj];
+  const sj = +useParams().id, job = jobs[sj];
   const list = useRef();
   useEffect(() => { if (!(logoImg.complete && logoImg.naturalWidth)) { const f = () => refresh(); logoImg.addEventListener("load", f); return () => logoImg.removeEventListener("load", f); } }, []);
-  if (!j?.sch) return <Navigate to="/schedule" replace />;
-  const s = j.sch;
+  if (!job?.sch) return <Navigate to="/schedule" replace />;
+  const s = schFor(job, ui.schOpt), j = schView(job, s);
+  const show = (o) => { ui.schOpt = o; ui.sday = null; refresh(); };
+  /** Puts another version of the shown schedule in its place. */
+  const replace = (v) => { if (s.opt) v.opt = s.opt; if (s === job.sch) job.sch = v; else job.schAlts[job.schAlts.indexOf(s)] = v; };
   normalise(s);
   const day = ui.sday || (today() >= s.start && today() <= s.end ? today() : s.start), on = s.tasks.filter((t) => t.from <= day && t.to >= day);
   const icons = schIcons(s.tasks);
@@ -217,12 +249,29 @@ export function ScheduleDetail() {
     applySch(s, "Order updated");
     setTimeout(() => list.current?.querySelectorAll(".grip")[k]?.focus());
   };
+  const remove = () => {
+    const alts = job.schAlts || [], main = s === job.sch, name = alts.length ? j.schLabel + " schedule" : "schedule", next = main && alts[0];
+    confirmDelete({
+      title: `Delete ${alts.length ? name : "work schedule"}?`,
+      text: `The ${name} for ${short(j.name)} (${s.tasks.length} works) will be removed. ${next ? `The ${next.opt} schedule is then used for the project.` : "The project stays."}`,
+      yes: "Delete schedule",
+      onYes: () => {
+        const put = (sch, list) => { job.sch = sch; if (list.length) job.schAlts = list; else delete job.schAlts; };
+        const was = job.sch, list = [...alts], undo = () => offerUndo("Schedule deleted", () => put(was, list));
+        if (!alts.length) { later(() => go("/schedule"), () => { delete job.sch; undo(); }); return; }
+        put(main ? next : was, main ? list.slice(1) : list.filter((x) => x !== s));
+        ui.schOpt = ui.sday = null; commit(); undo();
+      },
+    });
+  };
   const chart = drawSch(j).toDataURL("image/png");
   return <>
-    <button onClick={() => { ui.sday = null; go("/schedule"); }}>← All schedules</button>
+    <button onClick={() => { ui.sday = ui.schOpt = null; go("/schedule"); }}>← All schedules</button>
     <H2 text={short(j.name)}>{short(j.name)} <small>{j.place}</small></H2>
+    <OptionCard job={job} s={s} show={show} />
+    <Fragment key={j.schLabel}>
     <div className="card"><small>Project dates, taken from your works</small><b className="n" id="schrange" style={{ fontSize: 20 }}>{dmy(s.start)} to {dmy(s.end)}</b></div>
-    <CopyCard j={j} sj={sj} />
+    <CopyCard j={j} sj={sj} replace={replace} />
     <PhaseCard s={s} j={j} />
     <PayCard j={j} />
     <div className="card">
@@ -259,7 +308,8 @@ export function ScheduleDetail() {
       </div>)}
     </div>
     <button onClick={() => { s.tasks.push({ name: "New work", from: s.end, to: s.end, done: 0 }); applySch(s, "Work added at the bottom"); }}>+ Add work</button> <button className="p" onClick={() => applySch(s)}>Update chart</button>
+    </Fragment>
     {j.id && <Docs section="schedule" jobId={j.id} title="Meeting and activity documents" cats={["Meeting", ...new Set(s.tasks.map((t) => t.name).filter(Boolean))]} hint="Pick the meeting or work the PDF belongs to, then upload. Minutes, approvals, method statements…" />}
-    <p className="delrow"><DeleteButton onClick={() => confirmDelete({ title: "Delete work schedule?", text: `The schedule for ${short(j.name)} (${s.tasks.length} works) will be removed. The project stays.`, yes: "Delete schedule", onYes: () => later(() => go("/schedule"), () => { const sc = j.sch; delete j.sch; offerUndo("Schedule deleted", () => { j.sch = sc; }); }) })}>Delete this schedule</DeleteButton></p>
+    <p className="delrow"><DeleteButton onClick={remove}>Delete this {job.schAlts?.length ? j.schLabel + " " : ""}schedule</DeleteButton></p>
   </>;
 }
