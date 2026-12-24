@@ -43,6 +43,13 @@ function checkSwitched() {
     finally { checking = null; }
   })());
 }
+/** Signing in again over the page. Only a login of the same kind may carry on with what is open here. */
+export async function signInAgain(email, password) {
+  const { user } = await request("POST", "/api/auth/staff/login", { email, password });
+  if (user.role === state.user?.role) { set({ status: "ready", user }); return; }
+  set({ ...state, switched: user });
+  throw new Error(state.user?.role === "admin" ? "That is a team login. Sign in with an admin login to carry on." : "That is an admin login. Sign in with your team login to carry on.");
+}
 export const isSwitched = () => !!state.switched;
 /** Runs f after the staff member has signed in again. */
 export const onSwitchedBack = (f) => { let was = false; subs.add(() => { const now = isSwitched(); if (was && !now) f(); was = now; }); };
