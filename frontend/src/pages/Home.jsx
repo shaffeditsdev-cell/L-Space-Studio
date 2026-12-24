@@ -4,7 +4,7 @@ import { go } from "../lib/nav.js";
 import { toast, party } from "../lib/fx.js";
 import { useAuth } from "../lib/auth.js";
 import { JobTitle, Ring, Ico } from "../components/ui.jsx";
-import { STAGES, K, rs, sum, dueIn, paid, today, short, isOpen, info, live, todo, pct } from "../lib/core.js";
+import { titleOf, STAGES, K, rs, sum, dueIn, paid, today, short, isOpen, info, live, todo, pct } from "../lib/core.js";
 import { newLead, newQuoteForm, newTask, openP, openL } from "../store/actions.jsx";
 
 /** Tile-laying easter egg. */
@@ -81,7 +81,7 @@ export default function Home() {
         <div className="list">{alerts.length ? alerts.slice(0, 8).map(([k, t, f], n) => <button key={n} onClick={f}><span className={`tag ${k == "Overdue" ? "Approved" : "Sent"}`}>{k}</span><span>{t}</span><span aria-hidden="true">→</span></button>) : <p className="m">Nothing needs attention right now.</p>}</div>
       </Card>
       <Card title="Sites in progress">
-        <div className="list">{act.length ? act.map(({ j, i }) => <button key={i} onClick={() => openP(i)}><Ring p={pct(j)} /><span><JobTitle>{j.q?.title || j.place}</JobTitle><small style={{ display: "block" }}>{short(j.name)} · {STAGES[j.stage]}</small></span><span aria-hidden="true">→</span></button>) : <p className="m">{jobs.length ? "No active sites." : "No projects yet."}</p>}</div>
+        <div className="list">{act.length ? act.map(({ j, i }) => <button key={i} onClick={() => openP(i)}><Ring p={pct(j)} /><span><JobTitle>{titleOf(j)}</JobTitle><small style={{ display: "block" }}>{short(j.name)} · {STAGES[j.stage]}</small></span><span aria-hidden="true">→</span></button>) : <p className="m">{jobs.length ? "No active sites." : "No projects yet."}</p>}</div>
       </Card>
       <Card title="Quick actions">
         <div className="quick">{quick.map(([t, f, ic]) => <button key={t} onClick={() => f()}><Ico n={ic} /><b>+</b>{t}</button>)}</div>

@@ -2,12 +2,13 @@
 // as the studio app, filled only with what the admin has shared with this account.
 // Everything comes from GET /api/client/overview, which the server builds from this client's shared projects and
 // the categories switched on for each one. Nothing here can change data: the client API is read-only.
-import { useEffect, useSyncExternalStore, useState } from "react";
+import { useEffect, useMemo, useSyncExternalStore, useState } from "react";
 import { Routes, Route, Navigate, useNavigate, useLocation, useParams } from "react-router-dom";
 import { request } from "../../lib/auth.js";
-import { logoUrl, toast, saveFile } from "../../lib/fx.js";
+import { drawSch } from "../../lib/schedule.js";
+import { logoUrl, logoImg, toast, saveFile } from "../../lib/fx.js";
 import { dmy, rs, K, sumRows, OPTS } from "../../lib/core.js";
-import { Sheet } from "../../components/Sheet.jsx";
+import { Sheet, showImg } from "../../components/Sheet.jsx";
 import { Toast } from "../../components/Toast.jsx";
 import { Account, AccountCard } from "../../components/Account.jsx";
 import { useTheme, ThemeButton } from "../../lib/theme.jsx";
@@ -99,7 +100,24 @@ const Projects = () => <><div className="row"><H2 style={{ margin: 0 }}>Projects
 
 const STEPS = ["Approved", "Advance paid", "Mid payment paid", "Handed over"];
 
-function Works({ s }) {
+/** The same chart the studio makes, drawn from what the server sends. Payment figures are in it only when payments are shared. */
+function Chart({ c, title }) {
+  const [logo, setLogo] = useState(logoImg.complete && logoImg.naturalWidth > 0), json = JSON.stringify(c);
+  useEffect(() => { if (logo) return; const f = () => setLogo(true); logoImg.addEventListener("load", f); return () => logoImg.removeEventListener("load", f); }, [logo]);
+  const canvas = useMemo(() => { try { return drawSch(JSON.parse(json)); } catch { return null; } }, [json, logo]);
+  const src = useMemo(() => canvas?.toDataURL("image/png"), [canvas]);
+  if (!src) return null;
+  const save = () => canvas.toBlob((b) => saveFile(b, (title + " work schedule").replace(/[^\w -]/g, "") + ".png").catch(() => toast("Not saved. Try again")), "image/png");
+  return <>
+    <div className="gantt"><img className="slide" alt={"Work schedule chart for " + title} src={src} onClick={() => showImg(src, "Work schedule chart")} /></div>
+    <p className="row"><small>Swipe sideways to see the whole chart, or tap to enlarge.</small><button onClick={save}>Download chart</button></p>
+  </>;
+}
+
+function Works({ s, title }) {
+  return <>{s.chart && s.works.length > 0 && <Chart c={s.chart} title={title} />}<WorkList s={s} /></>;
+}
+function WorkList({ s }) {
   return <div className="card works">
     <p className="m" style={{ marginTop: 0 }}>{dmy(s.start)} to {dmy(s.end)}</p>
     {s.works.map((w, n) => <div key={n} className="line"><span style={{ flex: 1 }}>{w.name}<div className="work-bar"><i style={{ width: w.done + "%" }} /></div></span><small>{dmy(w.from)} – {dmy(w.to)}</small></div>)}
@@ -121,7 +139,7 @@ function ProjectDetail() {
       <div className="card tile"><small>Paid</small><b>{K(j.payments.received)}</b></div>
       <div className="card tile"><small>Balance</small><b>{K(j.payments.balance)}</b></div>
     </div>}
-    {j.schedule && <><H2>Work schedule</H2><Works s={j.schedule} /></>}
+    {j.schedule && <><H2>Work schedule</H2><Works s={j.schedule} title={j.title} /></>}
     {j.tasks && <><H2>Tasks</H2><Tasks list={j.tasks} /></>}
     {j.files && <><H2>Designs and files</H2>{j.files.length ? <Files files={j.files} /> : <Empty>No designs shared yet.</Empty>}</>}
     {(j.quotations?.length > 0 || j.invoice) && <><H2>Billing</H2><div className="card">
@@ -175,7 +193,7 @@ function Payments({ j }) {
   return <>
     <h3>{j.title}</h3>
     <div className="tiles"><div className="hero"><small>Balance due</small><b className="n">{rs(p.balance)}</b><div className="meter"><i style={{ width: `${p.total ? (p.received / p.total) * 100 : 0}%` }} /></div><small>{rs(p.received)} paid of {rs(p.total)}</small></div></div>
-    <div className="card">{p.milestones.map((m) => <div key={m.name} className="line"><span>{m.name} {m.pct}%<small> {rs(m.amount)}</small></span>{TAG[m.status][1] ? <span className={"tag " + TAG[m.status][1]}>{TAG[m.status][0]}</span> : <small>{TAG[m.status][0]}</small>}</div>)}
+    <div className="card">{p.milestones.map((m) => <div key={m.name} className="line"><span>{m.name} {m.pct}%<small> {rs(m.amount)}{m.got > 0.5 && <><br />{rs(m.got)} received, {rs(m.amount - m.got)} to go</>}</small></span>{TAG[m.status][1] ? <span className={"tag " + TAG[m.status][1]}>{TAG[m.status][0]}</span> : <small>{TAG[m.status][0]}</small>}</div>)}
       {p.bank && <><p className="m" style={{ marginBottom: 2 }}>How to pay</p><p style={{ whiteSpace: "pre-line", marginTop: 0 }}>{p.bank}</p>{p.invoiceNo && <p className="m">Please quote invoice number {p.invoiceNo} with your payment.</p>}</>}
     </div>
   </>;
@@ -218,7 +236,7 @@ function Schedule() {
     <div className="row"><H2 style={{ margin: 0 }}>Schedule</H2></div>
     {list.length ? list.map((j) => <div key={j.id}>
       <h3>{j.title}</h3>
-      {j.schedule && <Works s={j.schedule} />}
+      {j.schedule && <Works s={j.schedule} title={j.title} />}
       {j.tasks && <Tasks list={j.tasks} />}
     </div>) : <Empty>No schedules or tasks shared yet.</Empty>}
   </>;
@@ -240,7 +258,7 @@ function Profile() {
       <div className="line cp-look"><small>Light or dark look</small><ThemeButton /></div>
       <div className="line"><small>Projects</small><span>{d.jobs.length ? d.jobs.map((j) => j.title).join(", ") : "None shared yet"}</span></div>
     </div>
-    <p className="m">To change these details, contact the L-Space team. To change your password, use <b>Password</b> at the top.</p>
+    <p className="m">To change these details, contact the L-Space team.</p>
   </>;
 }
 

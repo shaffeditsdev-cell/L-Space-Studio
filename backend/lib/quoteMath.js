@@ -7,7 +7,7 @@ export const splitOf = (q) => (q && Array.isArray(q.split) && q.split.length >= 
 export const splitName = (i, n) => (n == 1 ? "Full payment" : i == 0 ? "Advance" : i == n - 1 ? "Final" : n == 3 ? "Running" : "Running " + i);
 export const splitNames = (n) => Array.from({ length: n }, (_, i) => splitName(i, n));
 
-export const jobSplit = (j) => splitOf(j && (j.inv || j.q));
+export const jobSplit = (j) => (!j ? SPLIT : j.inv || j.q ? splitOf(j.inv || j.q) : splitOf({ split: j.sch?.pay }));
 export const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export const FEE_PCT = 9, FEE_GST = 18;
@@ -29,7 +29,8 @@ export function calc(q) {
   if (fee && !(FEE_GST in by)) { const h = r2((fee * FEE_GST) / 200); tax.push(...(q.state == "33" ? [["CGST " + FEE_GST / 2 + "%", h, fee], ["SGST " + FEE_GST / 2 + "%", h, fee]] : [["IGST " + FEE_GST + "%", r2((fee * FEE_GST) / 100), fee]])); }
   return { sub, fee, d, tax, t: r2(sub + fee - d + tax.reduce((a, x) => a + x[1], 0)) };
 }
-export const totals = (j) => { const d = j.inv || j.q; return d ? calc(d) : { t: 0 }; };
+/** The project's value: its invoice or quotation, or else the value typed on its work schedule. */
+export const totals = (j) => { const d = j.inv || j.q, T = d ? calc(d) : { t: 0 }; return T.t > 0 ? T : { ...T, t: +j.sch?.value || 0 }; };
 export const paid = (j) => {
   const l = Array.isArray(j.pay) ? j.pay : [];
   if (l.length) return r2(l.reduce((a, p) => a + (+p.amount || 0), 0));

@@ -4,10 +4,14 @@
 import { clientView, clientMayOpen } from "../lib/studio.js";
 import { allShares, findShare, shareFileName, readShare, shareMime } from "../lib/shares.js";
 import { findDoc, readDoc, clientDocs, clientMayOpenDoc, pdfHeaders } from "../lib/documents.js";
+import { linkProjects } from "../lib/clientAccess.js";
 import { forClient } from "../lib/announcements.js";
 
-export function overview(req, res) {
-  res.set("Cache-Control", "no-store").json(clientView(req.user, allShares(), forClient(req.user.id), (jobId) => clientDocs(req.user, jobId)));
+export async function overview(req, res, next) {
+  try {
+    await linkProjects(req.user); // a project added since they signed in shows up by itself
+    res.set("Cache-Control", "no-store").json(clientView(req.user, allShares(), forClient(req.user.id), (jobId) => clientDocs(req.user, jobId)));
+  } catch (e) { next(e); }
 }
 
 const notFound = (res) => res.status(404).json({ error: "Not found", code: "not_found" });

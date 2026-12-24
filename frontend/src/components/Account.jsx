@@ -7,7 +7,7 @@ import { openSheet, closeSheet } from "./Sheet.jsx";
 const ROLE = { admin: "Admin", team: "Team", client: "Client" };
 
 function PasswordSheet() {
-  const { user } = useAuth(), has = user?.hasPassword !== false; // Google-only accounts set a first password
+  const { user } = useAuth(), has = user?.hasPassword !== false;
   const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   async function submit(e) {
     e.preventDefault();
@@ -20,7 +20,6 @@ function PasswordSheet() {
   return <>
     <h2 style={{ marginTop: 0 }}>{has ? (user?.mustChange ? "Choose your own password" : "Change password") : "Set a password"}</h2>
     {user?.mustChange && <p className="m">Your password was set by an admin. Pick one only you know. Use the one you just signed in with as the current password.</p>}
-    {!has && <p className="m">You sign in with Google. Add a password if you also want to sign in with your email.</p>}
     <form onSubmit={submit}>
       {has && <label>Current password<input name="current" type="password" autoComplete="current-password" required /></label>}
       <label>New password (at least 8 characters)<input name="next" type="password" autoComplete="new-password" minLength={8} required /></label>
@@ -49,7 +48,7 @@ export function AccountCard() {
     <span className="ov-av" aria-hidden="true">{(user.name || "?").trim().charAt(0).toUpperCase()}</span>
     <span className="ov-me-t"><b>{user.name}</b><small>{ROLE[user.role]}</small></span>
     <span className="ov-me-b">
-      <button onClick={() => openSheet(PasswordSheet, "Change password")}>Password</button>
+      {user.role !== "client" && <button onClick={() => openSheet(PasswordSheet, "Change password")}>Password</button>}
       <button onClick={signOut}>Sign out</button>
     </span>
   </div>;
@@ -61,7 +60,7 @@ export function Account() {
   if (!user) return null;
   return <div className="who">
     <span><small><b>{user.name}</b></small><small>{ROLE[user.role]}</small></span>
-    <button onClick={() => openSheet(PasswordSheet, "Change password")} aria-label="Change password">Password</button>
+    {user.role !== "client" && <button onClick={() => openSheet(PasswordSheet, "Change password")} aria-label="Change password">Password</button>}
     <button onClick={signOut}>Sign out</button>
   </div>;
 }

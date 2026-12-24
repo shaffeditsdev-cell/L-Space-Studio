@@ -6,13 +6,15 @@ import { toast, saveFile } from "../lib/fx.js";
 import { H2, Chip, JobTitle } from "../components/ui.jsx";
 import { openForm, DeleteButton } from "../components/Sheet.jsx";
 import { Inp, Opt } from "../components/formFields.jsx";
-import { calc, m, r2, K, dmy, short, today, payments, jobSplit, splitNames, paid, PAY_MODES } from "../lib/core.js";
+import { titleOf, totals, sum, m, r2, K, dmy, short, today, payments, jobSplit, splitNames, paid, PAY_MODES } from "../lib/core.js";
+import { byClient } from "../lib/clients.js";
+import { ClientGroup, dueNote } from "../components/ClientGroup.jsx";
 import { addPayment, removePayment, openQ, openI } from "../store/actions.jsx";
 
 export const BillingTabs = ({ at }) => <div className="seg">{[["/quotations", "Quotations"], ["/invoices", "Invoices"], ["/payments", "Payments"]].map(([p, t]) => <button key={p} className={at == p ? "on" : ""} onClick={() => go(p)}>{t}</button>)}</div>;
 
 const docOf = (j) => j.inv || j.q;
-const valueOf = (j) => (docOf(j) ? calc(docOf(j)).t : 0);
+const valueOf = (j) => totals(j).t;
 const fileName = (s) => s.replace(/[^\p{L}\p{N} _-]/gu, "-") + ".pdf";
 
 async function download(make, name) {
@@ -32,7 +34,7 @@ export function newPayment(i) {
   const names = splitNames(s.length);
   const next = Math.min(bal, r2((t * s.slice(0, k + 1).reduce((a, b) => a + b, 0)) / 100 - got)) || bal;
   openForm("Add payment", <>
-    <p className="m">{short(docOf(j)?.client || j.name)} · {j.q?.title || j.place}<br />Value ₹{m(t)} · received ₹{m(got)} · balance ₹{m(bal)}</p>
+    <p className="m">{short(docOf(j)?.client || j.name)} · {titleOf(j)}<br />Value ₹{m(t)} · received ₹{m(got)} · balance ₹{m(bal)}</p>
     <div className="grid">
       <Inp n="amount" l="Amount received (₹)" t="number" min="1" step="any" def={next > 0 ? next : ""} />
       <Inp n="date" l="Date" t="date" def={today()} />
@@ -54,8 +56,8 @@ function JobPayments({ j, i }) {
   const open = ui.payOpen == j.id;
   return <div className="card pay-job">
     <button className="pay-head" onClick={() => { ui.payOpen = open ? "" : j.id; commit(); }} aria-expanded={open}>
-      <span className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}><JobTitle>{j.q?.title || j.place}</JobTitle><span className={"tag " + (bal <= 0.5 ? "Approved" : got > 0 ? "Sent" : "")}>{bal <= 0.5 ? "Paid" : got > 0 ? "Part paid" : "Unpaid"}</span></span>
-      <small>{short(docOf(j)?.client || j.name)} · {docOf(j)?.no}</small>
+      <span className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}><JobTitle>{titleOf(j)}</JobTitle><span className={"tag " + (bal <= 0.5 ? "Approved" : got > 0 ? "Sent" : "")}>{bal <= 0.5 ? "Paid" : got > 0 ? "Part paid" : "Unpaid"}</span></span>
+      <small>{docOf(j)?.no || "No quotation yet, value from the work schedule"}</small>
       <span className="pay-bar" aria-hidden="true"><i style={{ width: pc + "%" }} /></span>
       <span className="row pay-nums"><span><small>Received</small><b>₹{m(got)}</b></span><span><small>Balance</small><b>₹{m(bal)}</b></span><span><small>Value</small><b>₹{m(t)}</b></span></span>
     </button>
@@ -72,11 +74,13 @@ function JobPayments({ j, i }) {
 
 export function PaymentList() {
   const { jobs } = useStore();
-  const all = jobs.map((j, i) => ({ j, i })).filter((x) => x.j.stage >= 4 && docOf(x.j)).reverse();
+  const all = jobs.map((j, i) => ({ j, i })).filter((x) => x.j.stage >= 4 && (docOf(x.j) || valueOf(x.j) > 0 || paid(x.j) > 0));
   const f = ui.payF || "Due";
   const shown = all.filter(({ j }) => { const bal = valueOf(j) - paid(j); return f == "All" || (f == "Due" ? bal > 0.5 : bal <= 0.5); });
   const tot = all.reduce((a, { j }) => a + valueOf(j), 0), got = all.reduce((a, { j }) => a + paid(j), 0);
-  const recent = all.flatMap(({ j, i }) => payments(j).map((p, k) => ({ p, k, j, i }))).filter((x) => x.p.no).sort((a, b) => (b.p.date || "").localeCompare(a.p.date || "")).slice(0, 5);
+  // The latest payments of each client, newest first; a project's full list opens with its card.
+  const recent = byClient(all.map((x) => ({ ...x, l: payments(x.j).map((p, k) => ({ p, k })).filter((y) => y.p.no) })).filter((x) => x.l.length))
+    .map((g) => ({ ...g, l: g.items.flatMap((x) => x.l.map((y) => ({ ...y, j: x.j }))).sort((a, c) => (c.p.date || "").localeCompare(a.p.date || "") || c.p.no.localeCompare(a.p.no)).slice(0, 5) }));
   return <>
     <BillingTabs at="/payments" />
     <H2 style={{ marginTop: 0 }}>Payments</H2>
@@ -86,7 +90,7 @@ export function PaymentList() {
       <div className="card tile"><small>Balance due</small><b>{K(Math.max(0, r2(tot - got)))}</b></div>
     </div>
     <div className="chips">{["Due", "Paid", "All"].map((x) => <Chip key={x} on={f == x} onClick={() => { ui.payF = x; commit(); }}>{x}</Chip>)}</div>
-    {shown.length ? shown.map(({ j, i }) => <JobPayments key={j.id || i} j={j} i={i} />) : <p className="m">{all.length ? "Nothing here." : "Payments show here once a quotation is approved."}</p>}
-    {recent.length > 0 && <><H2>Latest payments</H2><div className="card">{recent.map(({ p, k, j }) => <div key={p.no} className="line pay-line"><span><b>₹{m(+p.amount)}</b><small>{dmy(p.date)} · {short(docOf(j)?.client || j.name)} · {p.no}</small></span><span className="pay-acts"><button onClick={() => receiptPdf(j, k)}>Receipt</button></span></div>)}</div></>}
+    {shown.length ? byClient(shown).map((g) => <ClientGroup key={g.id} g={g} note={dueNote(sum(g.items, ({ j }) => Math.max(0, r2(valueOf(j) - paid(j)))))}>{g.items.map(({ j, i }) => <JobPayments key={j.id || i} j={j} i={i} />)}</ClientGroup>) : <p className="m">{all.length ? "Nothing here." : "Payments show here once a quotation is approved."}</p>}
+    {recent.length > 0 && <><H2>Latest payments</H2>{recent.map((g) => <ClientGroup key={g.id} g={g}><div className="card">{g.l.map(({ p, k, j }) => <div key={p.no} className="line pay-line"><span><b>₹{m(+p.amount)}</b><small>{dmy(p.date)} · {titleOf(j)}{p.towards ? " · " + p.towards : ""} · {p.no}</small></span><span className="pay-acts"><button onClick={() => receiptPdf(j, k)}>Receipt</button></span></div>)}</div></ClientGroup>)}</>}
   </>;
 }

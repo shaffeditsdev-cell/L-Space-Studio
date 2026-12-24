@@ -34,9 +34,9 @@ export function openForm(title, fields, done) {
   });
 }
 
-export function showImg(u) {
+export function showImg(u, alt = "Bill photo") {
   openSheet(function Photo() {
-    return <><button onClick={closeSheet}>Close</button><img alt="Bill photo" style={{ width: "100%", marginTop: 10 }} src={u} /></>;
+    return <><button onClick={closeSheet}>Close</button><img alt={alt} style={{ width: "100%", marginTop: 10 }} src={u} /></>;
   });
 }
 
