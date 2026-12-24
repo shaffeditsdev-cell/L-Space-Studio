@@ -149,11 +149,17 @@ export function addPayment(i, p) {
 }
 /** The received total kept beside the list of payments (used when the list is empty). */
 function setGot(j, got) { j.got = got; if (j.inv) j.inv.received = got; }
+/** After money is taken back: the project's stage goes back to what the received total still covers. */
+function stepBack(j) {
+  const t = totals(j).t, s = jobSplit(j), n = s.length, got = paid(j), covers = (x) => got >= (t * s.slice(0, x).reduce((a, b) => a + b, 0)) / 100 - 0.5;
+  if (j.stage < 4 || !(t > 0) || covers(n)) return;
+  j.stage = Math.min(j.stage, n > 2 && covers(n - 1) ? 6 : n > 1 && covers(1) ? 5 : 4);
+}
 export function removePayment(i, k) {
   const j = db.jobs[i];
   const sync = () => setGot(j, j.pay.length ? paid(j) : 0);
-  const [x] = j.pay.splice(k, 1); sync(); commit();
-  offerUndo("Payment deleted", () => { j.pay.splice(Math.min(k, j.pay.length), 0, x); sync(); });
+  const stage = j.stage, [x] = j.pay.splice(k, 1); sync(); stepBack(j); commit();
+  offerUndo("Payment deleted", () => { j.pay.splice(Math.min(k, j.pay.length), 0, x); sync(); j.stage = stage; });
 }
 export function record(i, k) {
   const j = db.jobs[i], t = totals(j).t, s = jobSplit(j), n = s.length, upTo = (t * s.slice(0, k + 1).reduce((a, b) => a + b, 0)) / 100;
@@ -172,9 +178,7 @@ export function undoRecord(i, k) {
   else if (last.no && !last.mode && last.towards === splitName(k, n)) { l.pop(); setGot(j, l.length ? paid(j) : 0); }
   else if (!last.no && l.length === 1 && Math.abs(last.amount - upTo(k + 1)) < 1) { if (k) last.amount = upTo(k); else l.pop(); setGot(j, upTo(k)); }
   else { ui.payOpen = j.id; ui.payF = "All"; go("/payments"); commit(); toast("This was added in Payments. Delete it here."); return; }
-  const got = paid(j);
-  j.stage = Math.min(j.stage, n > 2 && got >= upTo(n - 1) - 0.5 ? 6 : n > 1 && got >= upTo(1) - 0.5 ? 5 : 4);
-  commit();
+  stepBack(j); commit();
   offerUndo(splitName(k, n) + " is no longer received", () => {
     if (was.pay) j.pay = was.pay; else delete j.pay;
     if (was.got === undefined) delete j.got; else j.got = was.got;

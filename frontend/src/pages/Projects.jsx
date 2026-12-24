@@ -73,7 +73,7 @@ export function ProjectDetail() {
     {j.stage >= 4 && <>
       <H2>Payments</H2>
       <div className="card">{(() => { const sp = jobSplit(j), got = paid(j); let cum = 0, first = -1; const st = sp.map((p, k) => { cum += p; const d = j.stage >= 7 || got >= (T.t * cum) / 100 - 0.5; if (!d && first < 0) first = k; return d; }); return splitNames(sp.length).map((n, k) => {
-        const done = st[k], now = k == first, last = k == st.lastIndexOf(true);
+        const done = st[k], now = k == first, last = T.t > 0 && k == st.findLastIndex((d, x) => d && sp[x] > 0);
         return <div key={n} className="line"><span>{n} {jobSplit(j)[k]}%<small> {rs((T.t * jobSplit(j)[k]) / 100)}</small></span>
           {done ? <span className="row" style={{ gap: 8, flexWrap: "nowrap" }}>{last && <button type="button" aria-label={`Undo: ${n} not received`} onClick={() => undoRecord(i, k)}>Undo</button>}<span className="tag Approved">Received</span></span> : now ? <button className="p" onClick={() => { record(i, k); party(); }}>Record</button> : <small>Later</small>}</div>;
       }); })()}</div>

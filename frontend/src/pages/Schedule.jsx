@@ -7,7 +7,7 @@ import { toast, saveFile, logoImg } from "../lib/fx.js";
 import { H2, Ico, In, DateIn } from "../components/ui.jsx";
 import { showImg, confirmDelete, openForm, DeleteButton } from "../components/Sheet.jsx";
 import { dmy, today, short, inRs, OPTS, calc } from "../lib/core.js";
-import { dnum, dstr, dshort, overall, finished, okDate, normalise, phases, payPlan, drawSch, schOpt, schFor, schView, schQuote, copyOption } from "../lib/schedule.js";
+import { dnum, dstr, dshort, overall, finished, okDate, normalise, phases, payPlan, drawSch, schOpt, schFor, schView, schQuote, copyOption, moveMoney } from "../lib/schedule.js";
 import { schIcons, ICON_NAMES } from "../lib/icons.js";
 import { newSch, openSch, later } from "../store/actions.jsx";
 import { offerUndo } from "../lib/undo.js";
@@ -166,8 +166,7 @@ function OptionCard({ job, s, show }) {
   const use = () => openForm(`Use the ${at} schedule?`, <p>Project progress and the client's page will follow the {at} schedule. The {now} schedule is kept. Money already received is carried over.</p>, () => {
     const old = job.sch, k = alts.indexOf(s);
     if (k < 0) return;
-    // What the client has paid belongs to the project, not to an option.
-    if (s.rec == null && s.paid == null && phases(s).length === phases(old).length) { if (old.rec) s.rec = [...old.rec]; else if (old.paid) s.paid = [...old.paid]; }
+    moveMoney(job, s);
     alts[k] = old; job.sch = s; show(at); toast(at + " is now the project's schedule");
   });
   return <div className="card opt-row" id="schopt">
@@ -257,8 +256,10 @@ export function ScheduleDetail() {
       yes: "Delete schedule",
       onYes: () => {
         const put = (sch, list) => { job.sch = sch; if (list.length) job.schAlts = list; else delete job.schAlts; };
-        const was = job.sch, list = [...alts], undo = () => offerUndo("Schedule deleted", () => put(was, list));
+        const was = job.sch, list = [...alts], money = next && { rec: next.rec, paid: next.paid };
+        const undo = () => offerUndo("Schedule deleted", () => { if (next) for (const k of ["rec", "paid"]) { if (money[k] === undefined) delete next[k]; else next[k] = money[k]; } put(was, list); });
         if (!alts.length) { later(() => go("/schedule"), () => { delete job.sch; undo(); }); return; }
+        if (main) moveMoney(job, next);
         put(main ? next : was, main ? list.slice(1) : list.filter((x) => x !== s));
         ui.schOpt = ui.sday = null; commit(); undo();
       },

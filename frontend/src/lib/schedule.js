@@ -30,6 +30,13 @@ export function copyOption(s, opt) {
   const { before, value, rec, paid, own, mode, ...c } = JSON.parse(JSON.stringify(s));
   return { ...c, opt, ...(mode && mode !== "own" ? { mode } : {}), tasks: c.tasks.map((t) => ({ ...t, done: 0 })) };
 }
+/** Another schedule (`to`) takes over from the one in use: what the client has paid belongs to the project, so the real
+ *  amounts move with it. With a different number of phases the total goes in the first one; payPlan spreads it forward. */
+export function moveMoney(j, to) {
+  const P = payPlan(schView(j, j.sch)), n = phases(to).length || 3;
+  to.rec = n === P.rec.length ? [...P.rec] : [P.got, ...Array(n - 1).fill(0)];
+  delete to.paid;
+}
 export function payPlan(j){const s=j.sch,q=schQuote(j),P=v=>Math.round(v*100),total=P(s.value!=null?s.value:q?calc(q).t:0),np=phases(s).length||3,pct=(s.pay&&s.pay.length==np?s.pay:np==3?[...SPLIT]:Array.from({length:np},(_,i)=>i<np-1?Math.floor(100/np):100-Math.floor(100/np)*(np-1))),sum=Math.round(pct.reduce((a,b)=>a+b,0)*100)/100;
 const due=pct.map(p=>Math.round(total*p/100));if(sum==100)due[np-1]=total-due.slice(0,-1).reduce((a,b)=>a+b,0);
 const rec=pct.map((_,i)=>s.rec?P(s.rec[i]||0):s.paid?.[i]?due[i]:0),got=rec.reduce((a,b)=>a+b,0);
