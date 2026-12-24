@@ -75,7 +75,10 @@ function ClientSheet({ id, seed }) {
     const mine = byName(name); mine.forEach((j) => { j.clientId = c.id; });
     let started = null;
     if (f.project && f.project !== "new") { const j = db.jobs.find((x) => x.id === f.project); if (j) j.clientId = c.id; }
-    else if (f.project === "new" && (old || !mine.length)) started = addProject(c, String(f.title || "").trim());
+    else if (f.project === "new") { // a project this client already has (same name, or none given) is used, not made twice
+      const title = String(f.title || "").trim();
+      if (old || !(mine.length && (!title || mine.some((j) => key(titleOf(j)) === key(title))))) started = addProject(c, title);
+    }
     commit(); closeSheet(); toast(started ? (old ? "Project started" : "Client added and project started") : old ? "Client updated" : "Client added");
     syncLogin(c, was, mailOf(c) && mailOf(c) !== was);
   }

@@ -59,6 +59,9 @@ function normalise() {
   db.team.forEach((p) => { if (p && !p.id) p.id = newRefId("tm"); });
   db.vendors.forEach((v) => { if (v && !v.id) v.id = newRefId("vn"); });
   db.clients.forEach((c) => { if (c && !c.id) c.id = newRefId("cl"); });
+  // Projects are tied to their client by id, so they stay together when either is renamed.
+  const key = (s) => String(s || "").replace("Sample: ", "").trim().toLowerCase(), byName = new Map(db.clients.filter(Boolean).map((c) => [key(c.name), c.id]));
+  db.jobs.forEach((j) => { if (!j.clientId && byName.has(key(j.name))) j.clientId = byName.get(key(j.name)); });
 }
 
 /** The document sent to the server. Unsaved local image URLs are dropped, as before. */

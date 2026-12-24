@@ -28,7 +28,7 @@ export function BillRow({ b }) {
 
 export function ProjectList() {
   const { jobs } = useStore();
-  const F = { All: isProject, "Not started": (j) => isProject(j) && j.stage < 4, "On site": live, "Handed over": (j) => j.stage >= 7 };
+  const F = { All: isProject, "Not approved": (j) => isProject(j) && j.stage < 4, "On site": live, "Handed over": (j) => j.stage >= 7 };
   if (!F[ui.seg.proj]) ui.seg.proj = "All";
   const shown = jobs.map((j, i) => ({ j, i })).filter(({ j }) => F[ui.seg.proj](j));
   return <>

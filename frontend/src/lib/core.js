@@ -166,8 +166,8 @@ export function freeze(i) { const j = db.jobs[i]; if (j && j.stage >= 4 && j.got
 
 /* ---------- jobs, tasks, leads ---------- */
 export const todo = (j) => { if (!j.todo) j.todo = TASKS.map(([t, r], i) => ({ t, who: (db.team.find((p) => p.r == r) || { n: r }).n, due: today(i * 7 + 1), done: !!(j.task || [])[i] })); return j.todo; };
-/** Shown as a project: won ones, and those started by adding a client (People › Clients) while they are being quoted. */
-export const isProject = (j) => j.stage >= 4 || (!!j.proj && !j.lost);
+/** Shown as a project on every page: won ones, and any that belong to a client (People › Clients) or have a quotation. A plain enquiry stays under Leads. */
+export const isProject = (j) => j.stage >= 4 || (!j.lost && !!(j.proj || j.clientId || j.q));
 export const live = (j) => j.stage >= 4 && j.stage < 7;
 export const pct = (j) => (j.stage >= 7 ? 100 : j.stage < 4 ? 0 : Math.round((todo(j).filter((t) => t.done).length / Math.max(1, todo(j).length)) * 100));
 export const dueIn = (j) => (j.stage >= 4 ? Math.max(0, r2(totals(j).t - paid(j))) : 0);
