@@ -63,6 +63,7 @@ function showSaved(u, password, reset) {
       </div>
       <p className="warn">Send it now. For safety this password is not shown again after you close this.</p>
       {reset && <p className="m">When they sign in, they are asked to choose their own password. Once they do, this one stops working.</p>}
+      <p className="m">To try this login yourself, open the link in an Incognito (private) window. In this browser it would sign you out of the studio.</p>
       {msg && <p className="m" role="status">{msg}</p>}
       <p className="row"><button type="button" onClick={closeSheet}>Done</button><span className="acct"><button type="button" onClick={() => copy(password, "Password copied")}>Copy password</button><button type="button" className="p" onClick={() => copy(text, "Message copied. Paste it in WhatsApp or email.")}>Copy message</button></span></p>
     </>;

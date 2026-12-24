@@ -21,11 +21,31 @@ export async function request(method, url, body, { raw } = {}) {
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
     const e = new Error(data.error || "Request failed"); e.status = r.status; e.code = data.code; e.data = data;
+    if (r.status === 403 && state.user && !url.startsWith("/api/auth/")) await checkSwitched();
     if (r.status === 401 && state.user && !url.startsWith("/api/auth/")) expired();
     throw e;
   }
   return data;
 }
+
+/** Refused although this page thinks it may: has another sign-in in this browser (they share one cookie) replaced ours?
+ *  Staff get a sign-in box over the page (SwitchedLogin.jsx), so unsaved work survives. A client's page just reloads. */
+let checking = null;
+function checkSwitched() {
+  return (checking ||= (async () => {
+    try {
+      const { user } = await request("GET", "/api/auth/me");
+      const was = state.user;
+      if (!was || (user.id === was.id && user.role === was.role)) return;
+      if (isStaff(was)) set({ ...state, switched: user });
+      else location.reload();
+    } catch (e) { if (e.status === 401 && state.user) expired(); }
+    finally { checking = null; }
+  })());
+}
+export const isSwitched = () => !!state.switched;
+/** Runs f after the staff member has signed in again. */
+export const onSwitchedBack = (f) => { let was = false; subs.add(() => { const now = isSwitched(); if (was && !now) f(); was = now; }); };
 
 export async function loadMe() {
   try { set({ status: "ready", user: (await request("GET", "/api/auth/me")).user }); }

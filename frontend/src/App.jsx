@@ -10,6 +10,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "./lib/auth.js";
 import { StaffLogin, ClientLogin } from "./pages/Login.jsx";
 import { useTheme } from "./lib/theme.jsx";
+import SwitchedLogin from "./components/SwitchedLogin.jsx";
 import NotFound from "./pages/NotFound.jsx";
 
 const AdminApp = lazy(() => import("./AdminApp.jsx"));
@@ -42,6 +43,7 @@ export default function App() {
         <Route path="/client/*" element={!user ? <Navigate to="/client" replace /> : role === "client" ? <ClientApp /> : <Navigate to="/" replace />} />
         <Route path="/*" element={<Workspace user={user} />} />
       </Routes>
+      <SwitchedLogin />
     </Suspense>
   );
 }
