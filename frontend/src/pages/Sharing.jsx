@@ -18,7 +18,6 @@ export const CATS = [
   ["invoice", "Invoice", "With PDF download"],
   ["payments", "Payment information", "Schedule, balance, bank details"],
   ["updates", "Updates and announcements", "Site diary entries marked for the client"],
-  ["tasks", "Tasks", "Read-only checklist"],
   ["schedule", "Work schedule", "Trades and dates"],
 ];
 const ALL_ON = Object.fromEntries(CATS.map(([k]) => [k, true])), ALL_OFF = Object.fromEntries(CATS.map(([k]) => [k, false]));
@@ -34,7 +33,7 @@ async function save(u, jobIds, share, msg) {
 function ProjectShare({ u, j }) {
   const shared = u.jobIds.includes(j.id), on = u.share[j.id] || ALL_OFF;
   const setProject = (v) => save(u, v ? [...u.jobIds, j.id] : u.jobIds.filter((x) => x !== j.id), {}, v ? "Project shared. Now choose what they see." : "Project unshared. It is gone from their dashboard.");
-  const setCats = (next, msg) => save(u, u.jobIds, { [j.id]: next }, msg);
+  const setCats = ({ tasks, ...next }, msg) => save(u, u.jobIds, { [j.id]: next }, msg);
   return <div className="card">
     <div className="row" style={{ flexWrap: "nowrap" }}>
       <span style={{ flex: 1 }}><b>{j.q?.title || j.place}</b><small style={{ display: "block" }}>{short(j.name)} · {j.place} · {STAGES[j.stage]}</small></span>
@@ -44,7 +43,7 @@ function ProjectShare({ u, j }) {
       <div className="pill-list" style={{ margin: "12px 0 6px" }}>
         {CATS.map(([k, label, hint]) => <button key={k} className={on[k] ? "on" : ""} aria-pressed={!!on[k]} title={hint} onClick={() => setCats({ ...on, [k]: !on[k] })}>{on[k] ? "✓ " : ""}{label}</button>)}
       </div>
-      <p className="row" style={{ margin: 0 }}><small>Tap a category to show or hide it.</small>
+      <p className="row" style={{ margin: 0 }}><small>Tap a category to show or hide it. Payments come from the shared invoice.</small>
         <span className="acct"><button onClick={() => setCats(ALL_ON, "Everything shared")}>Share all</button><button onClick={() => setCats(ALL_OFF, "All categories hidden")}>Hide all</button></span></p>
       {on.designs && <ProjectFiles j={j} />}
       {on.quotation && !j.q && <p className="warn">There is no quotation for this project yet.</p>}
@@ -111,7 +110,7 @@ export default function Sharing() {
   const u = clients.find((x) => x.id === ui.shareClient) || clients[0];
   const shared = db.jobs.filter((j) => u.jobIds.includes(j.id)), rest = db.jobs.filter((j) => !u.jobIds.includes(j.id));
   return <>
-    <p className="m">Pick a client, then choose what appears on their dashboard. Nothing is visible until you share it, and unsharing removes it from their dashboard straight away.</p>
+    <p className="m">Pick a client, then choose what appears in their portal. The quotation, invoice and schedule are fixed copies: after you change one, press "Share update" on it, and until then the client keeps seeing the earlier version.</p>
     <div className="card">
       <label>Client<select value={u.id} onChange={(e) => { ui.shareClient = e.target.value; commit(); }}>{clients.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.email}{c.jobIds.length ? ` · ${c.jobIds.length} shared` : ""}{c.active ? "" : " · disabled"}</option>)}</select></label>
       <small>{u.jobIds.length ? `${u.jobIds.length} project${u.jobIds.length > 1 ? "s" : ""} shared` : "Nothing shared yet: their dashboard is empty."}</small>

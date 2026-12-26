@@ -29,10 +29,34 @@ export function calc(q) {
   if (fee && !(FEE_GST in by)) { const h = r2((fee * FEE_GST) / 200); tax.push(...(q.state == "33" ? [["CGST " + FEE_GST / 2 + "%", h, fee], ["SGST " + FEE_GST / 2 + "%", h, fee]] : [["IGST " + FEE_GST + "%", r2((fee * FEE_GST) / 100), fee]])); }
   return { sub, fee, d, tax, t: r2(sub + fee - d + tax.reduce((a, x) => a + x[1], 0)) };
 }
-export const totals = (j) => { const d = j.inv || j.q; return d ? calc(d) : { t: 0 }; };
+/* ---------- price options, payment plan (same code in frontend/src/lib/core.js and backend/lib/quoteMath.js) ---------- */
+export const TIERS = ["High", "Mid", "Low"];
+/** Work sections of one price option. The option on screen lives in q.sections, the others in q.alt. */
+export const tierWork = (q, t) => (t == (q.tier || "High") ? q.sections : (q.alt && q.alt[t]) || []) || [];
+export const tierNo = (q, t) => (t == (q.tier || "High") ? q.no : (q.nos && q.nos[t]) || q.no);
+export const hasWork = (q, t) => tierWork(q, t).some((s) => (s.items || []).some((x) => x.qty * x.rate > 0));
+export const tierDoc = (q, t) => ({ ...q, tier: t, no: tierNo(q, t), sections: tierWork(q, t) });
+/** The quotation as it counts: the option the client approved, whatever option is open on screen. */
+export const okDoc = (q) => (q && q.okTier && q.okTier != (q.tier || "High") ? tierDoc(q, q.okTier) : q);
+/** Credit notes and write-offs that reduce what is left to pay on the invoice. */
+export const creditOf = (j) => r2(((j.inv && j.inv.credits) || []).reduce((a, c) => a + (c.void ? 0 : +c.amt || 0), 0));
+/** The payment plan. A part that was fully paid keeps its amount (inv.fix), so later changes go to the parts still open.
+ *  The parts always make the exact total. Money fills them in order. */
+export function planRows(j) {
+  const T = Math.max(0, r2(totals(j).t - creditOf(j))), h = jobSplit(j), fix = (j.inv && j.inv.fix) || [], G = Math.max(0, r2(paid(j)));
+  let cum = 0, used = 0;
+  const a = h.map((_, i) => { if (fix[i] == null) return null; cum = r2(cum + fix[i]); if (G < cum) return null; const v = Math.min(fix[i], r2(Math.max(0, T - used))); used = r2(used + v); return v; });
+  const pin = a.map((v) => v != null), open = h.map((_, i) => i).filter((i) => !pin[i] && h[i] > 0), S = open.reduce((t, i) => t + h[i], 0), full = Math.abs(h.reduce((t, x) => t + x, 0) - 100) < 0.001;
+  for (const i of open) a[i] = r2(full ? ((T - used) * h[i]) / S : (T * h[i]) / 100);
+  const amt = a.map((v) => v ?? 0);
+  if (full && amt.length) { const z = open.length ? open[open.length - 1] : amt.length - 1, d = r2(T - amt.reduce((t, v) => t + v, 0)); if (d) { amt[z] = r2(amt[z] + d); pin[z] = false; } }
+  let pool = G;
+  return h.map((share, i) => { const got = Math.min(pool, amt[i]), left = r2(Math.max(0, amt[i] - got)); pool = r2(pool - got); return { i, name: splitName(i, h.length), share, amt: amt[i], got: r2(got), left, lock: pin[i], state: amt[i] > 0 && left <= 0.5 ? "Paid" : got > 0 ? "Part paid" : "To pay" }; });
+}
+export const totals = (j) => { const d = j.inv || okDoc(j.q); return d ? calc(d) : { t: 0 }; };
 export const paid = (j) => {
   const l = Array.isArray(j.pay) ? j.pay : [];
-  if (l.length) return r2(l.reduce((a, p) => a + (+p.amount || 0), 0));
+  if (l.length) return r2(l.reduce((a, p) => a + (+p.amount || 0) + (+p.tds || 0), 0)); // TDS the client kept back counts as paid
   const s = jobSplit(j);
   return j.inv && j.inv.received != null ? j.inv.received : j.got != null ? j.got : (totals(j).t * (j.stage >= 7 ? 100 : j.stage >= 6 ? s.slice(0, -1).reduce((a, b) => a + b, 0) : j.stage >= 5 ? s[0] : 0)) / 100;
 };

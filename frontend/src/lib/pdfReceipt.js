@@ -1,7 +1,7 @@
 // Payment receipt (one payment) and payment statement (all payments of a project) as PDF,
 // in the same look as the quotation/invoice PDF (lib/pdfQuote.js).
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { calc, m, r2, dmy, words, payments } from "./core.js";
+import { calc, m, r2, dmy, words, payments, okDoc, creditOf } from "./core.js";
 import { getLogoBytes } from "./fx.js";
 import ubuntuUrl from "../assets/fonts/Ubuntu-Regular.ttf?url";
 import ubuntuBoldUrl from "../assets/fonts/Ubuntu-Bold.ttf?url";
@@ -35,14 +35,15 @@ async function setup() {
   return o;
 }
 
-const docOf = (j) => j.inv || j.q || { client: j.name || "", addr: j.place || "", gstin: "", no: "" };
+const amtOf = (p) => r2((+p.amount || 0) + (+p.tds || 0)); // TDS kept back by the client counts as paid
+const docOf = (j) => j.inv || okDoc(j.q) || { client: j.name || "", addr: j.place || "", gstin: "", no: "" };
 const refOf = (j) => { const q = docOf(j); return q.no ? (j.inv ? "Invoice " : "Quotation ") + q.no + (q.rev ? " R" + q.rev : "") : ""; };
 
 /** Receipt for payment k of project j. */
 export async function makeReceipt(j, k) {
   const o = await setup(), { L, R, c } = o, q = docOf(j), list = payments(j), p = list[k];
-  const T = j.inv || j.q ? calc(j.inv || j.q) : { t: 0 };
-  const upto = r2(list.slice(0, k + 1).reduce((a, x) => a + (+x.amount || 0), 0));
+  const T = j.inv || j.q ? calc(docOf(j)) : { t: 0 };
+  const upto = r2(list.slice(0, k + 1).reduce((a, x) => a + amtOf(x), 0));
   o.head(q, "Payment receipt");
   [["Receipt no", p.no || "-"], ["Date", dmy(p.date) || "-"], ["Mode", p.mode || "-"], ["Against", refOf(j) || "-"]].forEach(([a, b], i) => { const x = [L, 190, 300, 400][i]; o.label(a, x, 655); o.wrap(b, [130, 100, 90, 147][i], 9.5, o.B).slice(0, 2).forEach((l, n) => o.text(l, x, 641 - n * 11, { z: 9.5, b: 1 })); });
   o.rule(620);
@@ -54,7 +55,7 @@ export async function makeReceipt(j, k) {
   o.label("Amount in words", L, y); y -= 13;
   for (const l of o.wrap(words(+p.amount || 0), R - L, 9.5, o.B)) { o.text(l, L, y, { b: 1, z: 9.5 }); y -= 13; }
   y -= 14;
-  const rows = [["Towards", p.towards || "-"], ...(p.ref ? [["Reference / UTR / cheque no", p.ref]] : []), ...(p.note ? [["Note", p.note]] : []), ["Project value", "Rs. " + m(T.t)], ["Received to date (incl. this)", "Rs. " + m(upto)], ["Balance due", "Rs. " + m(Math.max(0, r2(T.t - upto)))]];
+  const rows = [["Towards", p.towards || "-"], ...(p.ref ? [["Reference / UTR / cheque no", p.ref]] : []), ...(+p.tds ? [["TDS deducted by you", "Rs. " + m(+p.tds)]] : []), ...(p.note ? [["Note", p.note]] : []), ["Project value", "Rs. " + m(T.t)], ["Received to date (incl. this)", "Rs. " + m(upto)], ["Balance due", "Rs. " + m(Math.max(0, r2(T.t - creditOf(j) - upto)))]];
   for (const [a, b] of rows) { o.rule(y + 10); o.text(a, L, y - 4, { c: c.mute }); const lines = o.wrap(b, 260, 9.5, o.B); lines.forEach((l, n) => o.text(l, R, y - 4 - n * 12, { right: 1, b: 1, z: 9.5 })); y -= 12 * lines.length + 12; }
   o.rule(y + 10); y -= 50;
   o.text("Thank you for your payment.", L, y, { c: c.mute }); o.text("Authorised signatory, LSPACE", R, y, { right: 1, b: 1 }); y -= 30;
@@ -84,12 +85,12 @@ export async function makeStatement(j) {
   const page = () => { P = D.addPage([W, H]); rect(39.6, 791.3, 566.6, 792, foot); };
   const rs = (v) => "₹ " + m(v), rs0 = (v) => "₹" + m(v);
 
-  const q = docOf(j), T = j.inv || j.q ? calc(j.inv || j.q) : { t: 0 }, list = payments(j).filter((p) => +p.amount);
+  const q = docOf(j), T = j.inv || j.q ? calc(q) : { t: 0 }, list = payments(j).filter((p) => amtOf(p)), credits = (j.inv?.credits || []).filter((c) => !c.void);
   const docNo = q.no ? q.no + (q.rev ? " R" + q.rev : "") : "", docDate = q.date || "";
   // Transactions in date order: the invoice (or approved quotation), then each payment. Earlier entries without a date sit on the document date.
-  const tx = [{ date: docDate, kind: "doc" }, ...list.map((p) => ({ date: p.date || docDate, kind: "pay", p }))].sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.kind == "doc" ? -1 : 1));
+  const tx = [{ date: docDate, kind: "doc" }, ...list.map((p) => ({ date: p.date || docDate, kind: "pay", p })), ...credits.map((c) => ({ date: c.date, kind: "credit", c }))].sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.kind == "doc" ? -1 : 1));
   const start = tx.length ? tx[0].date || docDate : docDate, end = new Date().toLocaleDateString("en-CA");
-  const got = r2(list.reduce((a, p) => a + (+p.amount || 0), 0)), due = r2(T.t - got);
+  const got = r2(list.reduce((a, p) => a + amtOf(p), 0)), due = r2(T.t - creditOf(j) - got);
 
   page();
   const lh = (img.height / img.width) * 180, lw = lh > 180 ? (180 * img.width) / img.height : 180;
@@ -122,8 +123,10 @@ export async function makeStatement(j) {
   };
   row(dmy(start), "***Opening Balance***", "", 0, null);
   for (const t of tx) {
-    if (t.kind == "doc") { bal = r2(bal + T.t); row(dmy(t.date), j.inv ? "Invoice" : "Quotation", [docNo + (q.expiry ? " - due on " + dmy(q.expiry) : ""), ...(got && list.some((p) => (p.date || docDate) < docDate) ? [rs0(r2(list.filter((p) => (p.date || docDate) < docDate).reduce((a, p) => a + +p.amount, 0))) + " from earlier payments"] : [])].join("\n"), T.t, null); }
-    else { const p = t.p, early = (p.date || docDate) < docDate; bal = r2(bal - +p.amount); row(dmy(t.date), "Payment Received", [p.no || "", rs0(+p.amount) + (early ? " in excess payments" : " for payment of " + docNo)].filter(Boolean).join("\n"), null, +p.amount); }
+    if (t.kind == "doc") { bal = r2(bal + T.t); row(dmy(t.date), j.inv ? "Invoice" : "Quotation", [docNo + (q.expiry ? " - due on " + dmy(q.expiry) : ""), ...(got && list.some((p) => (p.date || docDate) < docDate) ? [rs0(r2(list.filter((p) => (p.date || docDate) < docDate).reduce((a, p) => a + amtOf(p), 0))) + " from earlier payments"] : [])].join("\n"), T.t, null); }
+    else if (t.kind == "credit") { bal = r2(bal - t.c.amt); row(dmy(t.date), t.c.no ? "Credit note" : "Adjustment", [t.c.no, "against " + docNo].filter(Boolean).join("\n"), -t.c.amt, null); }
+    else if (t.p.refund) { bal = r2(bal - amtOf(t.p)); row(dmy(t.date), "Refund to you", "", null, amtOf(t.p)); }
+    else { const p = t.p, early = (p.date || docDate) < docDate; bal = r2(bal - amtOf(p)); row(dmy(t.date), "Payment Received", [p.no || "", rs0(+p.amount) + (+p.tds ? " + TDS " + rs0(+p.tds) : "") + (early ? " in excess payments" : " for payment of " + docNo)].filter(Boolean).join("\n"), null, amtOf(p)); }
   }
   if (y + 30 > 791.3) { page(); y = 50.4; }
   rect(COL[0], y, COL[6], y + 0.8, hair); y += 8.6;

@@ -34,26 +34,11 @@ function PasswordSheet() {
 
 /** Once per page load: if an admin set this person's password, ask them to choose their own. */
 let asked = false;
-function useAskForOwnPassword(user) {
+export function useAskForOwnPassword(user) {
   useEffect(() => { if (user?.mustChange && !asked) { asked = true; openSheet(PasswordSheet, "Choose your own password"); } }, [user?.mustChange]);
 }
 
 export const openPassword = () => openSheet(PasswordSheet, "Change password");
-
-/** Sidebar version: avatar, name, role, password and sign out. */
-export function AccountCard() {
-  const { user } = useAuth();
-  useAskForOwnPassword(user);
-  if (!user) return null;
-  return <div className="ov-me">
-    <span className="ov-av" aria-hidden="true">{(user.name || "?").trim().charAt(0).toUpperCase()}</span>
-    <span className="ov-me-t"><b>{user.name}</b><small>{ROLE[user.role]}</small></span>
-    <span className="ov-me-b">
-      <button onClick={() => openSheet(PasswordSheet, "Change password")}>Password</button>
-      <button onClick={signOut}>Sign out</button>
-    </span>
-  </div>;
-}
 
 export function Account() {
   const { user } = useAuth();

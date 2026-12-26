@@ -111,23 +111,66 @@ export function calc(q) {
   if (fee && !(FEE_GST in by)) { const h = r2((fee * FEE_GST) / 200); tax.push(...(q.state == "33" ? [["CGST " + FEE_GST / 2 + "%", h, fee], ["SGST " + FEE_GST / 2 + "%", h, fee]] : [["IGST " + FEE_GST + "%", r2((fee * FEE_GST) / 100), fee]])); }
   return { sub, fee, d, tax, t: r2(sub + fee - d + tax.reduce((a, x) => a + x[1], 0)) };
 }
-export function totals(j) { const d = j.inv || j.q; return d ? calc(d) : { t: 0 }; }
+export function totals(j) { const d = j.inv || okDoc(j.q); return d ? calc(d) : { t: 0 }; }
+/* ---------- price options, payment plan (same code in frontend/src/lib/core.js and backend/lib/quoteMath.js) ---------- */
+export const TIERS = ["High", "Mid", "Low"];
+/** Work sections of one price option. The option on screen lives in q.sections, the others in q.alt. */
+export const tierWork = (q, t) => (t == (q.tier || "High") ? q.sections : (q.alt && q.alt[t]) || []) || [];
+export const tierNo = (q, t) => (t == (q.tier || "High") ? q.no : (q.nos && q.nos[t]) || q.no);
+export const hasWork = (q, t) => tierWork(q, t).some((s) => (s.items || []).some((x) => x.qty * x.rate > 0));
+export const tierDoc = (q, t) => ({ ...q, tier: t, no: tierNo(q, t), sections: tierWork(q, t) });
+/** The quotation as it counts: the option the client approved, whatever option is open on screen. */
+export const okDoc = (q) => (q && q.okTier && q.okTier != (q.tier || "High") ? tierDoc(q, q.okTier) : q);
+/** Credit notes and write-offs that reduce what is left to pay on the invoice. */
+export const creditOf = (j) => r2(((j.inv && j.inv.credits) || []).reduce((a, c) => a + (c.void ? 0 : +c.amt || 0), 0));
+/** The payment plan. A part that was fully paid keeps its amount (inv.fix), so later changes go to the parts still open.
+ *  The parts always make the exact total. Money fills them in order. */
+export function planRows(j) {
+  const T = Math.max(0, r2(totals(j).t - creditOf(j))), h = jobSplit(j), fix = (j.inv && j.inv.fix) || [], G = Math.max(0, r2(paid(j)));
+  let cum = 0, used = 0;
+  const a = h.map((_, i) => { if (fix[i] == null) return null; cum = r2(cum + fix[i]); if (G < cum) return null; const v = Math.min(fix[i], r2(Math.max(0, T - used))); used = r2(used + v); return v; });
+  const pin = a.map((v) => v != null), open = h.map((_, i) => i).filter((i) => !pin[i] && h[i] > 0), S = open.reduce((t, i) => t + h[i], 0), full = Math.abs(h.reduce((t, x) => t + x, 0) - 100) < 0.001;
+  for (const i of open) a[i] = r2(full ? ((T - used) * h[i]) / S : (T * h[i]) / 100);
+  const amt = a.map((v) => v ?? 0);
+  if (full && amt.length) { const z = open.length ? open[open.length - 1] : amt.length - 1, d = r2(T - amt.reduce((t, v) => t + v, 0)); if (d) { amt[z] = r2(amt[z] + d); pin[z] = false; } }
+  let pool = G;
+  return h.map((share, i) => { const got = Math.min(pool, amt[i]), left = r2(Math.max(0, amt[i] - got)); pool = r2(pool - got); return { i, name: splitName(i, h.length), share, amt: amt[i], got: r2(got), left, lock: pin[i], state: amt[i] > 0 && left <= 0.5 ? "Paid" : got > 0 ? "Part paid" : "To pay" }; });
+}
 export const feeLabel = (q) => "Site Management & Handling Fee " + (+q.fee || 0) + "%";
-export const sumRows = (q, T) => [["Sub Total", m(T.sub)], ...(T.fee ? [[feeLabel(q), m(T.fee)]] : []), ...(T.d ? [["Discount", "-" + m(T.d)]] : []), ...(T.d || T.fee ? [["Taxable Value", m(r2(T.sub + T.fee - T.d))]] : []), ...T.tax.map((x) => [x[0] + " on " + m(x[2]), m(x[1])]), ["Grand Total", m(T.t)]];
+export const sumRows = (q, T) => [["Sub Total", m(T.sub)], ...(T.fee ? [[feeLabel(q), m(T.fee)]] : []), ...(T.d ? [["Discount", "-" + m(T.d)]] : []), ...(!q.noTax ? [["Taxable Value", m(r2(T.sub + T.fee - T.d))]] : []), ...T.tax.map((x) => [x[0] + " on " + m(x[2]), m(x[1])]), ["Grand Total", m(T.t)]];
 export const sectionTotal = (s) => s.items.reduce((v, x) => v + r2(x.qty * x.rate), 0);
 export const paid = (j) => {
   const l = payments(j);
-  if (l.length) return r2(l.reduce((a, p) => a + (+p.amount || 0), 0));
+  if (l.length) return r2(l.reduce((a, p) => a + (+p.amount || 0) + (+p.tds || 0), 0)); // TDS the client kept back counts as paid
   const s = jobSplit(j);
   return j.inv && j.inv.received != null ? j.inv.received : j.got != null ? j.got : (totals(j).t * (j.stage >= 7 ? 100 : j.stage >= 6 ? s.slice(0, -1).reduce((a, b) => a + b, 0) : j.stage >= 5 ? s[0] : 0)) / 100;
 };
 export const termBlocks = (t) => t.split(/\n\s*\n/).map((b) => b.split("\n").filter((l) => l.trim())).filter((b) => b.length).map((b) => (b[0].endsWith(":") ? [b[0].slice(0, -1), b.slice(1)] : ["", b]));
 export const snap = (q) => JSON.parse(JSON.stringify({ ...q, history: [] }));
 export const tagOf = (j) => (j.stage >= 4 ? "Approved" : j.stage == 3 ? "Sent" : "Draft");
-export const invTag = (j) => { const p = paid(j), t = totals(j).t; return p >= t - 0.5 ? "Paid" : p > 0 ? "Part paid" : "Unpaid"; };
-export const invoiceFrom = (i) => {
+export const invTag = (j) => { const p = paid(j), t = r2(totals(j).t - creditOf(j)); return p >= t - 0.5 ? "Paid" : p > 0 ? "Part paid" : "Unpaid"; };
+/** Terms without the "Phase 1 - 50%" lines: the payment plan is for tracking and is never printed on an invoice. */
+export const noPhases = (t) => String(t || "").split("\n").filter((l) => !/phase\s*\d+\s*[-–]\s*\d+(\.\d+)?\s*%/i.test(l)).join("\n").replace(/Payment structure:/i, "Payment:");
+/** Checks an Indian GST number, including its last check character. */
+export const gstOK = (g) => {
+  g = String(g || "").trim().toUpperCase();
+  if (!/^\d\d[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(g)) return false;
+  const A = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  let t = 0;
+  for (let i = 0; i < 14; i++) { const v = A.indexOf(g[i]) * (i % 2 ? 2 : 1); t += Math.floor(v / 36) + (v % 36); }
+  return A[(36 - (t % 36)) % 36] == g[14];
+};
+/* A project can hold further quotations in j.more, each with its own id and status (st). j.q stays the main one.
+ * There is one invoice: it starts from one quotation (inv.src, empty for the main one), and others are added as sections marked "from". */
+export const quotesOf = (j) => [...(j.q ? [{ q: j.q, x: "" }] : []), ...(j.more || []).map((q) => ({ q, x: q.id }))];
+export const quoteTag = (j, x) => (x ? (j.more || []).find((q) => q.id == x)?.st || "Draft" : tagOf(j));
+/** Is this quotation already in the invoice? */
+export const inInvoice = (j, x) => !!j.inv && ((j.inv.src || "") == x || j.inv.sections.some((s) => s.from == (x || "main")));
+export const invoiceFrom = (i, x = "") => {
   const j = db.jobs[i];
-  return { ...snap(j.q), subject: j.q.subject.replace(/proposed estimated quote/i, "Invoice"), no: "LS-INV-DRAFT-" + (i + 1), rev: 0, date: today(), expiry: today(7), notes: "Thank you for your business. Please quote the invoice number with your payment.", bank: "", received: paid(j) };
+  // A copy of the approved option only: the other price options, the payment phases in the terms and the quotation's own status stay behind.
+  const { tier, alt, nos, okTier, sentTier, id, st, ...q } = snap(okDoc(x ? j.more.find((k) => k.id == x) : j.q));
+  return { ...q, ...(x && { src: x }), terms: noPhases(q.terms), subject: String(q.subject || "").replace(/proposed estimated quote/i, "Invoice"), no: "LS-INV-DRAFT-" + (i + 1), rev: 0, date: today(), expiry: today(7), notes: "Thank you for your business. Please quote the invoice number with your payment.", bank: "", received: paid(j) };
 };
 export function freeze(i) { const j = db.jobs[i]; if (j && j.stage >= 4 && j.got == null) j.got = paid(j); }
 
@@ -135,8 +178,10 @@ export function freeze(i) { const j = db.jobs[i]; if (j && j.stage >= 4 && j.got
 export const todo = (j) => { if (!j.todo) j.todo = TASKS.map(([t, r], i) => ({ t, who: (db.team.find((p) => p.r == r) || { n: r }).n, due: today(i * 7 + 1), done: !!(j.task || [])[i] })); return j.todo; };
 export const live = (j) => j.stage >= 4 && j.stage < 7;
 export const pct = (j) => (j.stage >= 7 ? 100 : j.stage < 4 ? 0 : Math.round((todo(j).filter((t) => t.done).length / Math.max(1, todo(j).length)) * 100));
-export const dueIn = (j) => (j.stage >= 4 ? Math.max(0, r2(totals(j).t - paid(j))) : 0);
-export const spentOn = (i) => db.bills.filter((b) => b.job == i).reduce((s, b) => s + b.a, 0);
+export const dueIn = (j) => (j.stage >= 4 ? Math.max(0, r2(totals(j).t - creditOf(j) - paid(j))) : 0);
+export const titleOf = (j) => j.title || j.q?.title || j.place || short(j.name) || "Project";
+/** Everything spent on project i: its bills plus costs typed without a bill. A bill marked as "already entered" is not counted twice. */
+export const spentOn = (i) => r2(db.bills.filter((b) => b.job == i && !b.cid).reduce((s, b) => s + (+b.a || 0), 0) + (db.jobs[i]?.costs || []).reduce((s, c) => s + (+c.amt || 0), 0));
 export const info = (j) => j.lead || (j.lead = { type: "Residential", space: j.place, source: "Referral", budget: "", next: j.stage < 4 ? today(1) : "", need: "" });
 export const status = (j) => (j.stage >= 4 ? "Won" : j.lost ? "Lost" : j.stage == 3 ? (j.nego ? "Negotiation" : "Quoted") : LS[j.stage]);
 export const isOpen = (j) => j.stage < 4 && !j.lost;

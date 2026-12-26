@@ -7,7 +7,7 @@
 //    onto the admin's document, so nobody's change is lost. Anything else is a conflict (409).
 import crypto from "node:crypto";
 import { jsonFile } from "./jsonFile.js";
-import { STAGES, r2, calc, totals, paid, pct, overall, jobSplit, splitNames } from "./quoteMath.js";
+import { STAGES, pct, overall } from "./quoteMath.js";
 
 const store = jsonFile("studio.json", () => ({ rev: 0, data: null, ops: [] }));
 const KEEP_OPS = 500;
@@ -34,6 +34,7 @@ function validDoc(d) {
   return d && typeof d === "object" && !Array.isArray(d) &&
     ["jobs", "bills", "vendors", "team", "decks"].every((k) => Array.isArray(d[k])) &&
     d.lib && typeof d.lib === "object" &&
+    (d.office == null || (typeof d.office === "object" && ["rec", "costs", "hist"].every((k) => d.office[k] == null || (Array.isArray(d.office[k]) && d.office[k].length <= 5000)))) &&
     (d.clients == null || (Array.isArray(d.clients) && d.clients.length <= 2000)) &&
     d.jobs.every((j) => j && typeof j === "object" && typeof j.id === "string" && j.id.length <= 40);
 }
@@ -54,6 +55,7 @@ export function replaceDoc(baseRev, data) {
   if (why) throw fail("Studio data refused: " + why);
   if (new Set(data.jobs.map((j) => j.id)).size !== data.jobs.length) throw fail("Two projects share an id");
   const s = store.get();
+  if (data.office == null && s.data?.office) data.office = s.data.office; // saved from an older open copy of the app: keep the office record
   let merged = [];
   if (baseRev !== s.rev) {
     const missed = s.ops.filter((o) => o.rev > baseRev);
@@ -82,7 +84,7 @@ export function changesSince(since) {
 
 /* ---------- team: only projects they are on, only what they need ---------- */
 const memberOf = (u) => u.member || u.name;
-export const teamCanSee = (u, j) => (j.crew || []).includes(u.id) || (j.todo || []).some((t) => t.who === memberOf(u));
+export const teamCanSee = (u, j) => (j.crew || []).includes(u.id) || (j.todo || []).some((t) => t.who === memberOf(u)) || (j.sch?.tasks || []).some((t) => t.who === memberOf(u));
 const short = (s) => String(s || "").replace("Sample: ", "");
 
 export function teamView(u) {
@@ -90,7 +92,7 @@ export function teamView(u) {
   const me = memberOf(u);
   const jobs = (data?.jobs || []).filter((j) => teamCanSee(u, j)).map((j) => ({
     id: j.id,
-    title: j.q?.title || j.place || "Project",
+    title: j.title || j.q?.title || j.place || "Project",
     place: j.place || "",
     client: short(j.name),
     stage: j.stage, stageName: STAGES[j.stage] || "",
@@ -123,49 +125,7 @@ export function teamAddDiary(u, jobId, text) {
   return pushOp({ kind: "log", job: j.id, entry });
 }
 
-/* ---------- client: only projects shared with them, only the categories turned on ----------
- * Each block is added only when its visibility switch is on for this client and project.
- * Anything not switched on is never sent, so hiding is decided here and not in the browser. */
-const DOC_FIELDS = ["no", "rev", "date", "expiry", "state", "client", "addr", "gstin", "subject", "discType", "disc", "fee", "notes", "terms", "bank", "split", "noTax", "hideGstin", "showHsn"];
-function cleanDoc(q) {
-  const out = {};
-  for (const k of DOC_FIELDS) if (q[k] != null) out[k] = q[k];
-  out.sections = (q.sections || []).map((s) => ({ name: s.name, items: (s.items || []).map(({ title, desc, unit, qty, rate, gst, hsn }) => ({ title, desc: desc || "", unit, qty, rate, gst, hsn: hsn || "" })) }));
-  return out;
-}
-const fileInfo = (s) => ({ id: s.id, title: s.title, mime: s.mime || "application/pdf", size: s.size, createdAt: s.createdAt });
-
-/** docsFor(jobId): PDF documents the admin has shown to this client on that project, already filtered by its switches (lib/documents.js). */
-export function clientView(u, shares, announcements, docsFor = () => []) {
-  const ids = new Set(u.jobIds || []);
-  const jobs = (store.get().data?.jobs || []).filter((j) => ids.has(j.id)).map((j) => {
-    const on = (u.share && u.share[j.id]) || {};
-    const out = { id: j.id, title: j.q?.title || j.place || "Your project", place: j.place || "", visible: Object.keys(on).filter((k) => on[k]) };
-    if (on.progress) Object.assign(out, { stage: j.stage, stageName: STAGES[j.stage] || "", progress: j.sch ? overall(j.sch) : pct(j) });
-    if (on.schedule && j.sch) out.schedule = { start: j.sch.start, end: j.sch.end, works: (j.sch.tasks || []).map((t) => ({ name: t.name, from: t.from, to: t.to, done: t.done })) };
-    if (on.tasks) out.tasks = (j.todo || []).map((t) => ({ t: t.t, due: t.due || "", done: !!t.done }));
-    if (on.quotation && j.q) out.quotation = { doc: { ...cleanDoc(j.q), bank: undefined }, totals: calc(j.q) }; // bank details only travel with invoices/payments
-    if (on.invoice && j.inv) out.invoice = { doc: cleanDoc(j.inv), totals: calc(j.inv), received: r2(paid(j)) };
-    if (on.payments && j.stage >= 4) {
-      const T = totals(j), got = r2(paid(j)), SPLIT = jobSplit(j);
-      out.payments = {
-        total: T.t, received: got, balance: Math.max(0, r2(T.t - got)), bank: j.inv?.bank || "", invoiceNo: j.inv?.no || "",
-        history: (Array.isArray(j.pay) ? j.pay : []).filter((p) => +p.amount).map((p) => ({ no: p.no || "", date: p.date || "", amount: +p.amount, mode: p.mode || "", towards: p.towards || "" })),
-        milestones: (() => { let cum = 0, due = false; return splitNames(SPLIT.length).map((name, k) => { cum += SPLIT[k]; const done = j.stage >= 7 || got >= (T.t * cum) / 100 - 0.5, status = done ? "received" : due ? "later" : ((due = true), "due"); return { name, pct: SPLIT[k], amount: r2((T.t * SPLIT[k]) / 100), status }; }); })(),
-      };
-    }
-    if (on.updates) out.updates = (j.log || []).filter((l) => l.client).map((l) => ({ id: l.id, t: l.t, d: l.d }));
-    const docs = docsFor(j.id);
-    if (on.designs || docs.length) out.files = [...(on.designs ? shares.filter((s) => s.jobId === j.id).map(fileInfo) : []), ...docs];
-    return out;
-  });
-  const updatesOn = new Set(jobs.filter((j) => j.updates).map((j) => j.id));
-  const news = announcements
-    .filter((a) => !a.jobId || updatesOn.has(a.jobId)) // a project's announcements follow its "Updates" switch
-    .map((a) => ({ id: a.id, jobId: a.jobId, title: a.title, text: a.text, createdAt: a.createdAt }));
-  return { name: u.name, email: u.email, profile: clientProfile(u), jobs, announcements: news };
-}
-
+/* ---------- client: what they see is built in lib/clientView.js from the fixed copies in lib/copies.js ---------- */
 /** The client profile the admin made for this login (People › Clients), matched by the login's email only.
  *  Internal notes never leave the server. */
 const PROFILE_FIELDS = ["name", "logo", "contact", "phone", "email", "address", "city", "gstin", "website", "instagram"];

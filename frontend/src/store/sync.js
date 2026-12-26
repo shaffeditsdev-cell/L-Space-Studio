@@ -6,6 +6,10 @@ import { db, initStore, loadDoc, snapshot, setSaver, refresh } from "./db.js";
 import { request } from "../lib/auth.js";
 import { toast } from "../lib/fx.js";
 
+const savedSubs = new Set();
+/** Calls f after every save that reached the server. Returns a function that stops it. */
+export const onSaved = (f) => { savedSubs.add(f); return () => savedSubs.delete(f); };
+
 let rev = 0, dirty = false, saving = false, timer = null, started = null;
 
 /** Same logic as applyOp in backend/lib/studio.js. */
@@ -24,6 +28,7 @@ async function flush() {
   try {
     const res = await request("PUT", "/api/studio", { baseRev: rev, data: snapshot() });
     rev = Math.max(rev, res.rev);
+    savedSubs.forEach((f) => f());
     if (res.merged?.length) { res.merged.forEach(applyOp); refresh(); }
   } catch (e) {
     if (e.status === 409) { toast("Updated on another device. Loading the latest…"); await reload(); }

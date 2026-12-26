@@ -4,13 +4,15 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import Layout from "./components/Layout.jsx";
 import Home from "./pages/Home.jsx";
 import { LeadList, LeadDetail } from "./pages/Leads.jsx";
-import { ProjectList, ProjectDetail } from "./pages/Projects.jsx";
+import { ProjectList, ProjectDetail, ProjectForm, ProjectScan } from "./pages/Projects.jsx";
 import { DeckList, DeckDetail } from "./pages/Designs.jsx";
 import { ScheduleList, ScheduleDetail } from "./pages/Schedule.jsx";
 import { QuotationList, InvoiceList, DocEditor } from "./pages/Billing.jsx";
 import { PaymentList } from "./pages/Payments.jsx";
 import Money from "./pages/Money.jsx";
 import People from "./pages/People.jsx";
+import Clients, { ClientDetail } from "./pages/Clients.jsx";
+import ViewAsClient from "./pages/client/ViewAsClient.jsx";
 import { startSync } from "./store/sync.js";
 import { startVoiceBar } from "./components/voiceBar.js";
 import { Loading } from "./App.jsx";
@@ -24,12 +26,16 @@ export default function AdminApp() {
   if (!ready) return <Loading />;
   return (
     <Routes>
+      <Route path="view-as-client/:job/*" element={<ViewAsClient />} />
       <Route element={<Layout />}>
         <Route index element={<Home />} />
         <Route path="leads" element={<LeadList />} />
         <Route path="leads/:id" element={<LeadDetail />} />
         <Route path="projects" element={<ProjectList />} />
+        <Route path="projects/new" element={<ProjectForm />} />
         <Route path="projects/:id" element={<ProjectDetail />} />
+        <Route path="projects/:id/edit" element={<ProjectForm />} />
+        <Route path="projects/:id/scan" element={<ProjectScan />} />
         <Route path="designs" element={<DeckList />} />
         <Route path="designs/:id" element={<DeckDetail />} />
         <Route path="schedule" element={<ScheduleList />} />
@@ -41,6 +47,8 @@ export default function AdminApp() {
         <Route path="payments" element={<PaymentList />} />
         <Route path="money" element={<Money />} />
         <Route path="people" element={<People />} />
+        <Route path="clients" element={<Clients />} />
+        <Route path="clients/:id" element={<ClientDetail />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

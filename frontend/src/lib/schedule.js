@@ -1,5 +1,5 @@
 // Work schedule maths and the chart drawing, ported from the original.
-import { calc, today, SPLIT, inRs } from "./core.js";
+import { calc, today, SPLIT, inRs, okDoc, paid } from "./core.js";
 import { ICON, schIcons } from "./icons.js";
 import { logoImg } from "./fx.js";
 
@@ -13,9 +13,10 @@ export function normalise(s){for(const t of s.tasks)if(t.from>t.to)[t.from,t.to]
 export function phases(s){if(s.ph&&s.ph.length)return s.ph.map(([f,t],i)=>({name:"Phase "+(i+1),f:dnum(f),t:dnum(t)}));const a=dnum(s.start),b=dnum(s.end),n=b-a+1;if(n<3)return[];const cl=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const two=cl(s.p2?dnum(s.p2):a+Math.round(n/3),a+1,b-1),three=cl(s.p3?dnum(s.p3):a+Math.round(2*n/3),two+1,b);
 return[[a,two-1],[two,three-1],[three,b]].map(([f,t],i)=>({name:"Phase "+(i+1),f,t}))}
-export function payPlan(j){const s=j.sch,q=j.inv||j.q,P=v=>Math.round(v*100),total=P(s.value!=null?s.value:q?calc(q).t:0),np=phases(s).length||3,pct=(s.pay&&s.pay.length==np?s.pay:np==3?[...SPLIT]:Array.from({length:np},(_,i)=>i<np-1?Math.floor(100/np):100-Math.floor(100/np)*(np-1))),sum=Math.round(pct.reduce((a,b)=>a+b,0)*100)/100;
+export function payPlan(j){const s=j.sch,q=j.inv||okDoc(j.q),P=v=>Math.round(v*100),total=P(s.value!=null?s.value:q?calc(q).t:0),np=phases(s).length||3,pct=(s.pay&&s.pay.length==np?s.pay:j.inv&&Array.isArray(j.inv.split)&&j.inv.split.length==np?j.inv.split.map(v=>+v||0):np==3?[...SPLIT]:Array.from({length:np},(_,i)=>i<np-1?Math.floor(100/np):100-Math.floor(100/np)*(np-1))),sum=Math.round(pct.reduce((a,b)=>a+b,0)*100)/100;
 const due=pct.map(p=>Math.round(total*p/100));if(sum==100)due[np-1]=total-due.slice(0,-1).reduce((a,b)=>a+b,0);
-const rec=pct.map((_,i)=>s.rec?P(s.rec[i]||0):s.paid?.[i]?due[i]:0),got=rec.reduce((a,b)=>a+b,0);
+let pool=!s.rec&&!s.paid&&j.inv?P(paid(j)):0;
+const rec=pool?due.map((d,i)=>{const a=i==np-1?pool:Math.min(d,pool);pool-=a;return a}):pct.map((_,i)=>s.rec?P(s.rec[i]||0):s.paid?.[i]?due[i]:0),got=rec.reduce((a,b)=>a+b,0);
 let left=got;const applied=due.map(d=>{const a=Math.min(d,left);left-=a;return a}),bal=due.map((d,i)=>d-applied[i]);
 return{total:total/100,pct,sum,due:due.map(v=>v/100),rec:rec.map(v=>v/100),bal:bal.map(v=>v/100),applied:applied.map(v=>v/100),got:got/100,balance:Math.max(0,total-got)/100,extra:total?Math.max(0,got-total)/100:0,
 moved:total>0&&rec.some((r,i)=>r*1!=applied[i]),when:pct.map((_,i)=>i==0?"Advance, before work starts":i==np-1?"Final, before handover":"Before Phase "+(i+2)+" starts"),

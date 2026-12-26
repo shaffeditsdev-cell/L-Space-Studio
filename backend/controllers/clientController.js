@@ -1,28 +1,33 @@
 // Client dashboard API (read-only). Every lookup starts from the signed-in client's own account:
 // the projects shared with them (req.user.jobIds) and the categories switched on (req.user.share).
 // Ids in the request alone never grant access, so one client can never reach another client's data.
-import { clientView, clientMayOpen } from "../lib/studio.js";
+import { clientMayOpen } from "../lib/studio.js";
+import { clientView } from "../lib/clientView.js";
 import { allShares, findShare, shareFileName, readShare, shareMime } from "../lib/shares.js";
 import { findDoc, readDoc, clientDocs, clientMayOpenDoc, pdfHeaders } from "../lib/documents.js";
 import { forClient } from "../lib/announcements.js";
 
+export const viewFor = (u) => clientView(u, allShares(), u.id ? forClient(u.id) : [], (jobId) => clientDocs(u, jobId));
 export function overview(req, res) {
-  res.set("Cache-Control", "no-store").json(clientView(req.user, allShares(), forClient(req.user.id), (jobId) => clientDocs(req.user, jobId)));
+  res.set("Cache-Control", "no-store").json(viewFor(req.user));
 }
 
 const notFound = (res) => res.status(404).json({ error: "Not found", code: "not_found" });
 
-export async function file(req, res, next) {
+export const file = (req, res, next) => sendFile(req.user, req, res, next);
+
+/** Sends one shared file to user u, after checking that this client may open it. */
+export async function sendFile(u, req, res, next) {
   try {
   // A PDF document the admin chose to show this client (People › Sharing switches still apply).
   const d = findDoc(req.params.id);
   if (d) {
-    if (!clientMayOpenDoc(req.user, d)) return notFound(res);
+    if (!clientMayOpenDoc(u, d)) return notFound(res);
     const buf = await readDoc(d);
     return buf ? res.set(pdfHeaders(d, !!req.query.download)).send(buf) : notFound(res);
   }
   const s = findShare(req.params.id);
-  if (!clientMayOpen(req.user, s)) return notFound(res);
+  if (!clientMayOpen(u, s)) return notFound(res);
   const buf = await readShare(s);
   if (!buf) return notFound(res);
   const mime = shareMime(s), ext = shareFileName(s).split(".").pop();

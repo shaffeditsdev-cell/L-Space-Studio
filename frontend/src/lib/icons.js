@@ -1,6 +1,8 @@
 // Line-icon paths and the rules that pick an icon from text, ported from the original.
 export const ICON={
 trash:"M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6",
+books:"M4 4h4v16H4zM8 4h4v16H8zM12.6 5l3.800-1 3.900 15-3.800 1zM4 8h8",
+back:"M14.500 5l-7 7 7 7",
 menu:"M4 7h16M4 12h16M4 17h16",close:"M6 6l12 12M18 6L6 18",
 home:"M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6",
 leads:"M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3 20c0-3.5 2.700-6 6-6s6 2.500 6 6M18 8v6M15 11h6",
@@ -9,6 +11,8 @@ designs:"M3 21L15 3l6 4L9 21H3zM13 6l6 4M7 21l-4-4",
 schedule:"M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M7 14h5M11 17h6",
 billing:"M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",
 money:"M3 7h16v13H3zM3 7l13-4v4M15 12h6v4h-6z",
+business:"M4 4v16h16M8 16v-4M12.5 16V8M17 16V5.5",
+clients:"M5.5 8h13a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM9 8V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V8M3.5 13h17",
 people:"M4 15a8 8 0 0 1 16 0M2 16h20M10 7V4h4v3M7 20h10",
 sofa:"M5 11V7h14v4M3 11h3v4h12v-4h3v7H3zM6 18v2M18 18v2",
 dining:"M3 9h18M6 9v11M18 9v11M9 20v-6H7M15 20v-6h2M12 3v3",

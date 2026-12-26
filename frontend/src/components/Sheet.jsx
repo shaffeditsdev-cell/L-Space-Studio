@@ -1,5 +1,5 @@
 // Bottom sheet (#sheet) used for forms, the item library and the photo viewer.
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { commit, useStore } from "../store/db.js";
 import { AutoIco } from "./ui.jsx";
 
@@ -22,12 +22,15 @@ export function Sheet() {
 }
 
 /* ---------- simple forms (the original form()) ---------- */
-export function openForm(title, fields, done) {
+/** check(values): return a sentence to stop the save and keep the form open, or nothing to go on. */
+export function openForm(title, fields, done, check) {
   openSheet(function FormSheet() {
+    const [err, setErr] = useState("");
     return <>
       <h2 style={{ marginTop: 0 }}><AutoIco text={title} />{title}</h2>
-      <form onSubmit={(e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); closeSheet(); done(d); commit(); }}>
+      <form onSubmit={(e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)), stop = check && check(d); if (stop) { setErr(stop); return; } closeSheet(); done(d); commit(); }}>
         {fields}
+        {err && <p className="warn" role="alert">{err}</p>}
         <p className="row"><button type="button" onClick={closeSheet}>Cancel</button><button className="p">Save</button></p>
       </form>
     </>;
@@ -38,6 +41,17 @@ export function showImg(u) {
   openSheet(function Photo() {
     return <><button onClick={closeSheet}>Close</button><img alt="Bill photo" style={{ width: "100%", marginTop: 10 }} src={u} /></>;
   });
+}
+
+/** A question with a clear yes button (nothing is deleted). */
+export function ask({ title, text, yes = "Yes", no = "Cancel", onYes }) {
+  openSheet(function Ask() {
+    return <>
+      <h2 style={{ marginTop: 0 }}>{title}</h2>
+      {[].concat(text || []).map((t, i) => <p key={i}>{t}</p>)}
+      <p className="row"><button onClick={closeSheet}>{no}</button><button className="p" onClick={() => { closeSheet(); onYes(); }}>{yes}</button></p>
+    </>;
+  }, title);
 }
 
 /** "Are you sure?" before deleting something. `also` adds one tick box (label) whose value reaches onYes. */

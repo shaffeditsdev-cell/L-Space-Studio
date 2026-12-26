@@ -1,10 +1,12 @@
 import { useParams, Navigate } from "react-router-dom";
 import { db, ui, useStore, commit } from "../store/db.js";
 import { go } from "../lib/nav.js";
-import { toast, party } from "../lib/fx.js";
+import { toast } from "../lib/fx.js";
 import { H2, JobTitle, Chip, In, Fld, DateIn } from "../components/ui.jsx";
 import { LS, SRC, today, dmy, short, info, status, isOpen, wa, when, calc } from "../lib/core.js";
-import { newLead, openQ, openP, openL, deleteJob } from "../store/actions.jsx";
+import { newLead, openQ, openP, openL, deleteJob, wonLead } from "../store/actions.jsx";
+import { winRate } from "../lib/biz.js";
+import { Stat } from "../components/kit.jsx";
 import { DeleteButton } from "../components/Sheet.jsx";
 import { Docs } from "../components/Docs.jsx";
 
@@ -30,14 +32,15 @@ function LeadCards() {
 
 export function LeadList() {
   const { jobs } = useStore();
-  const n = jobs.filter(isOpen).length, won = jobs.filter((j) => j.stage >= 4).length, lost = jobs.filter((j) => j.lost && j.stage < 4).length;
+  const n = jobs.filter(isOpen).length, due = jobs.filter((j) => isOpen(j) && info(j).next && info(j).next <= today()).length, w = winRate();
+  const pick = (v) => { ui.lf = v; commit(); };
   return <>
     <div className="row"><H2 style={{ margin: 0 }}>Leads</H2><button className="p" onClick={newLead}>+ New lead</button></div>
-    <div className="funnel" style={{ gridTemplateColumns: "repeat(3,1fr)", marginTop: 12 }}>
-      <div className="card tile"><small>Open</small><b>{n}</b></div>
-      <div className="card tile"><small>Won</small><b>{won}</b></div>
-      <div className="card tile"><small>Win rate</small><b>{won + lost ? Math.round((won / (won + lost)) * 100) + "%" : "–"}</b></div>
-    </div>
+    <section className="k-box" style={{ marginTop: 12 }}><div className="k-grid" style={{ margin: 0 }}>
+      <Stat n={n} t="Open leads" on={ui.lf == "Open"} onClick={() => pick("Open")} />
+      <Stat n={due} t="To call back" bad={due > 0} on={ui.lf == "Due today"} onClick={() => pick("Due today")} />
+      <Stat n={w.r == null ? "–" : w.r + "%"} t={w.n ? `Win rate, ${w.w} won of ${w.n}` : "Win rate"} on={ui.lf == "Won"} onClick={() => pick("Won")} />
+    </div></section>
     <input type="search" aria-label="Search leads" placeholder="Search name, number, area or source" value={ui.find} style={{ width: "100%" }} onChange={(e) => { ui.find = e.target.value; commit(); }} />
     <div className="seg">{["Open", "Due today", "Won", "Lost", "All"].map((v) => <button key={v} className={ui.lf == v ? "on" : ""} onClick={() => { ui.lf = v; commit(); }}>{v}</button>)}</div>
     <div className="chips" style={{ paddingTop: 0 }}>{["All", "Residential", "Commercial"].map((v) => <Chip key={v} on={ui.lt == v} onClick={() => { ui.lt = v; commit(); }}>{v == "All" ? "All spaces" : v}</Chip>)}</div>
@@ -50,10 +53,10 @@ function edit(i, k, v) { const j = db.jobs[i]; if (k == "name" || k == "phone") 
 function setStatus(i, s) {
   const j = db.jobs[i];
   if (j.stage >= 4) { if (s != "Won") toast("Already won. Manage it under Projects"); return; }
-  if (["Quoted", "Negotiation", "Won"].includes(s) && !(j.q && calc(j.q).t > 0)) { toast("Create the quotation first"); return; }
+  if (s == "Won") { wonLead(i); return; }
+  if (["Quoted", "Negotiation"].includes(s) && !(j.q && calc(j.q).t > 0)) { toast("Create the quotation first"); return; }
   j.lost = s == "Lost";
-  if (s == "Won") { j.stage = 4; info(j).next = ""; party(); }
-  else if (s != "Lost") { j.nego = s == "Negotiation"; j.stage = s == "Negotiation" ? 3 : LS.indexOf(s); }
+  if (s != "Lost") { j.nego = s == "Negotiation"; j.stage = s == "Negotiation" ? 3 : LS.indexOf(s); }
   toast("Status: " + s); commit();
 }
 
@@ -78,7 +81,7 @@ export function LeadDetail() {
     <p>{j.phone ? <><a className="btn" href={`tel:${j.phone}`}>Call {j.phone}</a> <a className="btn" href={`https://wa.me/${wa(j.phone)}`} target="_blank" rel="noopener">WhatsApp</a></> : <small>Add a phone number below to call or WhatsApp.</small>}</p>
     <H2>Status</H2>
     <div className="chips" style={{ flexWrap: "wrap", padding: 0 }}>{LS.map((s) => <Chip key={s} on={status(j) == s} onClick={() => setStatus(i, s)}>{s}</Chip>)}</div>
-    <p><button className="p" onClick={() => openQ(i)}>{j.q ? "Open quotation" : "Create quotation"}</button>{j.stage >= 4 && <> <button onClick={() => openP(i)}>Open project</button></>}</p>
+    <p><button className="p" onClick={() => openQ(i)}>{j.q ? "Open quotation" : "Create quotation"}</button>{j.stage >= 4 ? <> <button onClick={() => openP(i)}>Open project</button></> : <> <button onClick={() => wonLead(i)}>Make this a client</button></>}</p>
     {isOpen(j) && <>
       <H2>Next follow-up</H2>
       <div className="card">

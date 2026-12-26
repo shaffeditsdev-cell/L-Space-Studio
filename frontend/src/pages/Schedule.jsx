@@ -1,14 +1,16 @@
 import { useEffect, useRef } from "react";
-import { useParams, Navigate } from "react-router-dom";
+import { useParams, useSearchParams, Navigate } from "react-router-dom";
 import { PDFDocument } from "pdf-lib";
 import { db, ui, useStore, commit, refresh } from "../store/db.js";
 import { go } from "../lib/nav.js";
 import { toast, saveFile, logoImg } from "../lib/fx.js";
 import { H2, Ico, In, DateIn } from "../components/ui.jsx";
 import { showImg, confirmDelete, DeleteButton } from "../components/Sheet.jsx";
-import { dmy, today, short, inRs } from "../lib/core.js";
+import { dmy, today, short, inRs, titleOf } from "../lib/core.js";
 import { dnum, dstr, dshort, overall, finished, okDate, normalise, phases, payPlan, drawSch } from "../lib/schedule.js";
 import { schIcons, ICON_NAMES } from "../lib/icons.js";
+import { ShareBox } from "../components/Share.jsx";
+import { GROUPS, typeOf, whoOf } from "../lib/biz.js";
 import { newSch, openSch, later } from "../store/actions.jsx";
 import { offerUndo } from "../lib/undo.js";
 import { Docs } from "../components/Docs.jsx";
@@ -195,7 +197,7 @@ function dragWork(ev, s) {
 
 export function ScheduleDetail() {
   const { jobs } = useStore();
-  const sj = +useParams().id, j = jobs[sj];
+  const sj = +useParams().id, fromP = useSearchParams()[0].has("p"), j = jobs[sj];
   const list = useRef();
   useEffect(() => { if (!(logoImg.complete && logoImg.naturalWidth)) { const f = () => refresh(); logoImg.addEventListener("load", f); return () => logoImg.removeEventListener("load", f); } }, []);
   if (!j?.sch) return <Navigate to="/schedule" replace />;
@@ -207,6 +209,7 @@ export function ScheduleDetail() {
     const t = s.tasks[i];
     if (k == "done") t.done = Math.max(0, Math.min(100, +v || 0));
     else if (k == "name") t.name = v;
+    else if (k == "who") t.who = v;
     else if (okDate(v)) { t[k] = v; if (t.from > t.to) t[k == "from" ? "to" : "from"] = v; }
     normalise(s); commit();
   };
@@ -219,9 +222,10 @@ export function ScheduleDetail() {
   };
   const chart = drawSch(j).toDataURL("image/png");
   return <>
-    <button onClick={() => { ui.sday = null; go("/schedule"); }}>← All schedules</button>
+    <button onClick={() => { ui.sday = null; go(fromP ? "/projects/" + sj : "/schedule"); }}>← {fromP ? titleOf(j) : "All schedules"}</button>
     <H2 text={short(j.name)}>{short(j.name)} <small>{j.place}</small></H2>
     <div className="card"><small>Project dates, taken from your works</small><b className="n" id="schrange" style={{ fontSize: 20 }}>{dmy(s.start)} to {dmy(s.end)}</b></div>
+    <ShareBox j={j} kind="schedule" />
     <CopyCard j={j} sj={sj} />
     <PhaseCard s={s} j={j} />
     <PayCard j={j} />
@@ -256,6 +260,7 @@ export function ScheduleDetail() {
           <label>Completed % · <span className="days">{dnum(t.to) - dnum(t.from) + 1} days</span><In type="number" min="0" max="100" step="5" value={t.done} onCommit={(v) => setTask(i, "done", v)} /></label>
           <label><span className="lab"><Ico n={icons[i]} />Icon</span><select value={t.ic || ""} onChange={(e) => { t.ic = e.target.value; applySch(s, "Icon updated"); }}><option value="">Automatic</option>{Object.entries(ICON_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         </div>
+        <label>Given to<select value={whoOf(t)} onChange={(e) => setTask(i, "who", e.target.value)}><option value="">Not given yet</option>{GROUPS.map(([g, n]) => <optgroup key={g} label={n}>{db.team.filter((p) => typeOf(p) == g).map((p) => <option key={p.id || p.n} value={p.n}>{short(p.n)}{p.r ? ", " + p.r : ""}</option>)}</optgroup>)}</select></label>
       </div>)}
     </div>
     <button onClick={() => { s.tasks.push({ name: "New work", from: s.end, to: s.end, done: 0 }); applySch(s, "Work added at the bottom"); }}>+ Add work</button> <button className="p" onClick={() => applySch(s)}>Update chart</button>

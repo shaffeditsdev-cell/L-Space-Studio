@@ -5,7 +5,9 @@ import { useSyncExternalStore } from "react";
 import { ITEMS, today, info, live, todo, FEE_PCT, HSN } from "../lib/core.js";
 import { seedLib } from "../lib/catalog.js";
 
-export const db = { jobs: [], bills: [], lib: {}, vendors: [], team: [], decks: [], clients: [] };
+/** Office record: monthly pay and costs (rec), one-off costs, the history of deletions and changes, and the last closed month. */
+function newOffice() { return { rec: [], costs: [], hist: [], lock: "" }; }
+export const db = { jobs: [], bills: [], lib: {}, vendors: [], team: [], decks: [], clients: [], office: newOffice() };
 
 /** Screen state that the original kept in module variables (filters, open panels, scan queue...). */
 export const ui = {
@@ -14,6 +16,8 @@ export const ui = {
   mode: "Edit", open: "", laid: [0, 5, 10],
   queue: [], sday: null, copyFrom: "", copyStart: "", deckPages: null,
   shown: 0, shareClient: "",
+  ot: "Today", oper: 30, ow: "Finished", oday: "", tper: "All time", twho: "", tfrom: "", tto: "", tf: "All", // Overview and Team
+  bz: { per: "1", m: "", span: "Months" }, // Business period
 };
 
 let version = 0;
@@ -50,7 +54,7 @@ function normalise() {
 /** The document sent to the server. Unsaved local image URLs are dropped, as before. */
 export function snapshot() {
   normalise();
-  return JSON.parse(JSON.stringify({ jobs: db.jobs, bills: db.bills, lib: db.lib, vendors: db.vendors, team: db.team, decks: db.decks, clients: db.clients }, (k, v) => (k == "img" && String(v).startsWith("blob:") ? "" : v)));
+  return JSON.parse(JSON.stringify({ jobs: db.jobs, bills: db.bills, lib: db.lib, vendors: db.vendors, team: db.team, decks: db.decks, clients: db.clients, office: db.office }, (k, v) => (k == "img" && String(v).startsWith("blob:") ? "" : v)));
 }
 
 export function persist() {
@@ -60,7 +64,7 @@ export function persist() {
 
 /** Replaces all data in place with a document from the server. */
 export function loadDoc(d) {
-  Object.assign(db, { jobs: d.jobs, bills: d.bills, lib: d.lib, vendors: d.vendors, team: d.team, decks: d.decks || [], clients: d.clients || [] });
+  Object.assign(db, { jobs: d.jobs, bills: d.bills, lib: d.lib, vendors: d.vendors, team: d.team, decks: d.decks || [], clients: d.clients || [], office: { ...newOffice(), ...(d.office || {}) } });
   seedLib();
 }
 
