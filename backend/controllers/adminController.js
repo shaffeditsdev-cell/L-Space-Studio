@@ -6,7 +6,7 @@ import { isKind, copyStates, copiesOf, shareCopy, stopCopy, firstCopies } from "
 import { SHARE_KEYS } from "../lib/users.js";
 import { viewFor, sendFile } from "./clientController.js";
 import { allShares, addShare, removeShare, sniff } from "../lib/shares.js";
-import { openToClients, defaultShare, syncProfileLogin } from "../lib/clientAccess.js";
+import { openToClients, defaultShare, syncProfileLogin, personLogin } from "../lib/clientAccess.js";
 import { forClient, addAnnouncement, removeAnnouncement, removeForClient } from "../lib/announcements.js";
 
 export function listUsers(req, res) {
@@ -75,11 +75,12 @@ export async function share(req, res, next) {
   } catch (e) { next(e); }
 }
 
-/** POST /api/admin/client-login { client, was }: after a client profile is saved, makes its email able to sign in. */
+/** POST /api/admin/client-login { client, was } or { client, person }: after a client profile is saved, makes its email able to sign in. */
 export async function profileLogin(req, res, next) {
   try {
-    const { client, was } = req.body || {};
+    const { client, was, person } = req.body || {};
     if (typeof client !== "string") return res.status(400).json({ error: "Pick a client", code: "bad_request" });
+    if (typeof person === "string") return res.json({ user: publicUser(await personLogin(client, person)) });
     res.json({ user: publicUser(await syncProfileLogin(client, typeof was === "string" ? was : "")) });
   } catch (e) { next(e); }
 }

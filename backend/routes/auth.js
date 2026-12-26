@@ -1,8 +1,9 @@
 import { Router } from "express";
-import { staffLogin, clientLogin, setupStatus, setupAdmin, logout, me, changePassword, googleConfig, clientGoogle } from "../controllers/authController.js";
+import { startLogin, staffLogin, clientLogin, setupStatus, setupAdmin, logout, me, changePassword, googleConfig, clientGoogle } from "../controllers/authController.js";
 import { requireRole } from "../middleware/auth.js";
 
 const r = Router();
+r.post("/start", startLogin);          // the one sign-in page: clients go in, others are asked for a password
 r.post("/staff/login", staffLogin);   // admin + team only
 r.post("/client/login", clientLogin); // clients only, by email
 r.get("/google/config", googleConfig);       // public Google client id, or null when Google sign-in is off

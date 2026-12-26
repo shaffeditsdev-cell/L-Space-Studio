@@ -22,10 +22,13 @@ export const findByGoogleSub = (sub) => (sub ? allUsers().find((u) => u.googleSu
 /** Connects a Google account (its stable "sub" id) to an existing client account. */
 export function linkGoogle(id, sub) { const u = findById(id); if (u) { u.googleSub = sub; store.save(); } return u; }
 
+/** Remembers the day of the last sign-in (one save a day at most). */
+export function touchLogin(u) { const d = new Date().toLocaleDateString("en-CA"); if (u.lastLogin !== d) { u.lastLogin = d; store.save(); } }
+
 /** What may leave the server about a user. Never the hash. */
 export function publicUser(u) {
   if (!u) return null;
-  const out = { id: u.id, role: u.role, email: u.email, name: u.name, active: u.active !== false, createdAt: u.createdAt, google: !!u.googleSub, hasPassword: !!u.hash, mustChange: u.role !== "client" && !!u.mustChange };
+  const out = { id: u.id, role: u.role, email: u.email, name: u.name, active: u.active !== false, createdAt: u.createdAt, google: !!u.googleSub, hasPassword: !!u.hash, mustChange: u.role !== "client" && !!u.mustChange, lastLogin: u.lastLogin || "" };
   if (u.role === "team") out.member = u.member || u.name;
   if (u.role === "client") { out.jobIds = [...(u.jobIds || [])]; out.selfSignup = !!u.selfSignup; out.share = cleanShare(u.share, u.jobIds || []); }
   return out;

@@ -1,42 +1,58 @@
-// Two separate sign-in screens. Neither mentions or links to the other.
-// Staff sign in with a password. Clients need only their email, once the studio has added them.
-import { useEffect, useState } from "react";
+// The one sign-in page, for everyone. Email first: a client goes straight in, anyone else is asked for a password.
+// The account's role then decides which side opens. There is no sign-up: the studio adds people.
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { signIn, setupStatus, setupAdmin } from "../lib/auth.js";
+import { signIn, startSignIn, setupStatus, setupAdmin } from "../lib/auth.js";
 import { logoUrl } from "../lib/fx.js";
 import { useTheme } from "../lib/theme.jsx";
 import PasswordInput from "../components/PasswordInput.jsx";
 
-function Card({ intro, title, children }) {
+function Card({ title, sub, children }) {
   useTheme("auth");
-  useEffect(() => { document.title = title + " · LSPACE Studio"; }, [title]);
-  return <main className="auth">
+  useEffect(() => { document.title = title + " · LSPACE"; }, [title]);
+  return <main className="auth door">
+    <div className="door-brand"><img src={logoUrl} alt="" width="56" height="56" /><b>LSPACE</b><span>Project portal</span></div>
     <div className="card">
-      <header><img src={logoUrl} alt="L-Space" width="52" height="52" /><div><h1>LSPACE Studio</h1><small>{intro}</small></div></header>
-      <h2 style={{ marginTop: 6 }}>{title}</h2>
+      <h1>{title}</h1>
+      {sub && <p className="m">{sub}</p>}
       {children}
     </div>
   </main>;
 }
 
-function SignInForm({ kind, after }) {
-  const navigate = useNavigate(), staff = kind === "staff";
+function SignInForm({ email, setEmail, asked, setAsked }) {
+  const navigate = useNavigate(), form = useRef(null);
   const [params] = useSearchParams();
   const [err, setErr] = useState(params.get("expired") ? "Your session ended. Please sign in again." : "");
   const [busy, setBusy] = useState(false);
+  useEffect(() => { form.current?.elements[asked ? "password" : "email"]?.focus(); }, [asked]);
   async function submit(e) {
     e.preventDefault();
-    const f = new FormData(e.target);
+    const f = new FormData(e.target), mail = String(f.get("email")).trim();
     setBusy(true); setErr("");
-    try { await signIn(kind, String(f.get("email")), staff ? String(f.get("password")) : undefined); navigate(after, { replace: true }); }
-    catch (x) { setErr(x.message); setBusy(false); const box = staff ? e.target.password : e.target.email; if (staff) box.value = ""; box.focus(); }
+    try {
+      if (asked) { await signIn("staff", mail, String(f.get("password"))); navigate("/", { replace: true }); }
+      else if (await startSignIn(mail)) navigate("/client/dashboard", { replace: true });
+      else { setEmail(mail); setAsked(true); setBusy(false); }
+    } catch (x) {
+      setErr(x.message); setBusy(false);
+      const box = form.current?.elements[asked ? "password" : "email"];
+      if (box) { if (asked) box.value = ""; box.focus(); }
+    }
   }
-  return <form onSubmit={submit}>
-    <label>Email<input name="email" type="email" autoComplete={staff ? "username" : "email"} required autoFocus maxLength={200} /></label>
-    {staff ? <label>Password<PasswordInput name="password" autoComplete="current-password" required maxLength={200} /></label> : <p className="m">Use the email you gave the LSPACE team. No password is needed.</p>}
+  const back = () => { setErr(""); setAsked(false); };
+  return <form onSubmit={submit} ref={form}>
+    {asked
+      ? <>
+        <p className="door-mail"><b>{email}</b><button type="button" className="linkish" onClick={back}>Use a different email</button></p>
+        <input type="hidden" name="email" value={email} />
+        <label>Password<PasswordInput name="password" autoComplete="current-password" required maxLength={200} /></label>
+      </>
+      : <label>Email<input name="email" type="email" autoComplete="username" placeholder="you@example.com" autoCapitalize="none" spellCheck={false} required maxLength={200} defaultValue={email} /></label>}
     {err && <p className="warn" role="alert">{err}</p>}
-    <p><button className="p" disabled={busy} style={{ width: "100%" }}>{busy ? "Signing in…" : "Sign in"}</button></p>
-    {staff && <Forgot />}
+    <p><button className="p" disabled={busy}>{busy ? "One moment…" : asked ? "Sign in" : "Continue"}</button></p>
+    {asked ? <><Forgot /><p className="m">Are you a client? You don't need a password. Check the spelling of your email, or ask LSPACE to add it.</p></>
+      : <p className="m">New client? LSPACE adds you first. Use the email you gave them.</p>}
   </form>;
 }
 
@@ -73,19 +89,17 @@ function CreateAdminForm({ tokenRequired }) {
   </form>;
 }
 
-export function StaffLogin() {
+export function Login() {
   const [setup, setSetup] = useState(null), [create, setCreate] = useState(false);
+  const [email, setEmail] = useState(""), [asked, setAsked] = useState(false);
   useEffect(() => { setupStatus().then((s) => { setSetup(s); setCreate(!!s.needed); }); }, []);
-  if (!setup) return <Card intro="Team workspace" title="Studio sign in"><p className="m pulse">Loading…</p></Card>;
-  return <Card intro="Team workspace" title={create ? "Create admin account" : "Studio sign in"}>
-    {create ? <CreateAdminForm key="c" tokenRequired={setup.tokenRequired} /> : <SignInForm key="s" kind="staff" after="/" />}
-    {setup.needed && <p className="m" style={{ textAlign: "center", marginBottom: 0 }}>
+  if (!setup) return <Card title="Welcome"><p className="m pulse">Loading…</p></Card>;
+  const title = create ? "Create admin account" : asked ? "Enter your password" : "Welcome";
+  return <Card title={title} sub={create || asked ? "" : "Enter your email to sign in."}>
+    {create ? <CreateAdminForm key="c" tokenRequired={setup.tokenRequired} /> : <SignInForm key="s" {...{ email, setEmail, asked, setAsked }} />}
+    {setup.needed && <p className="m">
       {create ? "Already set up? " : "No admin account yet? "}
       <button type="button" onClick={() => setCreate(!create)}>{create ? "Sign in" : "Create account"}</button>
     </p>}
   </Card>;
-}
-
-export function ClientLogin() {
-  return <Card intro="Your project, designs and invoices" title="Client portal"><SignInForm kind="client" after="/client/dashboard" /></Card>;
 }

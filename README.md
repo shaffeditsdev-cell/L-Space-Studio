@@ -26,7 +26,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173/studio-login. On a fresh install it shows **Create admin account**: fill it in once and you are signed in as the admin. After that the option disappears, and team logins are added by the admin in Team › Logins. (You can also run `npm run create-admin` in `backend` instead.) On a public server, set `SETUP_TOKEN` in `.env` first, so the form also asks for that code and nobody else can claim the admin account. Vite forwards `/api` and `/uploads` to the API on port 5000.
+Then open http://localhost:5173/login. On a fresh install it shows **Create admin account**: fill it in once and you are signed in as the admin. After that the option disappears, and team logins are added by the admin in Team › Logins. (You can also run `npm run create-admin` in `backend` instead.) On a public server, set `SETUP_TOKEN` in `.env` first, so the form also asks for that code and nobody else can claim the admin account. Vite forwards `/api` and `/uploads` to the API on port 5000.
 
 The first time the admin signs in, any data the old app saved in that browser (`localStorage`) is uploaded to the server. If there is none, the sample data is used. After that the server holds the only copy, so back up `backend/data/`.
 
@@ -69,12 +69,12 @@ When `frontend/dist` exists, the API also serves the app on http://localhost:500
 
 | Who | Signs in at | Sees |
 |---|---|---|
-| Admin (one) | `/studio-login` | The full studio app, plus **Team › Logins** to manage team and client logins |
-| Team (up to 3) | `/studio-login` | Only the projects they are assigned to (Project › Access) or have a task on: tasks, work schedule and site diary. No money, leads or billing. They can tick their own tasks and add diary notes |
-| Client | `/client`, with their email only | A client version of the studio dashboard (same look, dock and cards) at `/client/dashboard`: Home, Quotations, Invoices, Schedule, Designs. It starts empty and shows only what the admin shares with that account |
+| Admin | `/login`, with email and password | The full studio app, plus **Team › Logins** to manage team and client logins |
+| Team (up to 3) | `/login`, with email and password | Only the projects they are assigned to (Project › Access) or have a task on: tasks, work schedule and site diary. No money, leads or billing. They can tick their own tasks and add diary notes |
+| Client | `/login`, with their email only | A client version of the studio dashboard (same look, dock and cards) at `/client/dashboard`: Home, Quotations, Invoices, Schedule, Designs. It starts empty and shows only what the admin shares with that account |
 
-- `/studio-login` is not linked from anywhere. A signed-in client who opens it gets a plain 404. Staff who open `/client` are sent to their workspace. Signed-out visitors to studio pages are sent to the client sign-in.
-- Clients sign in at `/client` with the email on their profile (Clients); there is no password, so anyone who knows that email can open that client's read-only portal. Their projects are linked by themselves with every category on, but a quotation, invoice or schedule appears only after the admin presses **Share with client**, as a fixed copy that later edits do not change until **Share update**. Hide parts in Team › Sharing.
+- `/login` is the one sign-in page: email first, then a password for everyone who is not a client (staff and unknown emails get the same answer). `/studio-login` and `/client` still open it. A signed-in client who opens it gets a plain 404. Staff who open `/client` are sent to their workspace. Signed-out visitors are sent to `/login`.
+- Clients sign in with the email on their profile (Clients), and **+ Add person** there lets more people in with their own email; there is no password, so anyone who knows that email can open that client's read-only portal. Their projects are linked by themselves with every category on, but a quotation, invoice or schedule appears only after the admin presses **Share with client**, as a fixed copy that later edits do not change until **Share update**. Hide parts in Team › Sharing.
 - **Team › Sharing** (admin): pick a client, share projects, and switch each category on or off per project: project progress, designs and files, quotation, invoice, payment information, updates and announcements, tasks, work schedule. A newly shared project starts with every category on; quotations, invoices and schedules still wait for **Share with client**. Changes are saved on the server and appear on the client's devices within about 20 seconds. Unsharing removes the item from their dashboard. You can also attach PDFs and images to a project and post announcements to one client, either general or about one project (shown when that project's Updates are on). Clients can only read; they cannot change anything.
 - The admin creates team logins (picked from Team, which is how tasks are matched to them) and client logins (linked to one or more projects), and gives each person a starting password privately. Anyone can change their own password from the header.
 - Site diary: an update added on a project page can be marked **Client sees**. It appears on the dashboard of clients who have that project's Updates switched on. Conversation notes from the lead page, and diary notes written before this change, stay internal until shared.
@@ -102,7 +102,7 @@ Each section has a **Documents** box with an **Upload PDF** button. You can pick
 - Every `/api` route checks the session and the role on the server (`backend/middleware/auth.js`). Hiding screens in the frontend is only for convenience.
 - Passwords are hashed with scrypt and a per-password salt, minimum 8 characters. A wrong email and a wrong password get the same answer in the same time, and repeated failures are rate limited.
 - Sessions use a random 256-bit token in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` in production). The server stores only its SHA-256 hash. Sessions last 12 hours for staff and 7 days for clients, and end at once when the password changes or the account is disabled or removed.
-- There are separate sign-in endpoints: `/api/auth/staff/login` accepts only admin and team accounts, and `/api/auth/client/login` accepts only client accounts.
+- `/api/auth/start` takes an email and signs in clients only. There are also separate sign-in endpoints: `/api/auth/staff/login` accepts only admin and team accounts, and `/api/auth/client/login` accepts only client accounts.
 - Data isolation: the team and client APIs return views the server builds from that account's own projects. For clients, each category is added only when its switch is on for that client and project; anything hidden is never sent. Clients never receive internal fields such as costs, vendor bills, measurements, quotation history, private notes or other clients' data. Shared files are stored outside any public folder and served only to clients whose project and Designs switch allow it. Bill photos (`/uploads`) are staff only.
 - Writes must come from the app's own origin (a CSRF check on top of `SameSite`).
 
@@ -146,7 +146,7 @@ backend/
 
 | URL | Screen |
 |---|---|
-| `/studio-login` | Staff sign-in (admin, team) |
+| `/login` | The one sign-in page (also at `/studio-login` and `/client`) |
 | `/client`, `/client/dashboard`, `/client/projects(/:id)`, `/client/designs`, `/client/billing`, `/client/updates`, `/client/schedule` | Client sign-in and client dashboard |
 | `/` | Home (admin) or My work (team) |
 | `/leads`, `/leads/:id` | Leads list and lead detail |
