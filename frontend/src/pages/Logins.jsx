@@ -97,6 +97,14 @@ async function profileAccess(u, on) {
   commit(); await saveNow();
 }
 
+/** Removing a login: its email also leaves the clients' extra people, or it could sign in again from there. */
+async function forgetPerson(u) {
+  const l = db.clients.filter((c) => (c.people || []).some((p) => String(p.email || "").trim().toLowerCase() === u.email));
+  if (!l.length) return;
+  l.forEach((c) => { c.people = c.people.filter((p) => String(p.email || "").trim().toLowerCase() !== u.email); });
+  commit(); await saveNow();
+}
+
 function newTeam() {
   openSheet(function TeamLogin() {
     return <Sheet title="New team login" onSave={(d) => saveLogin(null, { role: "team", ...d }).then((u) => () => showSaved(u, d.password))}>
@@ -150,7 +158,7 @@ function Row({ u, sub, extra }) {
       {extra}
       {u.role === "client" ? <button onClick={() => showAccess(u)} disabled={!u.active}>Login link</button> : <button onClick={() => resetPassword(u)}>Password</button>}
       <button onClick={() => act(async () => { if (u.role === "client") await profileAccess(u, !u.active); await saveLogin(u.id, { active: !u.active }); }, u.active ? "Disabled and signed out" : "Enabled")}>{u.active ? "Disable" : "Enable"}</button>
-      <button onClick={() => confirm(`Remove the login for ${u.name}? They will be signed out.`) && act(async () => { if (u.role === "client") await profileAccess(u, false); await removeLogin(u.id); }, "Login removed")}>Remove</button>
+      <button onClick={() => confirm(`Remove the login for ${u.name}? They will be signed out.`) && act(async () => { if (u.role === "client") { await profileAccess(u, false); await forgetPerson(u); } await removeLogin(u.id); }, "Login removed")}>Remove</button>
     </span>
   </div>;
 }
