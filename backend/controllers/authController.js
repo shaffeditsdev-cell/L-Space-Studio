@@ -3,7 +3,7 @@
 // unknown account otherwise. Staff need a password; clients only their email.
 import crypto from "node:crypto";
 import { OAuth2Client } from "google-auth-library";
-import { findByEmail, findByGoogleSub, linkGoogle, normEmail, publicUser, updateUser, createUser, allUsers, STAFF } from "../lib/users.js";
+import { findByEmail, findByGoogleSub, linkGoogle, normEmail, publicUser, updateUser, createUser, allUsers, touchLogin, STAFF } from "../lib/users.js";
 import { clientByEmail } from "../lib/clientAccess.js";
 import { verifyPassword, burnTime } from "../lib/passwords.js";
 import { createSession, destroySession, destroyUserSessions } from "../lib/sessions.js";
@@ -30,7 +30,8 @@ export async function staffLogin(req, res, next) {
 }
 
 function signInAs(req, res, u, key) {
-  loginLimit.clear(key);
+  loginLimit.clear(key); loginLimit.clear("start:" + normEmail(u.email));
+  touchLogin(u);
   destroySession(sessionToken(req)); // never reuse a session id from before sign-in
   const { token, maxAge } = createSession(u);
   setSessionCookie(res, token, maxAge);
@@ -54,6 +55,24 @@ export async function clientLogin(req, res, next) {
       return res.status(401).json({ error: "This email is not set up for the client portal. Check the spelling, or ask the LSPACE team to add it.", code: "bad_credentials" });
     }
     signInAs(req, res, u, "client:" + key);
+  } catch (e) { next(e); }
+}
+
+/**
+ * The one sign-in page: step 1, the email. A client goes straight in; everyone else, staff or unknown, gets the same
+ * answer (ask for the password), so the page never says which emails are staff. Every email that is not a client's
+ * counts towards its own limit, kept apart from the password limit so the office is not locked out by signing in.
+ */
+export async function startLogin(req, res, next) {
+  try {
+    const { email } = req.body || {};
+    if (typeof email !== "string" || !email.trim() || email.length > 200) return res.status(400).json({ error: "Enter your email", code: "bad_request" });
+    const key = normEmail(email), step = "start:" + key, from = "start:" + req.ip;
+    if (loginLimit.blocked(from, step)) return res.status(429).json({ error: "Too many attempts. Try again in 15 minutes.", code: "rate_limited" });
+    const u = await clientByEmail(key);
+    if (u && u.active !== false) return signInAs(req, res, u, step);
+    loginLimit.fail(from, step);
+    res.json({ next: "password" });
   } catch (e) { next(e); }
 }
 

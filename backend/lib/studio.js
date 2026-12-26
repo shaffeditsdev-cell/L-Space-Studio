@@ -135,7 +135,8 @@ const PROFILE_FIELDS = ["name", "logo", "contact", "phone", "email", "address", 
 export function clientProfile(u) {
   const mail = String(u.email || "").trim().toLowerCase();
   const list = store.get().data?.clients || [];
-  const c = list.find((x) => x && String(x.login || "").trim().toLowerCase() === mail) || list.find((x) => x && !x.login && String(x.email || "").trim().toLowerCase() === mail);
+  const c = list.find((x) => x && String(x.login || "").trim().toLowerCase() === mail) || list.find((x) => x && !x.login && String(x.email || "").trim().toLowerCase() === mail)
+    || list.find((x) => x && Array.isArray(x.people) && x.people.some((p) => p && String(p.email || "").trim().toLowerCase() === mail));
   if (!c) return null;
   const out = {};
   for (const k of PROFILE_FIELDS) if (typeof c[k] === "string" && c[k]) out[k] = k === "logo" && !/^data:image\/(png|jpeg|webp);base64,/.test(c[k]) ? undefined : c[k];

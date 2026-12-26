@@ -1,5 +1,6 @@
 // Clients (admin): one profile per client — name, logo and contact details. A project belongs to a profile by clientId
-// (older ones by the client's name). The profile's email is all the client needs to sign in at /client.
+// (older ones by the client's name). The profile's email is all the client needs to sign in; c.people holds more people
+// who may sign in for the same client, each with their own email.
 import { useState } from "react";
 import { useParams, Navigate } from "react-router-dom";
 import { db, useStore, commit, newRefId } from "../store/db.js";
@@ -9,13 +10,13 @@ import { key, clientOf, projectsOf, mailOf } from "../lib/clients.js";
 import { toast } from "../lib/fx.js";
 import { rs, short, sum, dueIn, totals, creditOf, titleOf, info, status, isProject } from "../lib/core.js";
 import { go } from "../lib/nav.js";
-import { count } from "../lib/biz.js";
+import { count, longDay } from "../lib/biz.js";
 import { newProject, addProject } from "../store/actions.jsx";
 import { H2 } from "../components/ui.jsx";
 import { ProjectCard } from "./Projects.jsx";
 import { openSharing } from "./Sharing.jsx";
 import { newClient, showAccess } from "./Logins.jsx";
-import { useLogins, loadLogins } from "../lib/logins.js";
+import { useLogins, loadLogins, removeLogin } from "../lib/logins.js";
 import { openSheet, closeSheet } from "../components/Sheet.jsx";
 
 const FIELDS = [
@@ -71,7 +72,7 @@ function ClientSheet({ id, seed }) {
     rec.gstin = rec.gstin.toUpperCase();
     const staff = users.find((u) => u.role !== "client" && u.email === mailOf(rec));
     if (staff) { setErr("That email belongs to a studio login. Use another email for the client."); return; }
-    if (mailOf(rec) && db.clients.some((x) => x.id !== id && mailOf(x) === mailOf(rec))) { setErr("Another client already uses this email. Each client needs their own."); return; }
+    if (mailOf(rec) && db.clients.some((x) => (x.id !== id && mailOf(x) === mailOf(rec)) || (x.people || []).some((p) => p.email === mailOf(rec)))) { setErr("Another client already uses this email. Each client needs their own."); return; }
     const was = old ? mailOf(old) : "";
     if (old) projectsOf(old).forEach(({ j }) => { j.clientId = old.id; }); // the projects stay with the client when the name changes
     const c = old || { id: newRefId("cl"), created: new Date().toISOString().slice(0, 10) };
@@ -104,7 +105,7 @@ function ClientSheet({ id, seed }) {
       <label>Client name *<input name="name" defaultValue={v.name || ""} required maxLength={120} autoFocus={!old} /></label>
       <div className="grid">{FIELDS.map(([k, l, t]) => <label key={k}>{l}<input name={k} type={t || "text"} defaultValue={v[k] || ""} maxLength={k === "address" ? 300 : 120} /></label>)}</div>
       {separate && <label>Sign-in email, if not the one above<input name="login" type="email" defaultValue={v.login} maxLength={120} /></label>}
-      <label className="line check"><input type="checkbox" name="access" defaultChecked={!v.noLogin} /><span>Client can sign in with this email<small> At {location.host}/client, no password. They see their own projects.</small></span></label>
+      <label className="line check"><input type="checkbox" name="access" defaultChecked={!v.noLogin} /><span>Client can sign in with this email<small> At {location.host}/login, no password. They see their own projects.</small></span></label>
       <label>Project<select name="project" value={proj} onChange={(e) => setProj(e.target.value)}>
         <option value="">{old ? "No change" : seed && byName(seed.name).length ? "Their current projects" : "No project yet"}</option>
         <option value="new">{old ? "+ Start another project" : "+ Start a new project"}</option>
@@ -128,6 +129,61 @@ function everyone() {
 }
 const urlOf = (c) => "/clients/" + encodeURIComponent(c.id || c.name);
 const edit = (c) => openClient(c.loose ? null : c.id, c);
+
+const say = (e) => toast(e.message);
+/** Lets one more person (family, a partner, their accountant) sign in for this client. */
+function addPerson(c) {
+  openSheet(function AddPerson() {
+    const [err, setErr] = useState(""), [busy, setBusy] = useState(false), users = useLogins().users || [];
+    async function save(e) {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target)), p = { name: f.name.trim(), email: f.email.trim().toLowerCase(), phone: f.phone.trim() };
+      if (!p.name) { setErr("Enter their name"); return; }
+      if (users.some((u) => u.email === p.email) || db.clients.some((x) => mailOf(x) === p.email || (x.people || []).some((y) => y.email === p.email))) { setErr("That email already has a login. Give each person their own email."); return; }
+      document.activeElement?.blur(); setBusy(true); setErr(""); // blur: puts the Speak button away
+      c.people = [...(c.people || []), p]; commit();
+      try { await invite(c, p); }
+      catch (x) { c.people = c.people.filter((y) => y !== p); commit(); setErr(x.message); setBusy(false); }
+    }
+    return <>
+      <h2 style={{ marginTop: 0 }}>Add person</h2>
+      <p className="m">They will see the same shared items as {c.name}. Give each person their own email.</p>
+      <form onSubmit={save}>
+        <label>Name<input name="name" required maxLength={80} autoFocus /></label>
+        <label>Email<input name="email" type="email" required maxLength={120} autoComplete="off" autoCapitalize="none" /></label>
+        <label>Phone (optional)<input name="phone" type="tel" maxLength={30} /></label>
+        {err && <p className="warn" role="alert">{err}</p>}
+        <p className="row"><button type="button" onClick={closeSheet}>Cancel</button><button className="p" disabled={busy}>Add and invite</button></p>
+      </form>
+    </>;
+  }, "Add person");
+}
+/** Makes sure the person can sign in, then shows the message to send them. p: one of c.people, or none for the client. */
+async function invite(c, p) {
+  await saveNow();
+  const { user } = await request("POST", "/api/admin/client-login", p ? { client: c.id, person: p.email } : { client: c.id, was: mailOf(c) });
+  await loadLogins();
+  if (user) showAccess(user, p ? p.phone : c.phone);
+}
+async function dropPerson(c, p, u) {
+  if (!confirm(`Remove ${p.name}? They are signed out and can no longer sign in. ${c.name} is not affected.`)) return;
+  c.people = c.people.filter((x) => x !== p); commit();
+  await saveNow(); // first: an email still on the profile could sign in again
+  if (u) await removeLogin(u.id);
+  toast(`${p.name} can no longer sign in`);
+}
+
+function SignIn({ c, users, others }) {
+  const row = (k, name, email, u, p) => <div key={k} className="line"><span>{name}<small style={{ display: "block" }}>{email || "No email yet"}</small><small style={{ display: "block" }}>{!email ? "Add an email so they can sign in" : c.noLogin || u?.active === false ? "Can not sign in" : u?.lastLogin ? "Last signed in " + longDay(u.lastLogin) : "Can sign in, not signed in yet"}</small></span>
+    <span className="acct">{email && !c.noLogin && <button onClick={() => invite(c, p).catch(say)}>{u?.active === false ? "Invite again" : "Invite"}</button>}{u && <button onClick={() => { openSharing(u.id); go("/people"); }}>Sharing</button>}{p ? <button onClick={() => dropPerson(c, p, u).catch(say)}>Remove</button> : !email && <button onClick={() => edit(c)}>Add email</button>}</span></div>;
+  const find = (m) => users.find((u) => u.role === "client" && u.email === m), main = String(c.login || c.email || "").trim().toLowerCase();
+  return <>
+    {row("main", c.contact || c.name, main, find(main))}
+    {(c.people || []).map((p) => row(p.email, p.name, p.email, find(p.email), p))}
+    {others.map((u) => <div key={u.id} className="line"><span>{u.name}<small style={{ display: "block" }}>{u.email} · {count(u.jobIds.length, "project")} shared{u.active ? "" : " · disabled"}</small></span><button onClick={() => { openSharing(u.id); go("/people"); }}>Sharing</button></div>)}
+    {c.noLogin && <p className="m">Sign-in is switched off for this client. Switch it on in Edit client.</p>}
+  </>;
+}
 
 export default function Clients() {
   useStore();
@@ -158,8 +214,10 @@ export function ClientDetail() {
     <div className="cards" style={{ marginTop: 10 }}>{won.map(({ j, i }) => <ProjectCard key={i} j={j} i={i} />)}</div>
     {!won.length && <p className="m">No projects yet.</p>}
     {rest.length > 0 && <><H2 text="Leads">Leads</H2><div className="card">{rest.map(({ j, i }) => <div key={i} className="line"><span>{info(j).space || j.place}<small> · {status(j)}</small></span><button onClick={() => go("/leads/" + i)}>Open</button></div>)}</div></>}
-    <H2 text="Logins">Client sign-in</H2>
-    <div className="card">{!users ? <p className="m">Loading…</p> : logins.length ? logins.map((u) => <div key={u.id} className="line"><span>{u.name}<small style={{ display: "block" }}>{u.email} · {count(u.jobIds.length, "project")} shared{u.active ? "" : " · disabled"}</small></span><button onClick={() => { openSharing(u.id); go("/people"); }}>Sharing</button></div>)
-      : <p className="row" style={{ margin: 0 }}><span className="m">{mail ? `Signs in at /client with ${mail}. Not opened yet.` : c.noLogin ? "Sign-in is switched off on their profile." : "Add an email so they can sign in."}</span>{c.loose ? <button onClick={() => newClient(won[0]?.j.id)}>+ Client login</button> : <button onClick={() => edit(c)}>Edit client</button>}</p>}</div>
+    <div className="row"><H2 text="Logins">Client sign-in</H2>{!c.loose && !c.noLogin && <button onClick={() => addPerson(c)}>+ Add person</button>}</div>
+    <p className="m">They sign in with their email. No password to remember or share.</p>
+    <div className="card">{!users ? <p className="m">Loading…</p> : !c.loose ? <SignIn c={c} users={users} others={logins.filter((u) => u.email !== String(c.login || c.email || "").trim().toLowerCase() && !(c.people || []).some((p) => p.email === u.email))} />
+      : logins.length ? logins.map((u) => <div key={u.id} className="line"><span>{u.name}<small style={{ display: "block" }}>{u.email} · {count(u.jobIds.length, "project")} shared{u.active ? "" : " · disabled"}</small></span><button onClick={() => { openSharing(u.id); go("/people"); }}>Sharing</button></div>)
+      : <p className="row" style={{ margin: 0 }}><span className="m">Add contact details with an email so they can sign in.</span><button onClick={() => newClient(won[0]?.j.id)}>+ Client login</button></p>}</div>
   </>;
 }

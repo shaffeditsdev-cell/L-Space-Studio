@@ -66,6 +66,13 @@ export async function signIn(kind, email, password) {
   return user;
 }
 
+/** The one sign-in page, step 1. Returns the user when the email is a client's, or null when a password is needed. */
+export async function startSignIn(email) {
+  const { user } = await request("POST", "/api/auth/start", { email });
+  if (user) set({ status: "ready", user });
+  return user || null;
+}
+
 /** First run: { needed, tokenRequired }. needed is false for good once the admin account exists. */
 export const setupStatus = () => request("GET", "/api/auth/setup").catch(() => ({ needed: false }));
 
@@ -78,14 +85,12 @@ export async function setupAdmin(fields) {
 
 /** Signs out and reloads, so nothing from the session stays in memory. */
 export async function signOut() {
-  const was = state.user;
   try { await request("POST", "/api/auth/logout"); } catch { /* the cookie is cleared server-side when reachable */ }
-  location.replace(isStaff(was) ? "/studio-login" : "/client");
+  location.replace("/login");
 }
 
 /** The session ended (expired, password changed, account disabled). Back to the right sign-in page. */
 function expired() {
-  const was = state.user;
   set({ status: "ready", user: null });
-  location.replace(isStaff(was) ? "/studio-login?expired=1" : "/client?expired=1");
+  location.replace("/login?expired=1");
 }

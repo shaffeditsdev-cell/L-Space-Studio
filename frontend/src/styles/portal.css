@@ -32,3 +32,17 @@ header .who button{padding:7px 12px;font-size:13px}
 /* Sign in again: another login took over this browser (SwitchedLogin.jsx) */
 dialog.switched{width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);margin:auto;padding:22px;border:1px solid var(--line);border-radius:24px;background:var(--card);color:inherit;overflow:auto}
 dialog.switched::backdrop{background:rgb(0 0 0/.6)}
+
+/* The one sign-in page (Login.jsx): white card on charcoal, in light and dark */
+main.door{max-width:452px}
+.door-brand{display:flex;align-items:center;gap:12px;margin:0 0 18px;color:#fff}
+.door-brand img{width:56px;height:56px;padding:4px;background:#fff;border-radius:14px;object-fit:contain}
+.door-brand b{font-size:23px}
+.door-brand span{border-left:1px solid rgb(255 255 255/.4);padding-left:12px;color:rgb(255 255 255/.78)}
+main.door .card{padding:26px 22px;border-radius:24px}
+main.door .card h1{margin:0;font-size:26px}
+main.door form>p>button.p{width:100%;min-height:50px;font-size:17px}
+main.door input{min-height:50px}
+main.door .card .m{text-align:center;text-wrap:balance}
+main.door .card>h1+.m{text-align:left}
+.door-mail{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center;justify-content:space-between;overflow-wrap:anywhere}

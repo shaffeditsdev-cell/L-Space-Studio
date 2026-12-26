@@ -49,7 +49,7 @@ function PasswordField({ label = "Password (share it privately; they can change 
 
 /** After saving: the exact password that was saved, ready to send. Only a hash is stored, so it cannot be shown again later. */
 function showSaved(u, password, reset) {
-  const link = location.origin + "/studio-login";
+  const link = location.origin + "/login";
   const text = `Hello ${u.name}, here is your LSPACE Studio login.\n\nSign in: ${link}\nEmail: ${u.email}\nPassword: ${password}`;
   openSheet(function SavedPassword() {
     const [msg, setMsg] = useState("");
@@ -70,9 +70,12 @@ function showSaved(u, password, reset) {
   }, "Password saved");
 }
 
+/** A phone number as WhatsApp wants it (91 added to 10-digit ones), or "" so WhatsApp asks who to send it to. */
+const waNumber = (p) => { const d = String(p || "").replace(/\D/g, "").replace(/^0+/, ""), n = d.length === 10 ? "91" + d : d; return n.length >= 11 && n.length <= 15 ? n : ""; };
 /** A client signs in with their email alone: the link and email, ready to send. */
-export function showAccess(u) {
-  const link = location.origin + "/client", text = `Hello ${u.name}, you can follow your LSPACE project online.\n\nOpen: ${link}\nEmail: ${u.email}\n\nNo password is needed.`;
+export function showAccess(u, phone) {
+  phone ||= db.clients.find((c) => String(c.login || c.email || "").trim().toLowerCase() === u.email)?.phone;
+  const link = location.origin + "/login", text = `Hello ${u.name}, you can follow your LSPACE project online.\n\nOpen: ${link}\nEmail: ${u.email}\n\nNo password is needed.`;
   openSheet(function ClientAccess() {
     const [msg, setMsg] = useState("");
     const copy = () => { const no = () => setMsg("Copying is blocked here. Press and hold the text to copy it."); try { navigator.clipboard.writeText(text).then(() => setMsg("Message copied. Paste it in WhatsApp or email."), no); } catch (e) { no(); } };
@@ -82,7 +85,7 @@ export function showAccess(u) {
       <p className="m">Only the email is needed, no password. Anyone who knows this email can open their page, so keep it between you and the client.</p>
       <p className="m">To try it yourself, open the link in an Incognito (private) window. In this browser it would sign you out of the studio.</p>
       {msg && <p className="m" role="status">{msg}</p>}
-      <p className="row"><button type="button" onClick={closeSheet}>Done</button><button type="button" className="p" onClick={copy}>Copy message</button></p>
+      <p className="row"><button type="button" onClick={closeSheet}>Done</button><span className="acct"><button type="button" onClick={copy}>Copy message</button><a className="btn p" target="_blank" rel="noopener" href={`https://wa.me/${waNumber(phone)}?text=${encodeURIComponent(text)}`}>Open WhatsApp</a></span></p>
     </>;
   }, "Client login");
 }
@@ -158,7 +161,7 @@ export default function Logins() {
   if (!users) return <p className="m pulse">Loading…</p>;
   const team = users.filter((u) => u.role === "team"), clients = users.filter((u) => u.role === "client").sort((a, b) => (a.jobIds.length ? 1 : 0) - (b.jobIds.length ? 1 : 0)), admins = users.filter((u) => u.role === "admin");
   return <>
-    <p className="m">Staff sign in at the studio sign-in page. Clients sign in at <b>/client</b> with their email only, no password. Add a client with an email in Clients and they can sign in.</p>
+    <p className="m">Everyone signs in at <b>{location.host}/login</b>. Staff use their email and password, clients only their email. Add a client with an email in Clients and they can sign in.</p>
     <div className="row"><H2 style={{ margin: "16px 0 0" }} text="Team">Team logins <small>{team.length} of {maxTeam}</small></H2>{team.length < maxTeam && <button className="p" onClick={newTeam}>+ Team login</button>}</div>
     <div className="card">
       {admins.map((admin) => <div key={admin.id} className="line"><span className="row" style={{ flexWrap: "nowrap" }}><span className="av">{admin.name[0]}</span><span>{admin.name} <span className="tag Sent">Admin</span>{admin.mustChange && <span className="tag Off">Must choose own password</span>}<small style={{ display: "block" }}>{admin.email}</small></span></span>

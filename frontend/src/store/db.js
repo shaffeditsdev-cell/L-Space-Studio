@@ -54,7 +54,7 @@ function normalise() {
     // A copied project (e.g. restored twice) must not keep the same id: the server refuses two projects with one id.
     info(j); if (!j.id || seen.has(j.id)) j.id = newJobId(); seen.add(j.id); if (live(j)) todo(j);
     // Quotations made before the Site Management & Handling Fee existed: drafts get the standard fee, approved ones keep their agreed total.
-    quotesOf(j).forEach(({ q }) => { if (q.fee == null) q.fee = j.stage >= 4 ? 0 : FEE_PCT; });
+    quotesOf(j).forEach(({ q }) => { if (!Array.isArray(q.history)) q.history = []; if (q.fee == null) q.fee = j.stage >= 4 ? 0 : FEE_PCT; });
     if (j.inv && j.inv.fee == null) j.inv.fee = 0;
     joinMoney(j);
     // Every item carries the standard HSN/SAC code unless one was typed (shown only when "Show HSN/SAC" is ticked).
