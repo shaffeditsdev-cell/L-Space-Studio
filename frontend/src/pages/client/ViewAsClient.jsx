@@ -4,11 +4,13 @@ import { useParams, useNavigate } from "react-router-dom";
 import { request } from "../../lib/auth.js";
 import { db } from "../../store/db.js";
 import { saveNow } from "../../store/sync.js";
+import { useTheme } from "../../lib/theme.jsx";
 import { ClientScreens } from "./ClientScreens.jsx";
 import "../../styles/kit.css";
 
 export default function ViewAsClient() {
   const { job } = useParams(), navigate = useNavigate(), [d, setD] = useState(null), [err, setErr] = useState("");
+  useTheme("client");
   const base = "/api/admin/client-view/" + encodeURIComponent(job), at = db.jobs.findIndex((j) => j.id === job);
   useEffect(() => { saveNow().catch(() => {}).then(() => request("GET", base)).then(setD, (e) => setErr(e.message)); }, [base]);
   const back = () => navigate(at < 0 ? "/projects" : "/projects/" + at);

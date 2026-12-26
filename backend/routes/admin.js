@@ -1,6 +1,6 @@
 import { Router } from "express";
 import express from "express";
-import { listUsers, addUser, editUser, removeUser, listShares, share, unshare, listAnnouncements, postAnnouncement, deleteAnnouncement, listCopies, makeCopy, removeCopy, viewAsClient, viewFile } from "../controllers/adminController.js";
+import { listUsers, addUser, editUser, removeUser, listShares, share, profileLogin, unshare, listAnnouncements, postAnnouncement, deleteAnnouncement, listCopies, makeCopy, removeCopy, viewAsClient, viewFile } from "../controllers/adminController.js";
 import { requireRole } from "../middleware/auth.js";
 
 const r = Router();
@@ -17,6 +17,7 @@ r.post("/copies", makeCopy);
 r.delete("/copies", removeCopy);
 r.get("/client-view/:job", viewAsClient);
 r.get("/client-view/:job/files/:id", viewFile);
+r.post("/client-login", profileLogin);
 r.get("/announcements", listAnnouncements);
 r.post("/announcements", postAnnouncement);
 r.delete("/announcements/:id", deleteAnnouncement);

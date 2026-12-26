@@ -22,8 +22,8 @@ export function ShareNote({ clients, what = "it" }) {
   if (!clients) return null;
   if (clients.length) return <p className="m share-note" role="status">✓ {clients.map((c) => c.name || c.email).join(", ")} can see {what} on their client portal now.</p>;
   return <p className="warn share-note" role="status">No client can see {what} yet: this project is not shared with any client login.{" "}
-    <button className="linkish" onClick={() => { ui.seg.people = "sharing"; commit(); go("/people"); }}>Open People › Sharing</button> to share the project with the client's login,
-    or set the client login on their profile in People › Clients.</p>;
+    <button className="linkish" onClick={() => { ui.seg.people = "sharing"; commit(); go("/people"); }}>Open Team › Sharing</button> to share the project with the client's login,
+    or add the client's email to their profile in Clients.</p>;
 }
 
 const UploadIcon = () => <svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>;
@@ -133,7 +133,7 @@ export function Docs({ section, jobId = "", refId = "", all = false, title = "Do
               <button className="docs-del" onClick={() => remove(d)} aria-label={`Delete ${d.name}`}>Delete</button>
             </span>
           </div>
-          {d.jobId && d.section != "people" && <label className="line check docs-client"><input type="checkbox" checked={!!d.client} onChange={(e) => setClient(d, e.target.checked)} /><span>Client can see this <small>(when the project's {d.section == "schedule" ? "Work schedule" : d.section == "money" ? "Payment information" : d.section == "billing" ? (/quot/i.test(d.cat) ? "Quotation" : /receipt|payment/i.test(d.cat) ? "Payment information" : "Invoice") : "Designs and files"} switch is on in People › Sharing)</small></span></label>}
+          {d.jobId && d.section != "people" && <label className="line check docs-client"><input type="checkbox" checked={!!d.client} onChange={(e) => setClient(d, e.target.checked)} /><span>Client can see this <small>(when the project's {d.section == "schedule" ? "Work schedule" : d.section == "money" ? "Payment information" : d.section == "billing" ? (/quot/i.test(d.cat) ? "Quotation" : /receipt|payment/i.test(d.cat) ? "Payment information" : "Invoice") : "Designs and files"} switch is on in Team › Sharing)</small></span></label>}
           {shared?.id == d.id && d.client && <ShareNote clients={shared.clients} what="this PDF" />}
           {open == d.id && <Preview d={d} />}
         </li>)}

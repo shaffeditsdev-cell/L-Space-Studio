@@ -8,11 +8,11 @@ import { live } from "../lib/core.js";
 import { Sheet } from "./Sheet.jsx";
 import { Ico } from "./ui.jsx";
 import { Account, openPassword } from "./Account.jsx";
-import { useDark, flipTheme } from "../lib/theme.js";
 import { useAuth, signOut } from "../lib/auth.js";
 import { Toast } from "./Toast.jsx";
 import { InstallButton } from "./InstallButton.jsx";
 import { UndoBar } from "./UndoBar.jsx";
+import { useTheme, ThemeButton, useDark, flipTheme } from "../lib/theme.jsx";
 import "../styles/overview.css";
 import "../styles/kit.css";
 
@@ -32,11 +32,6 @@ const activeTab = (path) => {
 const Sun = <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>;
 const Moon = <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />;
 const Svg = ({ children }) => <svg viewBox="0 0 24 24" aria-hidden="true">{children}</svg>;
-
-function ThemeButton() {
-  const dark = useDark();
-  return <button className="ov-icon" onClick={flipTheme} aria-label={dark ? "Switch to light theme" : "Switch to dark theme"} title={dark ? "Light theme" : "Dark theme"}><Svg>{dark ? Sun : Moon}</Svg></button>;
-}
 
 function useClock() {
   const [now, setNow] = useState(() => new Date());
@@ -93,6 +88,7 @@ function PhoneMenu({ at, onGo, onClose }) {
 }
 
 export default function Layout() {
+  useTheme("studio");
   const { jobs } = useStore();
   const navigate = useNavigate();
   const { pathname } = useLocation();

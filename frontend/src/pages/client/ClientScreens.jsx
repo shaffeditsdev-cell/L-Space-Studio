@@ -4,12 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { PDFDocument } from "pdf-lib";
 import { signOut } from "../../lib/auth.js";
-import { useDark, flipTheme } from "../../lib/theme.js";
+import { useDark, flipTheme } from "../../lib/theme.jsx";
 import { logoUrl, toast, saveFile, logoImg } from "../../lib/fx.js";
 import { rs, dmy, today, calc, sumRows, sectionTotal, m, TIERS } from "../../lib/core.js";
 import { drawSch, overall } from "../../lib/schedule.js";
 import { gap, shortDay, longDay } from "../../lib/biz.js";
-import { openPassword } from "../../components/Account.jsx";
 
 const Svg = ({ d }) => <svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>;
 const NAV = [["Home", "home", "M3 11.5L12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-5h4v5"], ["Quotations", "quotations", "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"], ["Invoices", "invoices", "M5 3.5h14v17l-2.3-2-2.4 2-2.3-2-2.3 2-2.4-2-2.3 2zM9 8.500h6M9 12.500h6"], ["Schedule", "schedule", "M4 5h16v16H4zM4 10h16M8.5 3v4M15.5 3v4M8 14h4M12 17.5h4"], ["Designs", "designs", "M4 20l1-5L15.5 3.5l5 4L10 19zM13 6.5l5 4M5 15l5 4"]];
@@ -85,7 +84,7 @@ function Quotations({ l, tag }) {
   return <><h1>Quotations</h1><p className="sub">{l.length} shared with you</p>{l.map((q) => <button key={q.key} className="cl-open cl-quo" onClick={() => setK(q.key)}><span><b>{rs(q.opts[q.okTier || q.tier]?.total ?? Object.values(q.opts)[0].total)}</b><small style={{ display: "block" }}>{q.title}{tag(q.key, q)}</small><small>{q.no} · {q.status == "Approved" ? "Approved" : "To review"}</small></span><span>Open →</span></button>)}</>;
 }
 function Quotation({ x, tag }) {
-  const [t, setT] = useState(x.okTier || x.tier), l = TIERS.filter((k) => x.opts[k]), pick = l.includes(t) ? t : l[0], o = x.opts[pick], ok = x.status == "Approved", doc = { ...x, no: o.no, sections: o.sections };
+  const [t, setT] = useState(x.okTier || x.tier), l = TIERS.filter((k) => x.opts[k]), pick = l.includes(t) ? t : l[0], o = x.opts[pick], ok = x.status == "Approved", doc = { ...x, tier: pick, opt: x.opt || l.length > 1 ? pick : "", no: o.no, sections: o.sections };
   return <>
     <h1>{x.title}{tag(x.key, x)}</h1><p className="sub">{o.no}, {ok ? "approved" : "valid till " + longDay(x.expiry)}</p>
     {l.length > 1 && <div className="k-opts" role="group" aria-label="Price options" style={{ gridTemplateColumns: `repeat(${l.length},1fr)` }}>{l.map((k) => <button key={k} aria-pressed={k == pick} onClick={() => setT(k)}>{k}{x.okTier == k ? " ✓" : ""}<small>{rs(x.opts[k].total)}</small></button>)}</div>}
@@ -108,7 +107,7 @@ const STATE = (w) => (w.done >= 100 ? "Finished" : w.to < today() ? "Running lat
 function Schedule({ s, name, place, tag }) {
   const [ready, setReady] = useState(logoImg.complete);
   useEffect(() => { if (ready) return; const f = () => setReady(true); logoImg.addEventListener("load", f); return () => logoImg.removeEventListener("load", f); }, [ready]);
-  const url = useMemo(() => (s.tasks.length ? drawSch({ name, place, sch: JSON.parse(JSON.stringify(s)) }).toDataURL("image/png") : ""), [JSON.stringify(s), name, place, ready]);
+  const url = useMemo(() => (s.tasks.length ? drawSch({ name, place, schLabel: s.opt || "", noMoney: s.value == null, sch: JSON.parse(JSON.stringify(s)) }).toDataURL("image/png") : ""), [JSON.stringify(s), name, place, ready]);
   const done = s.tasks.filter((t) => t.done >= 100).length;
   return <>
     <h1>Schedule{tag("schedule", s)}</h1><p className="sub">{longDay(s.start)} to {longDay(s.end)}</p>
@@ -134,7 +133,7 @@ function Profile({ d, preview }) {
       {p ? ROWS.filter(([k]) => p[k]).map(([k, l]) => <div key={k} className="line"><small>{l}</small><span style={{ textAlign: "right" }}>{p[k]}</span></div>) : <p className="m">LSPACE has not set up your profile yet.</p>}
       <div className="line"><small>Projects</small><span>{d.jobs.map((j) => j.title).join(", ") || "None shared yet"}</span></div></div>
     <p className="m">To change these details, contact LSPACE.</p>
-    {!preview && <p className="row k-btns"><button onClick={openPassword}>Change password</button><button onClick={signOut}>Sign out</button></p>}</>;
+    {!preview && <p className="row k-btns"><button onClick={signOut}>Sign out</button></p>}</>;
 }
 
 export function ClientScreens({ d, root, home, fileUrl, preview }) {

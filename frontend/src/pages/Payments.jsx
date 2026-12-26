@@ -1,4 +1,4 @@
-// Billing › Payments: every payment a client has made, per project. Add a payment, download a receipt
+// Project › Billing › Payments: every payment a client has made, per project. Add a payment, download a receipt
 // for it (e-bill) or a statement of all payments.
 import { db, ui, useStore, commit } from "../store/db.js";
 import { go } from "../lib/nav.js";
@@ -14,7 +14,7 @@ export const BillingTabs = ({ at }) => <div className="seg">{[["/quotations", "Q
 
 const docOf = (j) => j.inv || okDoc(j.q);
 /** What the client has to pay in all: the invoice (or approved quotation) less credit notes and write-offs. */
-const valueOf = (j) => (docOf(j) ? r2(totals(j).t - creditOf(j)) : 0);
+const valueOf = (j) => r2(totals(j).t - creditOf(j));
 const fileName = (s) => s.replace(/[^\p{L}\p{N} _-]/gu, "-") + ".pdf";
 
 async function download(make, name) {
@@ -66,7 +66,7 @@ function JobPayments({ j, i }) {
   return <div className="card pay-job">
     <button className="pay-head" onClick={() => { ui.payOpen = open ? "" : j.id; commit(); }} aria-expanded={open}>
       <span className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}><JobTitle>{titleOf(j)}</JobTitle><span className={"tag " + (bal <= 0.5 ? "Approved" : got > 0 ? "Sent" : "")}>{bal <= 0.5 ? "Paid" : got > 0 ? "Part paid" : "Unpaid"}</span></span>
-      <small>{short(docOf(j)?.client || j.name)} · {docOf(j)?.no}{bal > 0.5 && j.inv ? " · " + expText(nextPay(j)) : ""}</small>
+      <small>{short(docOf(j)?.client || j.name)} · {docOf(j)?.no || "No quotation yet, value from the work schedule"}{bal > 0.5 && j.inv ? " · " + expText(nextPay(j)) : ""}</small>
       <span className="pay-bar" aria-hidden="true"><i style={{ width: pc + "%" }} /></span>
       <span className="row pay-nums"><span><small>Received</small><b>₹{m(got)}</b></span><span><small>Balance</small><b>₹{m(bal)}</b></span><span><small>Value</small><b>₹{m(t)}</b></span></span>
     </button>
@@ -80,7 +80,7 @@ function JobPayments({ j, i }) {
 
 export function PaymentList() {
   const { jobs } = useStore();
-  const all = jobs.map((j, i) => ({ j, i })).filter((x) => x.j.stage >= 4 && docOf(x.j)).reverse();
+  const all = jobs.map((j, i) => ({ j, i })).filter((x) => x.j.stage >= 4 && (docOf(x.j) || valueOf(x.j) > 0 || paid(x.j) > 0)).reverse();
   const f = ui.payF || "Due";
   const shown = all.filter(({ j }) => { const bal = dueIn(j); return f == "All" || (f == "Due" ? bal > 0.5 : bal <= 0.5); });
   const tot = all.reduce((a, { j }) => a + valueOf(j), 0), got = all.reduce((a, { j }) => a + paid(j), 0);

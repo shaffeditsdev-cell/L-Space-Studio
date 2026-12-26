@@ -1,63 +1,59 @@
 // Sign in, sign out, who am I, change password.
-// Staff and clients sign in through separate endpoints. Each endpoint accepts only its own roles and gives
-// the same "wrong email or password" answer otherwise, so neither login reveals that the other kind of account exists.
+// Staff and clients sign in through separate endpoints. Each accepts only its own roles and answers as for an
+// unknown account otherwise. Staff need a password; clients only their email.
 import crypto from "node:crypto";
 import { OAuth2Client } from "google-auth-library";
 import { findByEmail, findByGoogleSub, linkGoogle, normEmail, publicUser, updateUser, createUser, allUsers, STAFF } from "../lib/users.js";
+import { clientByEmail } from "../lib/clientAccess.js";
 import { verifyPassword, burnTime } from "../lib/passwords.js";
 import { createSession, destroySession, destroyUserSessions } from "../lib/sessions.js";
 import { setSessionCookie, clearSessionCookie, sessionToken, loginLimit, signupAllowed } from "../middleware/auth.js";
 
 const WRONG = { error: "Wrong email or password", code: "bad_credentials" };
 
-function login(roles) {
-  return async (req, res, next) => {
-    try {
-      const { email, password } = req.body || {};
-      if (typeof email !== "string" || typeof password !== "string" || !email || !password || email.length > 200 || password.length > 200) {
-        return res.status(400).json({ error: "Enter your email and password", code: "bad_request" });
-      }
-      const key = normEmail(email);
-      if (loginLimit.blocked(req.ip, key)) return res.status(429).json({ error: "Too many attempts. Try again in 15 minutes.", code: "rate_limited" });
-      const u = findByEmail(key);
-      const ok = u ? await verifyPassword(password, u.hash) : (await burnTime(password), false);
-      if (!ok || !roles.includes(u.role) || u.active === false) {
-        loginLimit.fail(req.ip, key);
-        return res.status(401).json(WRONG);
-      }
-      loginLimit.clear(key);
-      destroySession(sessionToken(req)); // never reuse a session id from before sign-in
-      const { token, maxAge } = createSession(u);
-      setSessionCookie(res, token, maxAge);
-      res.json({ user: publicUser(u) });
-    } catch (e) { next(e); }
-  };
+export async function staffLogin(req, res, next) {
+  try {
+    const { email, password } = req.body || {};
+    if (typeof email !== "string" || typeof password !== "string" || !email || !password || email.length > 200 || password.length > 200) {
+      return res.status(400).json({ error: "Enter your email and password", code: "bad_request" });
+    }
+    const key = normEmail(email);
+    if (loginLimit.blocked(req.ip, key)) return res.status(429).json({ error: "Too many attempts. Try again in 15 minutes.", code: "rate_limited" });
+    const u = findByEmail(key);
+    const ok = u ? await verifyPassword(password, u.hash) : (await burnTime(password), false);
+    if (!ok || !STAFF.includes(u.role) || u.active === false) {
+      loginLimit.fail(req.ip, key);
+      return res.status(401).json(WRONG);
+    }
+    signInAs(req, res, u, key);
+  } catch (e) { next(e); }
 }
 
-export const staffLogin = login(STAFF);
-export const clientLogin = login(["client"]);
+function signInAs(req, res, u, key) {
+  loginLimit.clear(key);
+  destroySession(sessionToken(req)); // never reuse a session id from before sign-in
+  const { token, maxAge } = createSession(u);
+  setSessionCookie(res, token, maxAge);
+  res.json({ user: publicUser(u) });
+}
 
 /**
- * Client self sign-up. Always creates a *client* account (the role is never taken from the request)
- * with no projects linked: it sees nothing until the admin links a project in People › Logins.
- * Staff accounts can only be created by the admin.
+ * Clients sign in with their email only (the studio's decision: passwords kept clients out). Whoever knows a client's
+ * email can therefore open that client's portal, which is read-only and shows only what is shared with them.
+ * Never signs in staff: their emails get the same answer as an unknown one. Wrong emails count towards the rate limit.
  */
-export async function clientRegister(req, res, next) {
+export async function clientLogin(req, res, next) {
   try {
-    const { name, email, password } = req.body || {};
-    if ([name, email, password].some((v) => typeof v !== "string" || v.length > 200)) return res.status(400).json({ error: "Fill in your name, email and password", code: "bad_request" });
-    if (!signupAllowed(req.ip)) return res.status(429).json({ error: "Too many new accounts from here. Try again later.", code: "rate_limited" });
-    let u;
-    try { u = await createUser({ role: "client", email, name, password, jobIds: [], selfSignup: true }); }
-    catch (e) {
-      // Same answer whatever kind of account already uses this email.
-      if (e.code === "conflict") return res.status(409).json({ error: "This email cannot be used. If you already have an account, sign in instead.", code: "conflict" });
-      throw e;
+    const { email } = req.body || {};
+    if (typeof email !== "string" || !email.trim() || email.length > 200) return res.status(400).json({ error: "Enter your email", code: "bad_request" });
+    const key = normEmail(email);
+    if (loginLimit.blocked(req.ip, "client:" + key)) return res.status(429).json({ error: "Too many attempts. Try again in 15 minutes.", code: "rate_limited" });
+    const u = await clientByEmail(key);
+    if (!u || u.active === false) {
+      loginLimit.fail(req.ip, "client:" + key);
+      return res.status(401).json({ error: "This email is not set up for the client portal. Check the spelling, or ask the LSPACE team to add it.", code: "bad_credentials" });
     }
-    destroySession(sessionToken(req));
-    const { token, maxAge } = createSession(u);
-    setSessionCookie(res, token, maxAge);
-    res.status(201).json({ user: publicUser(u) });
+    signInAs(req, res, u, "client:" + key);
   } catch (e) { next(e); }
 }
 

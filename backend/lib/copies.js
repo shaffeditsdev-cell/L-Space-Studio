@@ -27,7 +27,7 @@ export const makeCopy = {
   quotation(j, q = j.q, ok = j.stage >= 4) {
     if (!q) return null;
     const cur = q.tier || "High", opts = TIERS.filter((t) => t === cur || hasWork(q, t));
-    return { ...pick(q, [...DOC, "split"]), title: q.title || jobTitle(j), status: ok ? "Approved" : "Sent", tier: cur, okTier: q.okTier || (ok ? cur : ""), opts: Object.fromEntries(opts.map((t) => [t, { no: tierNo(q, t), sections: work(tierWork(q, t)) }])) };
+    return { ...pick(q, [...DOC, "split", "opt"]), title: q.title || jobTitle(j), status: ok ? "Approved" : "Sent", tier: cur, okTier: q.okTier || (ok ? cur : ""), opts: Object.fromEntries(opts.map((t) => [t, { no: tierNo(q, t), sections: work(tierWork(q, t)) }])) };
   },
   invoice(j) {
     const v = j.inv; if (!v) return null;
@@ -39,7 +39,7 @@ export const makeCopy = {
   },
   schedule(j) {
     const s = j.sch; if (!s) return null;
-    return { ...pick(s, ["start", "end", "ph", "p2", "p3", "mode", "own"]), tasks: (s.tasks || []).map((t) => pick(t, ["name", "from", "to", "done", "ic"])) };
+    return { ...pick(s, ["opt", "start", "end", "ph", "p2", "p3", "mode", "own"]), tasks: (s.tasks || []).map((t) => pick(t, ["name", "from", "to", "done", "ic"])) };
   },
 };
 
@@ -49,10 +49,16 @@ const build = (j, kind) => { if (KINDS.includes(kind)) return makeCopy[kind](j);
 function all() {
   const s = store.get();
   if (s.made || !getState().data) return s;
-  const on = {};
+  const on = {}, hidden = (q) => !q || q.shown === false;
   for (const u of allUsers()) if (u.role === "client") for (const id of u.jobIds || []) { const w = u.share?.[id] || {}, o = (on[id] ||= {}); if (w.quotation) o.quotation = 1; if (w.invoice || w.payments) o.invoice = 1; if (w.schedule || w.progress) o.schedule = 1; }
   store.set({ made: true, jobs: s.jobs || {} });
-  for (const id in on) for (const kind in on[id]) if (live(id) && !store.get().jobs[id]?.[kind]) shareCopy(id, kind);
+  for (const id in on) {
+    const j = live(id); if (!j) continue;
+    // Quotations the studio had marked as not shown stay hidden; every other one was on the client's page.
+    const kinds = Object.keys(on[id]).filter((k) => k !== "quotation" || !hidden(j.q));
+    if (on[id].quotation) kinds.push(...(Array.isArray(j.more) ? j.more : []).filter((q) => !hidden(q) && (q.shown === true || q.st !== "Draft")).map((q) => "quotation:" + q.id));
+    for (const kind of kinds) if (isKind(kind) && !store.get().jobs[id]?.[kind]) shareCopy(id, kind);
+  }
   return store.get();
 }
 
@@ -72,6 +78,8 @@ export function stopCopy(jobId, kind) {
   store.set({ ...s, jobs: { ...s.jobs, [jobId]: next } });
   return true;
 }
+/** Makes the first copies now. Called before a client is linked to a project, so a new link never shares anything by itself. */
+export const firstCopies = () => { all(); };
 export const copiesOf = (jobId) => all().jobs[jobId] || {};
 
 const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);

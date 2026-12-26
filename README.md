@@ -26,7 +26,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173/studio-login. On a fresh install it shows **Create admin account**: fill it in once and you are signed in as the admin. After that the option disappears, and team logins are added by the admin in People › Logins. (You can also run `npm run create-admin` in `backend` instead.) On a public server, set `SETUP_TOKEN` in `.env` first, so the form also asks for that code and nobody else can claim the admin account. Vite forwards `/api` and `/uploads` to the API on port 5000.
+Then open http://localhost:5173/studio-login. On a fresh install it shows **Create admin account**: fill it in once and you are signed in as the admin. After that the option disappears, and team logins are added by the admin in Team › Logins. (You can also run `npm run create-admin` in `backend` instead.) On a public server, set `SETUP_TOKEN` in `.env` first, so the form also asks for that code and nobody else can claim the admin account. Vite forwards `/api` and `/uploads` to the API on port 5000.
 
 The first time the admin signs in, any data the old app saved in that browser (`localStorage`) is uploaded to the server. If there is none, the sample data is used. After that the server holds the only copy, so back up `backend/data/`.
 
@@ -45,14 +45,6 @@ Sign-in, roles and sharing work the same either way. The browser never talks to 
 ### Storing data in Amazon S3 and hosting on AWS (optional)
 
 Set `S3_BUCKET` (plus `AWS_REGION`, default `ap-south-1`, and credentials) in `backend/.env` and the backend keeps accounts, studio data and files in that private bucket: `docs/` for data, `shared/` and `uploads/` for files. `S3_BUCKET` takes priority over the Supabase settings. Turn on bucket versioning for history. Like Supabase mode, run one backend instance per bucket. The full step-by-step setup on AWS Lightsail (server, bucket, HTTPS at studio.lspace.in) is in `deploy/DEPLOY_AWS.md`.
-
-### Sign in with Google for clients (optional)
-
-1. In Google Cloud Console, go to **APIs & Services › Credentials › Create credentials › OAuth client ID**, application type **Web application**.
-2. Under **Authorized JavaScript origins** add `http://localhost:5173` (and your real site address later, e.g. `https://studio.example.com`). No redirect URI is needed.
-3. Put the client ID in `backend/.env` as `GOOGLE_CLIENT_ID=...apps.googleusercontent.com` and restart the backend. The client ID is not secret.
-
-A **Continue with Google** button then appears on `/client` only. Staff always sign in with a password at `/studio-login`; a staff email is refused through Google. The backend verifies each Google ID token (signature, expiry, issuer, issued for this client ID, verified email). A new Google user gets a client account with nothing shared, the same as **Create account**. A Google account whose verified email matches an existing client account is connected to it. Google-only accounts have no password until the client sets one from the header.
 
 ### Turning on the AI features (optional)
 
@@ -77,14 +69,14 @@ When `frontend/dist` exists, the API also serves the app on http://localhost:500
 
 | Who | Signs in at | Sees |
 |---|---|---|
-| Admin (one) | `/studio-login` | The full studio app, plus **People › Logins** to manage team and client logins |
+| Admin (one) | `/studio-login` | The full studio app, plus **Team › Logins** to manage team and client logins |
 | Team (up to 3) | `/studio-login` | Only the projects they are assigned to (Project › Access) or have a task on: tasks, work schedule and site diary. No money, leads or billing. They can tick their own tasks and add diary notes |
-| Client | `/client` (or **Create account** there) | A client version of the studio dashboard (same look, dock and cards) at `/client/dashboard`: Home, Projects, Designs, Billing, Updates, Schedule. It starts empty and shows only what the admin shares with that account |
+| Client | `/client`, with their email only | A client version of the studio dashboard (same look, dock and cards) at `/client/dashboard`: Home, Quotations, Invoices, Schedule, Designs. It starts empty and shows only what the admin shares with that account |
 
 - `/studio-login` is not linked from anywhere. A signed-in client who opens it gets a plain 404. Staff who open `/client` are sent to their workspace. Signed-out visitors to studio pages are sent to the client sign-in.
-- Clients can create their own account on `/client` and sign in straight away. Their dashboard shows empty states ("No projects shared yet", "No invoices available"...) until the admin shares something.
-- **People › Sharing** (admin): pick a client, share projects, and switch each category on or off per project: project progress, designs and files, quotation, invoice, payment information, updates and announcements, tasks, work schedule. A newly shared project starts with every category hidden. Changes are saved on the server and appear on the client's devices within about 20 seconds. Unsharing removes the item from their dashboard. You can also attach PDFs and images to a project and post announcements to one client, either general or about one project (shown when that project's Updates are on). Clients can only read; they cannot change anything.
-- The admin creates team logins (picked from People › Team, which is how tasks are matched to them) and client logins (linked to one or more projects), and gives each person a starting password privately. Anyone can change their own password from the header.
+- Clients sign in at `/client` with the email on their profile (Clients); there is no password, so anyone who knows that email can open that client's read-only portal. Their projects are linked by themselves with every category on, but a quotation, invoice or schedule appears only after the admin presses **Share with client**, as a fixed copy that later edits do not change until **Share update**. Hide parts in Team › Sharing.
+- **Team › Sharing** (admin): pick a client, share projects, and switch each category on or off per project: project progress, designs and files, quotation, invoice, payment information, updates and announcements, tasks, work schedule. A newly shared project starts with every category on; quotations, invoices and schedules still wait for **Share with client**. Changes are saved on the server and appear on the client's devices within about 20 seconds. Unsharing removes the item from their dashboard. You can also attach PDFs and images to a project and post announcements to one client, either general or about one project (shown when that project's Updates are on). Clients can only read; they cannot change anything.
+- The admin creates team logins (picked from Team, which is how tasks are matched to them) and client logins (linked to one or more projects), and gives each person a starting password privately. Anyone can change their own password from the header.
 - Site diary: an update added on a project page can be marked **Client sees**. It appears on the dashboard of clients who have that project's Updates switched on. Conversation notes from the lead page, and diary notes written before this change, stay internal until shared.
 - Designs: **Share with client** on a presentation uploads its PDF to that project. Clients see it when Designs and files is on for them. **Stop sharing** removes it.
 
@@ -102,7 +94,7 @@ Each section has a **Documents** box with an **Upload PDF** button. You can pick
 | Money | Money page; can be linked to a project | the project, or "General or office" |
 | People | Team and Vendors: **Documents** on each person | the person |
 
-- Documents are admin only. A document linked to a project can be marked **Client can see this**. The client then sees it under "Designs and files", but only while the matching switch is on for them in People › Sharing: Designs and files (lead, project and design PDFs), Work schedule, Quotation, Invoice, or Payment information (receipts and Money). People documents are never shown to clients.
+- Documents are admin only. A document linked to a project can be marked **Client can see this**. The client then sees it under "Designs and files", but only while the matching switch is on for them in Team › Sharing: Designs and files (lead, project and design PDFs), Work schedule, Quotation, Invoice, or Payment information (receipts and Money). People documents are never shown to clients.
 - The PDFs are kept in the same storage as everything else: `backend/data/documents/` with the list in `backend/data/documents.json`, or the `documents/` prefix in S3, or a private `documents` bucket in Supabase. They are there after a refresh and on any device. Only real PDFs are accepted: the file's first bytes are checked.
 
 ### Security
@@ -171,9 +163,8 @@ backend/
 
 | Method | Path | Who | Purpose |
 |---|---|---|---|
-| POST | `/api/auth/staff/login`, `/api/auth/client/login` | anyone | `{email, password}`. Sets the session cookie |
-| GET, POST | `/api/auth/google/config`, `/api/auth/client/google` | anyone | Google client ID (or null); `{credential}` signs a client in with Google |
-| POST | `/api/auth/client/register` | anyone | `{name, email, password}`. Creates a client account with no projects and signs it in |
+| POST | `/api/auth/staff/login` | anyone | `{email, password}`. Sets the session cookie |
+| POST | `/api/auth/client/login` | anyone | `{email}`. Clients have no password: any email on a client profile (Clients) signs in to that client's read-only portal |
 | POST, GET, POST | `/api/auth/logout`, `/api/auth/me`, `/api/auth/password` | signed in | Sign out, current user, change password |
 | GET, PUT | `/api/studio` | admin | The studio data, as a whole document with a revision number |
 | GET | `/api/studio/changes?since=` | admin | Team changes since a revision |

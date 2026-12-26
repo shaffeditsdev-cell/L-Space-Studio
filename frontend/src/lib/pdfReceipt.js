@@ -1,7 +1,7 @@
 // Payment receipt (one payment) and payment statement (all payments of a project) as PDF,
 // in the same look as the quotation/invoice PDF (lib/pdfQuote.js).
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { calc, m, r2, dmy, words, payments, okDoc, creditOf } from "./core.js";
+import { ADDRESS, totals, m, r2, dmy, words, payments, okDoc, creditOf } from "./core.js";
 import { getLogoBytes } from "./fx.js";
 import ubuntuUrl from "../assets/fonts/Ubuntu-Regular.ttf?url";
 import ubuntuBoldUrl from "../assets/fonts/Ubuntu-Bold.ttf?url";
@@ -23,7 +23,7 @@ async function setup() {
   o.head = (q, title) => {
     o.page();
     o.P.drawImage(img, { x: L - 4, y: 724, width: 80, height: (80 * img.height) / img.width });
-    ["Chintadripet, Chennai 600002", "+91 7550221993", "enquiries.lspace@gmail.com", ...(q.hideGstin ? [] : ["GSTIN 33AAJFL6780H1Z2"])].forEach((s, i) => o.text(s, R, 790 - i * 12, { right: 1, c: c.mute, z: 8.5 }));
+    [ADDRESS, "+91 7550221993", "enquiries.lspace@gmail.com", ...(q.hideGstin ? [] : ["GSTIN 33AAJFL6780H1Z2"])].forEach((s, i) => o.text(s, R, 790 - i * 12, { right: 1, c: c.mute, z: 8.5 }));
     o.text(title, L, 684, { z: 34, b: 1, c: rgb(0, 0, 0) }); o.text(".", L + B.widthOfTextAtSize(title, 34), 684, { z: 34, b: 1, c: c.pink });
   };
   o.client = (q, yTop) => {
@@ -42,7 +42,7 @@ const refOf = (j) => { const q = docOf(j); return q.no ? (j.inv ? "Invoice " : "
 /** Receipt for payment k of project j. */
 export async function makeReceipt(j, k) {
   const o = await setup(), { L, R, c } = o, q = docOf(j), list = payments(j), p = list[k];
-  const T = j.inv || j.q ? calc(docOf(j)) : { t: 0 };
+  const T = totals(j);
   const upto = r2(list.slice(0, k + 1).reduce((a, x) => a + amtOf(x), 0));
   o.head(q, "Payment receipt");
   [["Receipt no", p.no || "-"], ["Date", dmy(p.date) || "-"], ["Mode", p.mode || "-"], ["Against", refOf(j) || "-"]].forEach(([a, b], i) => { const x = [L, 190, 300, 400][i]; o.label(a, x, 655); o.wrap(b, [130, 100, 90, 147][i], 9.5, o.B).slice(0, 2).forEach((l, n) => o.text(l, x, 641 - n * 11, { z: 9.5, b: 1 })); });
@@ -85,7 +85,7 @@ export async function makeStatement(j) {
   const page = () => { P = D.addPage([W, H]); rect(39.6, 791.3, 566.6, 792, foot); };
   const rs = (v) => "₹ " + m(v), rs0 = (v) => "₹" + m(v);
 
-  const q = docOf(j), T = j.inv || j.q ? calc(q) : { t: 0 }, list = payments(j).filter((p) => amtOf(p)), credits = (j.inv?.credits || []).filter((c) => !c.void);
+  const q = docOf(j), T = totals(j), list = payments(j).filter((p) => amtOf(p)), credits = (j.inv?.credits || []).filter((c) => !c.void);
   const docNo = q.no ? q.no + (q.rev ? " R" + q.rev : "") : "", docDate = q.date || "";
   // Transactions in date order: the invoice (or approved quotation), then each payment. Earlier entries without a date sit on the document date.
   const tx = [{ date: docDate, kind: "doc" }, ...list.map((p) => ({ date: p.date || docDate, kind: "pay", p })), ...credits.map((c) => ({ date: c.date, kind: "credit", c }))].sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.kind == "doc" ? -1 : 1));
@@ -95,7 +95,7 @@ export async function makeStatement(j) {
   page();
   const lh = (img.height / img.width) * 180, lw = lh > 180 ? (180 * img.width) / img.height : 180;
   P.drawImage(img, { x: 46, y: H - 56 - Math.min(180, lh), width: lw, height: Math.min(180, lh) });
-  [["LSPACE", 1], ["Chennai Tamil Nadu 600002"], ["India"], ["+91 7550221993"], ["enquiries.lspace@gmail.com"], ["www.lspace.in"], ...(q.hideGstin ? [] : [["GSTIN 33AAJFL6780H1Z2"]])].forEach(([t, b], i) => text(t, 561, 110 + i * 13.6, { z: 10, b, right: 1 }));
+  [["LSPACE", 1], [ADDRESS], ["India"], ["+91 7550221993"], ["enquiries.lspace@gmail.com"], ["www.lspace.in"], ...(q.hideGstin ? [] : [["GSTIN 33AAJFL6780H1Z2"]])].forEach(([t, b], i) => text(t, 561, 110 + i * 13.6, { z: 10, b, right: 1 }));
   let y = 243; text("To", 46, y, { b: 1 }); y += 13.5; text(q.client || j.name || "", 46, y, { b: 1 }); y += 13.5;
   for (const l of [...(j.phone ? [j.phone] : []), ...wrap(q.addr || j.place || "", 220), ...(q.gstin && !q.hideGstin ? ["GSTIN " + q.gstin] : [])]) { text(l, 46, y); y += 13.5; }
   text("Statement of Accounts", 561, 271, { z: 16, b: 1, c: black, right: 1 });

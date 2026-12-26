@@ -8,7 +8,7 @@ import { go } from "../lib/nav.js";
 import { H2, In, DateIn } from "../components/ui.jsx";
 import { Tabs } from "../components/kit.jsx";
 import { showImg, DeleteButton } from "../components/Sheet.jsx";
-import { rs, dmy, today, short, sum, dueIn, jobOpts, titleOf } from "../lib/core.js";
+import { rs, dmy, today, short, sum, dueIn, jobOpts, titleOf, isProject } from "../lib/core.js";
 import { lockd, lockMsg, expText, nextPay, whyOut, countedBills, longDay } from "../lib/biz.js";
 import { newBill, dropBill } from "../store/actions.jsx";
 import { newPayment } from "./Payments.jsx";
@@ -103,7 +103,7 @@ function Review({ d }) {
     {f("Bill name", "name", "text", "e.g. Plywood for the Anna Nagar site")}
     <div className="grid">{f("Vendor", "vendor")}{f("Bill number", "billNo")}{f("Bill date", "date", "date")}{f("Due date", "due", "date")}{f("Before GST", "subtotal", "number")}{f("GST", "gst", "number")}{f("Total", "total", "number")}{f("Vendor GSTIN", "gstin")}</div>
     {f("What for", "what", "text", "What was bought and why")}
-    <label>Project<select defaultValue={String(d.job)} onChange={(e) => { qset(d.id, "job", e.target.value); refresh(); }}><option value="-1">General or office</option>{jobOpts((j) => j.stage >= 4).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
+    <label>Project<select defaultValue={String(d.job)} onChange={(e) => { qset(d.id, "job", e.target.value); refresh(); }}><option value="-1">General or office</option>{jobOpts(isProject).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
     {costs(d.job).length > 0 && <label>Count as<select defaultValue={d.cid} key={d.job} onChange={(e) => qset(d.id, "cid", e.target.value)}><option value="">A new cost</option>{costs(d.job).map((c) => <option key={c.id} value={c.id}>Already entered: {c.n}, {rs(c.amt)}, {longDay(c.d)}</option>)}</select></label>}
     <fieldset className="paidq"><legend>Has this bill been paid?</legend>
       <label className="check"><input type="radio" name={"paid" + d.id} defaultChecked={d.paid === true} onChange={() => qset(d.id, "paid", true)} /> Yes, paid</label>

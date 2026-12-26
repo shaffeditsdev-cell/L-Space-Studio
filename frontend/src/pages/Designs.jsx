@@ -3,7 +3,9 @@ import { useParams, Navigate } from "react-router-dom";
 import { db, ui, useStore, commit, refresh } from "../store/db.js";
 import { saveNow } from "../store/sync.js";
 import { request } from "../lib/auth.js";
-import { short, dmy } from "../lib/core.js";
+import { short, dmy, isProject, titleOf } from "../lib/core.js";
+import { byClient } from "../lib/clients.js";
+import { ClientGroup, NotStarted } from "../components/ClientGroup.jsx";
 import { go } from "../lib/nav.js";
 import { toast, party, saveFile, toJpeg, pdfCanvases, pdfToJpegs } from "../lib/fx.js";
 import { H2, H3, In, Area } from "../components/ui.jsx";
@@ -18,14 +20,20 @@ const KINDS = [["views", "3D concept views", "JPG, PNG or PDF"], ["plans", "2D d
 const room = (name) => ({ name, note: "", scope: "", views: [], plans: [], finishes: [] });
 
 export function DeckList() {
-  const { decks } = useStore();
+  const { decks, jobs } = useStore();
+  // One entry per project (with all its presentations), then presentations whose project was removed.
+  const of = jobs.map((j, i) => ({ j, i, l: decks.map((d, n) => ({ d, i: n })).filter((x) => +x.d.job === i).reverse() })).filter((x) => x.l.length || isProject(x.j));
+  const rest = decks.map((d, n) => ({ d, i: n })).filter((x) => !jobs[x.d.job]).reverse();
   const open = (i) => { ui.deckPages = null; go("/designs/" + i); };
+  const card = ({ d, i }) => <button key={d.id || i} className="card job" onClick={() => open(i)}>
+    <strong>{d.title}</strong><small style={{ display: "block" }}>{jobs[d.job] && titleOf(jobs[d.job]) !== d.place ? titleOf(jobs[d.job]) + " · " : ""}{d.place || d.client}</small><small style={{ display: "block" }}>{d.rooms.length} rooms · {allFiles(d).length} images</small>
+  </button>;
   return <>
     <div className="row"><H2 style={{ margin: 0 }}>Designs</H2><button className="p" onClick={newDeck}>+ New presentation</button></div>
     <p className="m">Upload 3D views and 2D drawings. The presentation PDF is laid out for you.</p>
-    {decks.length ? decks.map((d, i) => ({ d, i })).reverse().map(({ d, i }) => <button key={i} className="card job" onClick={() => open(i)}>
-      <strong>{d.title}</strong><small style={{ display: "block" }}>{d.client} · {d.place}</small><small style={{ display: "block" }}>{d.rooms.length} rooms · {allFiles(d).length} images</small>
-    </button>) : <div className="card">No presentations yet.</div>}
+    {byClient(of).map((g) => <ClientGroup key={g.id} g={g} note={(n => `${n} presentation${n == 1 ? "" : "s"}`)(g.items.reduce((a, x) => a + x.l.length, 0))}>{g.items.map((x) => <div key={x.j.id}>{x.l.length ? x.l.map(card) : <NotStarted title={titleOf(x.j)} sub="No design presentation yet" action="+ Presentation" onClick={() => newDeck(x.i)} />}</div>)}</ClientGroup>)}
+    {rest.length > 0 && <ClientGroup g={{ name: "Other presentations" }}>{rest.map(card)}</ClientGroup>}
+    {!of.length && !rest.length && <div className="card">No presentations yet.</div>}
     <Docs section="designs" title="Design PDFs" cats={["Design proposal", "Presentation", "Proof", "Other"]} hint="Proposals, presentations and proofs from outside this app. Open a presentation to file a PDF under it." />
   </>;
 }

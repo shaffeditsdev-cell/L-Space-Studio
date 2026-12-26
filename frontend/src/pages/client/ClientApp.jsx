@@ -1,10 +1,10 @@
 // Client portal. Everything comes from GET /api/client/overview, which the server builds only from the fixed copies,
 // files and updates the studio shared with this account. Nothing here can change data: the client API is read-only.
 import { useEffect, useSyncExternalStore } from "react";
-import { request, useAuth } from "../../lib/auth.js";
+import { request } from "../../lib/auth.js";
 import { Sheet } from "../../components/Sheet.jsx";
 import { Toast } from "../../components/Toast.jsx";
-import { useAskForOwnPassword } from "../../components/Account.jsx";
+import { useTheme } from "../../lib/theme.jsx";
 import { ClientScreens } from "./ClientScreens.jsx";
 import "../../styles/kit.css";
 
@@ -20,8 +20,8 @@ async function load() {
 const fileUrl = (f) => "/api/client/files/" + encodeURIComponent(f.id);
 
 export default function ClientApp() {
-  const d = useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb); }, () => data || err), { user } = useAuth();
-  useAskForOwnPassword(user);
+  const d = useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb); }, () => data || err);
+  useTheme("client");
   useEffect(() => {
     document.title = "LSPACE";
     load();

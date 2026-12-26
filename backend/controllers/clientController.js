@@ -5,11 +5,15 @@ import { clientMayOpen } from "../lib/studio.js";
 import { clientView } from "../lib/clientView.js";
 import { allShares, findShare, shareFileName, readShare, shareMime } from "../lib/shares.js";
 import { findDoc, readDoc, clientDocs, clientMayOpenDoc, pdfHeaders } from "../lib/documents.js";
+import { linkProjects } from "../lib/clientAccess.js";
 import { forClient } from "../lib/announcements.js";
 
 export const viewFor = (u) => clientView(u, allShares(), u.id ? forClient(u.id) : [], (jobId) => clientDocs(u, jobId));
-export function overview(req, res) {
-  res.set("Cache-Control", "no-store").json(viewFor(req.user));
+export async function overview(req, res, next) {
+  try {
+    await linkProjects(req.user); // a project added since they signed in shows up by itself
+    res.set("Cache-Control", "no-store").json(viewFor(req.user));
+  } catch (e) { next(e); }
 }
 
 const notFound = (res) => res.status(404).json({ error: "Not found", code: "not_found" });
@@ -19,7 +23,7 @@ export const file = (req, res, next) => sendFile(req.user, req, res, next);
 /** Sends one shared file to user u, after checking that this client may open it. */
 export async function sendFile(u, req, res, next) {
   try {
-  // A PDF document the admin chose to show this client (People › Sharing switches still apply).
+  // A PDF document the admin chose to show this client (Team › Sharing switches still apply).
   const d = findDoc(req.params.id);
   if (d) {
     if (!clientMayOpenDoc(u, d)) return notFound(res);

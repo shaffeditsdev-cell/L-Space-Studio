@@ -8,8 +8,9 @@ import { openSheet, closeSheet, DeleteButton } from "../components/Sheet.jsx";
 import { BillingTabs, newPayment } from "./Payments.jsx";
 import { ItemPicker } from "./ItemLibrary.jsx";
 import { makeDoc } from "../lib/pdfQuote.js";
-import { calc, m, r2, rs, dmy, words, sumRows, sectionTotal, termBlocks, snap, tagOf, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, HSN, splitOf, payments, splitNames, splitNote, TIERS, tierWork, hasWork, tierDoc, okDoc, creditOf, dueIn, planRows, gstOK, titleOf, quotesOf, quoteTag, inInvoice } from "../lib/core.js";
-import { getDoc, openQ, openI, convert, toInvoice, approve, markSent, newQuoteForm, deleteQuote, cancelInvoice, newRefund, newCredit, voidCredit, openQuote, addQuote, dropQuote, markQuote, invoiceQuote, quoteAt } from "../store/actions.jsx";
+import { calc, m, r2, rs, dmy, words, sumRows, sectionTotal, termBlocks, snap, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, HSN, splitOf, payments, splitNames, splitNote, TIERS, tierWork, hasWork, tierDoc, okDoc, creditOf, dueIn, planRows, gstOK, titleOf, quotesOf, quoteTag, inInvoice, ADDRESS, points, optOf, setDocSplit } from "../lib/core.js";
+import { phases, schSource, schView } from "../lib/schedule.js";
+import { getDoc, openQ, openI, toInvoice, approve, markSent, newQuoteForm, cancelInvoice, newRefund, newCredit, voidCredit, openQuote, addQuote, dropQuote, markQuote, invoiceQuote, quoteAt } from "../store/actions.jsx";
 import { expText, nextPay } from "../lib/biz.js";
 import { ShareBox } from "../components/Share.jsx";
 import { addToLib } from "../lib/catalog.js";
@@ -97,14 +98,18 @@ function Total({ value }) {
   return <b className="n" id="total" ref={ref}>₹{m(value)}</b>;
 }
 
+/** Numbered points, as in the PDF: headings stand on their own and restart the count. */
+const Points = ({ text }) => <div className="pts">{points(text).map((p, k) => p.n == null ? <b key={k}>{p.t}</b> : <div key={k}><span>{p.n}.</span><span>{p.t}</span></div>)}</div>;
+
 function Preview({ q, T, inv, got, less = 0 }) {
   let n = 0;
   return <div className="paper">
-    <div className="ph"><img src={logoUrl} alt="L-Space" width="76" /><address>Chintadripet, Chennai 600002<br />+91 7550221993<br />enquiries.lspace@gmail.com<br />www.lspace.in{!q.hideGstin && <><br />GSTIN 33AAJFL6780H1Z2</>}</address></div>
+    <div className="ph"><img src={logoUrl} alt="L-Space" width="76" /><address>{ADDRESS}<br />+91 7550221993<br />enquiries.lspace@gmail.com<br />www.lspace.in{!q.hideGstin && <><br />GSTIN 33AAJFL6780H1Z2</>}</address></div>
     <div className="ttl">{inv ? (q.noTax ? "Invoice" : "Tax invoice") : "Estimated quote"}<span>.</span></div>
     <div className="meta">
       <div><i>{inv ? "Invoice no" : "Quote no"}</i>{q.no}{q.rev ? " R" + q.rev : ""}</div><div><i>Date</i>{dmy(q.date)}</div>
       <div><i>{inv ? "Due date" : "Valid till"}</i>{dmy(q.expiry)}</div><div><i>Place of supply</i>{q.state == "33" ? "Tamil Nadu (33)" : "Outside Tamil Nadu"}</div>
+      {!inv && optOf(q) && <div><i>Options</i>{optOf(q)}</div>}
     </div>
     <div className="bill big"><div><i>{inv ? "Billed to" : "Prepared for"}</i><b>{q.client}</b><br />{q.addr}{q.gstin && !q.hideGstin && <><br />GSTIN {q.gstin}</>}</div></div>
     <p>{q.subject}</p>
@@ -112,7 +117,7 @@ function Preview({ q, T, inv, got, less = 0 }) {
       <div className="sh"><span>{s.name}</span><span>{m(sectionTotal(s))}</span></div>
       {s.items.map((x, xi) => <div key={xi} className="li"><em>{String(++n).padStart(2, "0")}</em><div>
         <b>{x.title}</b>{q.showHsn ? " · HSN/SAC " + (x.hsn || HSN) : ""}
-        <ul>{x.desc.split("\n").filter(Boolean).map((t, k) => <li key={k}>{t}</li>)}</ul>
+        <Points text={x.desc} />
         {(+x.qty || +x.rate) ? <div className="calc"><span>{m(x.qty)} {x.unit} × {m(x.rate)}</span><b>{m(r2(x.qty * x.rate))}</b></div> : null}
       </div></div>)}
     </div>)}
@@ -123,7 +128,7 @@ function Preview({ q, T, inv, got, less = 0 }) {
       : <div className="pay">{splitOf(q).map((p, i, a) => <div key={i}><b>{p}%</b>₹{m((T.t * p) / 100)}<i>{splitNote(i, a.length)}</i></div>)}</div>}
     <p>{q.notes}</p>
     <div className="ttl sm">Terms<span>.</span></div>
-    {termBlocks(q.terms).map(([h, l], k) => <div key={k}><i className="th">{h}</i><ul>{l.map((t, z) => <li key={z}>{t.replace(/^-\s*/, "")}</li>)}</ul></div>)}
+    {termBlocks(q.terms).map(([h, l], k) => <div key={k}><i className="th">{h}</i><Points text={l.join("\n")} /></div>)}
   </div>;
 }
 
@@ -149,7 +154,7 @@ export function DocEditor({ inv }) {
     } catch (e) { setMsg("The PDF was not saved. Try again."); }
   };
   const copyMsg = () => {
-    const t = `Hello ${q.client}, here is our ${inv ? "invoice" : "quotation"} ${q.no} for ${q.title || j.place}. Grand total Rs. ${m(calc(q).t)}, ${inv ? "due on" : "valid till"} ${dmy(q.expiry)}. - LSPACE`;
+    const t = `Hello ${q.client}, here is our ${inv ? "invoice" : "quotation"} ${q.no}${!inv && optOf(q) ? ` (${optOf(q)})` : ""} for ${q.title || titleOf(j)}. Grand total Rs. ${m(calc(q).t)}, ${inv ? "due on" : "valid till"} ${dmy(q.expiry)}. - LSPACE`;
     try { navigator.clipboard.writeText(t).then(() => toast("Message copied"), () => setMsg(t)); } catch (e) { setMsg(t); }
   };
   const items = (a) => q.sections[a].items;
@@ -178,11 +183,9 @@ export function DocEditor({ inv }) {
   const addOns = () => { let a = q.sections.findIndex((s) => s.addon && !s.from); if (a < 0) a = q.sections.push({ name: "Add-ons", addon: true, items: [] }) - 1; commit(); picker(a); };
   /** Payment split (Advance / Running / Final %). The "Phase N - X%" lines in the terms follow it. */
   const applySplit = (sp) => {
-    q.split = sp;
-    // "Phase 1 - 50% | Phase 2 - 40% | Phase 3 - 10%" style lines are rebuilt for any number of parts; single "Phase N - X%" mentions follow too.
-    q.terms = String(q.terms || "")
-      .replace(/Phase\s*\d+\s*[-–]\s*\d+(?:\.\d+)?%(?:\s*\|\s*Phase\s*\d+\s*[-–]\s*\d+(?:\.\d+)?%)+/g, () => sp.map((p, n) => "Phase " + (n + 1) + " - " + p + "%").join(" | "))
-      .replace(/(Phase\s*(\d+)\s*[-–]\s*)\d+(?:\.\d+)?%/g, (all, pre, n) => (sp[n - 1] != null ? pre + sp[n - 1] + "%" : all));
+    setDocSplit(q, sp);
+    // The work schedule that takes its amounts from this document shows the same shares.
+    for (const s of [j.sch, ...(j.schAlts || [])]) if (s && schSource(schView(j, s))?.q === q && phases(s).length === sp.length) s.pay = [...sp];
     commit();
   };
   const setSplit = (k, v) => { const sp = [...splitOf(q)]; sp[k] = Math.max(0, Math.min(100, +v || 0)); applySplit(sp); };
@@ -225,7 +228,7 @@ export function DocEditor({ inv }) {
     <details className="card" {...details("head")}>
       <summary><strong>{inv ? "Invoice" : "Quote"} and client details</strong></summary>
       <div className="grid">
-        {fld(inv ? "Invoice name" : "Quotation name", "title", q.title || j.place)}
+        {fld(inv ? "Invoice name" : "Quotation name", "title", q.title || titleOf(j))}
         {fld(inv ? "Invoice No" : "Quote No", "no", q.no)}
         {fld(inv ? "Invoice Date" : "Quote Date", "date", q.date, "date")}
         {fld(inv ? "Due Date" : "Expiry Date", "expiry", q.expiry, "date")}

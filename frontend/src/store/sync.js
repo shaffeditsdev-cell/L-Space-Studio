@@ -3,7 +3,7 @@
 // - Team members' small changes (task ticks, site diary notes) arrive as ops. They are replayed here and,
 //   if the admin saved in between, by the server, so neither side loses work.
 import { db, initStore, loadDoc, snapshot, setSaver, refresh } from "./db.js";
-import { request } from "../lib/auth.js";
+import { request, isSwitched, onSwitchedBack } from "../lib/auth.js";
 import { toast } from "../lib/fx.js";
 
 const savedSubs = new Set();
@@ -23,7 +23,7 @@ function applyOp(op) {
 function schedule(ms = 700) { clearTimeout(timer); timer = setTimeout(flush, ms); }
 
 async function flush() {
-  if (saving || !dirty) return;
+  if (saving || !dirty || isSwitched()) return; // waiting for the admin to sign in again
   saving = true; dirty = false;
   try {
     const res = await request("PUT", "/api/studio", { baseRev: rev, data: snapshot() });
@@ -32,6 +32,7 @@ async function flush() {
     if (res.merged?.length) { res.merged.forEach(applyOp); refresh(); }
   } catch (e) {
     if (e.status === 409) { toast("Updated on another device. Loading the latest…"); await reload(); }
+    else if (isSwitched()) dirty = true; // the sign-in box explains it; saved again once they are back
     else if (e.status !== 401) {
       // Show why (the server's reason, or no connection), so a problem can be reported instead of retrying silently.
       dirty = true;
@@ -53,7 +54,7 @@ async function reload() {
 }
 
 async function poll() {
-  if (dirty || saving || document.hidden) return;
+  if (dirty || saving || document.hidden || isSwitched()) return;
   try {
     const c = await request("GET", "/api/studio/changes?since=" + rev);
     if (dirty || saving) return; // a local edit started meanwhile; the server will merge on save
@@ -70,6 +71,7 @@ export function startSync() {
     rev = s.rev;
     setSaver(() => { dirty = true; schedule(); });
     initStore(s.data); // with no server data yet, this reads the old localStorage data or seeds the samples, then saves
+    onSwitchedBack(() => { if (dirty) schedule(0); else poll(); });
     setInterval(poll, 20000);
     addEventListener("focus", poll);
     addEventListener("beforeunload", (e) => { if (dirty || saving) { flush(); e.preventDefault(); e.returnValue = ""; } });

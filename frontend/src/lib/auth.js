@@ -21,34 +21,47 @@ export async function request(method, url, body, { raw } = {}) {
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
     const e = new Error(data.error || "Request failed"); e.status = r.status; e.code = data.code; e.data = data;
+    if (r.status === 403 && state.user && !url.startsWith("/api/auth/")) await checkSwitched();
     if (r.status === 401 && state.user && !url.startsWith("/api/auth/")) expired();
     throw e;
   }
   return data;
 }
 
+/** Refused although this page thinks it may: has another sign-in in this browser (they share one cookie) replaced ours?
+ *  Staff get a sign-in box over the page (SwitchedLogin.jsx), so unsaved work survives. A client's page just reloads. */
+let checking = null;
+function checkSwitched() {
+  return (checking ||= (async () => {
+    try {
+      const { user } = await request("GET", "/api/auth/me");
+      const was = state.user;
+      if (!was || (user.id === was.id && user.role === was.role)) return;
+      if (isStaff(was)) set({ ...state, switched: user });
+      else location.reload();
+    } catch (e) { if (e.status === 401 && state.user) expired(); }
+    finally { checking = null; }
+  })());
+}
+/** Signing in again over the page. Only a login of the same kind may carry on with what is open here. */
+export async function signInAgain(email, password) {
+  const { user } = await request("POST", "/api/auth/staff/login", { email, password });
+  if (user.role === state.user?.role) { set({ status: "ready", user }); return; }
+  set({ ...state, switched: user });
+  throw new Error(state.user?.role === "admin" ? "That is a team login. Sign in with an admin login to carry on." : "That is an admin login. Sign in with your team login to carry on.");
+}
+export const isSwitched = () => !!state.switched;
+/** Runs f after the staff member has signed in again. */
+export const onSwitchedBack = (f) => { let was = false; subs.add(() => { const now = isSwitched(); if (was && !now) f(); was = now; }); };
+
 export async function loadMe() {
   try { set({ status: "ready", user: (await request("GET", "/api/auth/me")).user }); }
   catch { set({ status: "ready", user: null }); }
 }
 
-/** kind: "staff" or "client". Each posts to its own endpoint, which only accepts its own roles. */
+/** kind: "staff" or "client". Each posts to its own endpoint, which only accepts its own roles. Clients send only their email. */
 export async function signIn(kind, email, password) {
   const { user } = await request("POST", `/api/auth/${kind}/login`, { email, password });
-  set({ status: "ready", user });
-  return user;
-}
-
-/** Client self sign-up. The server always creates a client account with no projects, and signs it in. */
-export async function registerClient(name, email, password) {
-  const { user } = await request("POST", "/api/auth/client/register", { name, email, password });
-  set({ status: "ready", user });
-  return user;
-}
-
-/** Sign in with Google (clients only): the server verifies Google's ID token. */
-export async function googleSignIn(credential) {
-  const { user } = await request("POST", "/api/auth/client/google", { credential });
   set({ status: "ready", user });
   return user;
 }

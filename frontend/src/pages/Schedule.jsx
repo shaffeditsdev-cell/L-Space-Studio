@@ -1,29 +1,31 @@
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { useParams, useSearchParams, Navigate } from "react-router-dom";
 import { PDFDocument } from "pdf-lib";
 import { db, ui, useStore, commit, refresh } from "../store/db.js";
 import { go } from "../lib/nav.js";
 import { toast, saveFile, logoImg } from "../lib/fx.js";
 import { H2, Ico, In, DateIn } from "../components/ui.jsx";
-import { showImg, confirmDelete, DeleteButton } from "../components/Sheet.jsx";
-import { dmy, today, short, inRs, titleOf } from "../lib/core.js";
-import { dnum, dstr, dshort, overall, finished, okDate, normalise, phases, payPlan, drawSch } from "../lib/schedule.js";
+import { showImg, confirmDelete, openForm, DeleteButton } from "../components/Sheet.jsx";
+import { dmy, today, short, inRs, calc, isProject, titleOf, jobSplit, quotesOf, planRows } from "../lib/core.js";
+import { OPTS, dnum, dstr, dshort, overall, finished, okDate, normalise, phases, phaseOf, payPlan, drawSch, schOpt, schFor, schView, schQuote, copyOption } from "../lib/schedule.js";
 import { schIcons, ICON_NAMES } from "../lib/icons.js";
+import { newSch, openSch, later, setPhaseMoney, syncShares } from "../store/actions.jsx";
+import { byClient } from "../lib/clients.js";
+import { ClientGroup, NotStarted, projectsNote } from "../components/ClientGroup.jsx";
 import { ShareBox } from "../components/Share.jsx";
 import { GROUPS, typeOf, whoOf } from "../lib/biz.js";
-import { newSch, openSch, later } from "../store/actions.jsx";
 import { offerUndo } from "../lib/undo.js";
 import { Docs } from "../components/Docs.jsx";
 
 export function ScheduleList() {
   const { jobs } = useStore();
-  const l = jobs.map((j, i) => [j, i]).filter(([j]) => j.sch);
+  const l = byClient(jobs.map((j, i) => ({ j, i })).filter(({ j }) => j.sch || isProject(j)));
   return <>
     <div className="row"><H2 style={{ margin: 0 }}>Work schedules</H2><button className="p" onClick={() => newSch()}>+ New schedule</button></div>
     <p className="m">Set the start and handover dates, adjust the works, then share one page with the client.</p>
-    {l.length ? l.map(([j, i]) => <button key={i} className="card job" onClick={() => openSch(i)}>
-      <strong>{short(j.name)}</strong><small style={{ display: "block" }}>{j.place} · {dmy(j.sch.start)} to {dmy(j.sch.end)}</small><small style={{ display: "block" }}>{overall(j.sch)}% complete</small>
-    </button>) : <div className="card">No schedules yet.</div>}
+    {l.length ? l.map((g) => <ClientGroup key={g.id} g={g} note={projectsNote(g.items.length)}>{g.items.map(({ j, i }) => !j.sch ? <NotStarted key={j.id} title={titleOf(j)} sub="No work schedule yet" action="+ Make schedule" onClick={() => newSch(i)} /> : <button key={j.id} className="card job" onClick={() => openSch(i)}>
+      <strong>{titleOf(j)}</strong>{schOpt(j) && OPTS.filter((o) => o === schOpt(j) || (j.schAlts || []).some((s) => s.opt === o)).map((o) => <Fragment key={o}> <span className={"tag " + (o === schOpt(j) ? "Sent" : "")}>{o}</span></Fragment>)}<small style={{ display: "block" }}>{j.place ? j.place + " · " : ""}{dmy(j.sch.start)} to {dmy(j.sch.end)}</small><small style={{ display: "block" }}>{overall(j.sch)}% complete</small>
+    </button>)}</ClientGroup>) : <div className="card">No schedules yet.</div>}
   </>;
 }
 
@@ -43,9 +45,15 @@ const keyOf = (t) => { if (!ids.has(t)) ids.set(t, ++nid); return ids.get(t); };
 
 function applySch(s, msg = "Chart updated") { normalise(s); commit(); toast(msg); }
 
-function PhaseCard({ s, j }) {
+function PhaseCard({ s, j, job, sj }) {
   const l = phases(s);
   if (!l.length) return null;
+  /** Undo for a change to the phases: their dates and shares, the payment split and the phase each payment is for. */
+  const undoable = (text) => {
+    const keep = ["ph", "p2", "p3", "pay", "start", "end"], was = keep.map((k) => s[k]), docs = [job.inv, ...quotesOf(job).map((x) => x.q)].filter(Boolean).map((d) => [d, d.split, d.terms]), ph = (job.pay || []).map((p) => [p, p.ph]), fix = job.inv?.fix && [...job.inv.fix];
+    const put = (o, k, v) => { if (v === undefined) delete o[k]; else o[k] = v; };
+    return () => offerUndo(text, () => { keep.forEach((k, n) => put(s, k, was[n])); docs.forEach(([d, sp, t]) => { put(d, "split", sp); put(d, "terms", t); }); ph.forEach(([p, v]) => put(p, "ph", v)); if (job.inv) put(job.inv, "fix", fix); });
+  };
   const setPhase = (i, side, v) => {
     if (!v) return;
     const L = phases(s).map((p) => [p.f, p.t]), d = dnum(v);
@@ -53,31 +61,36 @@ function PhaseCard({ s, j }) {
     if (L[i][1] < L[i][0]) L[i][1 - side] = d;
     for (let k = i + 1; k < L.length; k++) { if (k == i + 1 && !(side == 1 || L[k][0] <= L[i][1])) break; L[k][0] = L[k - 1][1] + 1; if (L[k][1] < L[k][0]) L[k][1] = L[k][0]; }
     for (let k = i - 1; k >= 0; k--) { if (k == i - 1 && !(side == 0 || L[k][1] >= L[i][0])) break; L[k][1] = L[k + 1][0] - 1; if (L[k][0] > L[k][1]) L[k][0] = L[k][1]; }
+    const undo = undoable("Phase dates changed");
     s.ph = L.map((p) => p.map(dstr));
-    applySch(s, "Phases updated");
+    applySch(s, "Phases updated"); undo();
   };
   const end = l.at(-1).t, w = s.tasks, first = w.length ? Math.min(...w.map((t) => dnum(t.from))) : l[0].f, last = w.length ? Math.max(...w.map((t) => dnum(t.to))) : end, out = first < l[0].f || last > end;
   // Phase payments follow the phases: a new phase gets 0% (set it in Phase payments), a removed phase's share moves to its neighbour.
-  const pay = () => { const P = payPlan(j); return [[...P.pct], [...P.rec]]; };
+  const pay = () => [...payPlan(j).pct];
   const addPhase = () => {
-    const L = l.map((p) => [p.f, p.t]), len = Math.max(1, end - L.at(-1)[0] + 1), [pc, rc] = pay();
-    L.push([end + 1, end + len]); pc.push(0); rc.push(0);
-    s.ph = L.map((p) => p.map(dstr)); s.pay = pc; if (s.rec) s.rec = rc;
-    applySch(s, "Phase " + L.length + " added after Phase " + (L.length - 1));
+    const L = l.map((p) => [p.f, p.t]), len = Math.max(1, end - L.at(-1)[0] + 1), pc = pay(), undo = undoable("Phase added");
+    L.push([end + 1, end + len]); pc.push(0);
+    // Payments named by milestone keep their phase when the number of phases changes.
+    if (s === job.sch) (job.pay || []).forEach((p) => { const k = phaseOf(p, l.length); if (k >= 0) p.ph = k; });
+    s.ph = L.map((p) => p.map(dstr)); s.pay = pc;
+    applySch(s, "Phase " + L.length + " added after Phase " + (L.length - 1)); undo();
   };
   const removePhase = (i) => {
     if (l.length < 2) return;
-    const L = l.map((p) => [p.f, p.t]), [pc, rc] = pay(), k = i ? i - 1 : 1;
+    const L = l.map((p) => [p.f, p.t]), pc = pay(), k = i ? i - 1 : 1, undo = undoable("Phase " + (i + 1) + " removed");
     if (i) L[i - 1][1] = L[i][1]; else L[1][0] = L[0][0];
-    pc[k] += pc[i]; rc[k] += rc[i]; L.splice(i, 1); pc.splice(i, 1); rc.splice(i, 1);
-    s.ph = L.map((p) => p.map(dstr)); s.pay = pc.map((v) => Math.round(v * 100) / 100); if (s.rec) s.rec = rc;
-    applySch(s, "Phase removed");
+    pc[k] += pc[i]; L.splice(i, 1); pc.splice(i, 1);
+    if (s === job.sch && job.inv?.fix?.length === l.length) job.inv.fix = job.inv.fix.filter((_, x) => x !== i);
+    if (s === job.sch) (job.pay || []).forEach((p) => { let x = phaseOf(p, l.length); if (x < 0) return; if (x === i) x = k; p.ph = x > i ? x - 1 : x; });
+    s.ph = L.map((p) => p.map(dstr)); s.pay = pc.map((v) => Math.round(v * 100) / 100);
+    syncShares(sj, s); applySch(s, "Phase removed"); undo();
   };
   const equal = () => {
-    const n = l.length, a = l[0].f, total = end - a + 1;
-    if (n == 3 && !s.pay) { delete s.ph; delete s.p2; delete s.p3; applySch(s, "Split into three equal phases"); return; }
+    const n = l.length, a = l[0].f, total = end - a + 1, undo = undoable("Phases split equally");
+    if (n == 3 && !s.pay) { delete s.ph; delete s.p2; delete s.p3; applySch(s, "Split into three equal phases"); undo(); return; }
     s.ph = Array.from({ length: n }, (_, k) => [a + Math.floor((total * k) / n), a + Math.floor((total * (k + 1)) / n) - 1]).map((p) => p.map(dstr));
-    applySch(s, "Split into " + n + " equal phases");
+    applySch(s, "Split into " + n + " equal phases"); undo();
   };
   return <div className="card" id="phcard">
     <small>Project phases</small>
@@ -93,40 +106,44 @@ function PhaseCard({ s, j }) {
   </div>;
 }
 
-function PayCard({ j }) {
+function PayCard({ j, job, sj }) {
   const l = phases(j.sch);
   if (!l.length) return null;
-  const s = j.sch, P = payPlan(j);
+  const s = j.sch, main = s === job.sch, P = payPlan(j), q = schQuote(j), billed = main && (job.inv || job.q) && P.sum == 100 && jobSplit(job).join() !== P.pct.join() ? jobSplit(job) : null;
   const setPay = (k, i, v) => {
     const n = Math.max(0, Math.round((+v || 0) * 100) / 100);
-    if (k == "value") { if (v === "") delete s.value; else s.value = n; }
-    else if (k == "pay") { const L = [...P.pct]; L[i] = Math.min(100, n); s.pay = L; }
-    else { const L = [...P.rec]; L[i] = n; s.rec = L; delete s.paid; }
+    if (k == "rec") { setPhaseMoney(sj, i, n); return; }
+    if (k == "pay" && main && job.inv && planRows(job)[i]?.lock && jobSplit(job).length == l.length) { toast("This part is fully paid, so it keeps its share"); refresh(); return; }
+    if (k == "value") { if (v === "" || !n) delete s.value; else s.value = n; }
+    else { const L = [...P.pct]; L[i] = Math.min(100, n); s.pay = L; if (syncShares(sj, s)) { applySch(s, "Shares updated here and in Billing"); return; } }
     applySch(s, "Payments updated");
   };
   const row = (a, b) => <div className="row"><span>{a}</span><strong>{b}</strong></div>;
   return <div className="card">
     <small>Phase payments (shown on the chart)</small>
+    {s.value != null ? <p><small>You typed this value yourself.{q && calc(q).t > 0 ? ` ${q.no} says ${inRs(calc(q).t)}, and the project uses that. Clear this box to use it here too.` : " The project uses it until there is a quotation."}</small></p> : q ? <p><small>Value from {q.no}{!job.inv && j.schLabel ? ` (${j.schLabel})` : ""}: {inRs(calc(q).t)}</small></p> : j.schLabel ? <p><small>There is no {j.schLabel} quotation for this project yet. Type the value, or make that quotation and it fills in here.</small></p> : null}
     <label>Project value ₹ (incl. GST)<In type="number" min="0" step="any" value={P.total || ""} placeholder="Type the agreed amount" onCommit={(v) => setPay("value", 0, v)} /></label>
     {l.map((p, i) => <div key={i}>
       {i > 0 && <hr />}
       <div className="row"><strong>{p.name}</strong><span>{P.total ? inRs(P.due[i]) + " to release" : "Enter value"}</span></div>
       <div className="grid">
         <label>Share %<In type="number" min="0" max="100" step="any" value={P.pct[i]} onCommit={(v) => setPay("pay", i, v)} /></label>
-        <label>Amount received ₹<In type="number" min="0" step="any" value={P.rec[i] || ""} placeholder="0" onCommit={(v) => setPay("rec", i, v)} /></label>
+        {main && <label>Amount received ₹<In key={P.rec.join()} type="number" min="0" step="any" value={P.rec[i] || ""} placeholder="0" onCommit={(v) => setPay("rec", i, v)} /></label>}
       </div>
       {P.total && P.due[i] ? row("Balance for " + p.name, P.bal[i] ? inRs(P.bal[i]) : "Paid in full") : P.total ? <p><small>Set a share % for {p.name}, or remove it.</small></p> : null}
     </div>)}
     <hr />
+    {main ? <p><small>What you enter here is saved as a payment. It shows in the project's payments, Business and the invoice. The client sees it after "Share update" on the invoice.</small></p> : <p><small>Money received is entered on the {schOpt(job)} schedule, the one in use for this project.</small></p>}
+    {billed && <p><small>Billing splits this project {billed.join(" / ")}. Change a share here and Billing follows.</small></p>}
     {row("Total received", inRs(P.got))}
     {P.total ? row("Balance to collect", inRs(P.balance)) : null}
     {P.extra ? row("Received above project value", inRs(P.extra)) : null}
     {P.moved && <p><small>Money received is set against the oldest unpaid phase first, so any extra carries forward.</small></p>}
-    {P.sum != 100 && <p><strong>The shares add up to {P.sum}%, not 100%. Fix this before downloading.</strong></p>}
+    {P.sum != 100 && <p><strong>The shares add up to {P.sum}%, not 100%. Billing follows once they do.</strong></p>}
   </div>;
 }
 
-function CopyCard({ j, sj }) {
+function CopyCard({ j, sj, replace }) {
   const l = db.jobs.map((x, i) => [x, i]).filter(([x, i]) => i != sj && x.sch?.tasks.length);
   if (!l.length && !j.sch.before) return null;
   const copyWorks = () => {
@@ -147,7 +164,33 @@ function CopyCard({ j, sj }) {
       <button className="p" onClick={copyWorks}>Copy works</button>
       <p><small>Work names, order, durations and gaps are copied. Progress starts at 0%. Payments are not copied.</small></p>
     </>}
-    {j.sch.before && <button onClick={() => { j.sch = j.sch.before; applySch(j.sch, "Copy undone"); }}>Undo copy</button>}
+    {j.sch.before && <button onClick={() => { const b = j.sch.before; replace(b); applySch(b, "Copy undone"); }}>Undo copy</button>}
+  </div>;
+}
+
+/** High, Mid and Low: each has its own works, dates, phases and payments. One of them is the project's schedule. */
+function OptionCard({ job, s, show }) {
+  const now = schOpt(job), alts = job.schAlts || [], at = s === job.sch ? now : s.opt;
+  const pick = (o) => {
+    if (o === at) return;
+    if (!now) { job.sch.opt = o; commit(); toast("This is now the " + o + " schedule"); offerUndo("Marked as " + o, () => { if (!job.schAlts?.length) delete job.sch.opt; }); return; }
+    if (o === now || alts.some((x) => x.opt === o)) { show(o); return; }
+    openForm(`Add a ${o} schedule?`, <p>It starts with the works, dates and payment shares of the {at} schedule, at 0% progress. Then change what is different. The {at} schedule stays as it is.</p>, () => {
+      job.sch.opt = now; // from here on it no longer follows the quotation's option
+      const c = copyOption(s, o);
+      (job.schAlts ||= []).push(c); show(o); toast(o + " schedule added");
+    });
+  };
+  const use = () => openForm(`Use the ${at} schedule?`, <p>The project will follow the {at} schedule. The client keeps seeing the shared one until you press Share update. The {now} schedule is kept. Money already received stays with the project.</p>, () => {
+    const old = job.sch, k = alts.indexOf(s);
+    if (k < 0) return;
+    alts[k] = old; job.sch = s; show(at); toast(at + " is now the project's schedule");
+  });
+  return <div className="card opt-row" id="schopt">
+    <div className="row"><b>Options</b><div className="pill-list">{OPTS.map((o) => { const there = o === now || alts.some((x) => x.opt === o); return <button key={o} type="button" className={o === at ? "on" : ""} aria-pressed={o === at} onClick={() => pick(o)}>{now && !there ? "+ " : ""}{o}</button>; })}</div></div>
+    {!now ? <p><small>Choose which option this schedule is for. Then you can add the others.</small></p>
+      : s === job.sch ? <p><small>In use for this project{alts.length ? "" : ". Tap another option to add its schedule"}.</small></p>
+        : <p className="row"><small>Not in use. The project follows the {now} schedule.</small><button type="button" onClick={use}>Use {at} for the project</button></p>}
   </div>;
 }
 
@@ -155,7 +198,7 @@ async function exportSch(j, kind) {
   if (!j.sch.tasks.length) { toast("Add at least one work first"); return; }
   if (phases(j.sch).length && payPlan(j).sum != 100) { toast("Payment shares must add up to 100%"); return; }
   try {
-    const c = drawSch(j), base = (j.name.replace("Sample: ", "") + " work schedule").replace(/[^\w -]/g, "");
+    const c = drawSch(j), base = (j.name.replace("Sample: ", "") + " work schedule" + (j.schLabel ? " " + j.schLabel : "")).replace(/[^\w -]/g, "");
     let blob, name;
     if (kind == "png") { blob = await new Promise((r) => c.toBlob(r, "image/png")); name = base + ".png"; }
     else {
@@ -197,11 +240,14 @@ function dragWork(ev, s) {
 
 export function ScheduleDetail() {
   const { jobs } = useStore();
-  const sj = +useParams().id, fromP = useSearchParams()[0].has("p"), j = jobs[sj];
+  const sj = +useParams().id, fromP = useSearchParams()[0].has("p"), job = jobs[sj], home = fromP ? "/projects/" + sj : "/schedule";
   const list = useRef();
   useEffect(() => { if (!(logoImg.complete && logoImg.naturalWidth)) { const f = () => refresh(); logoImg.addEventListener("load", f); return () => logoImg.removeEventListener("load", f); } }, []);
-  if (!j?.sch) return <Navigate to="/schedule" replace />;
-  const s = j.sch;
+  if (!job?.sch) return <Navigate to="/schedule" replace />;
+  const s = schFor(job, ui.schOpt), j = schView(job, s);
+  const show = (o) => { ui.schOpt = o; ui.sday = null; refresh(); };
+  /** Puts another version of the shown schedule in its place. */
+  const replace = (v) => { if (s.opt) v.opt = s.opt; if (s === job.sch) job.sch = v; else job.schAlts[job.schAlts.indexOf(s)] = v; };
   normalise(s);
   const day = ui.sday || (today() >= s.start && today() <= s.end ? today() : s.start), on = s.tasks.filter((t) => t.from <= day && t.to >= day);
   const icons = schIcons(s.tasks);
@@ -220,15 +266,33 @@ export function ScheduleDetail() {
     applySch(s, "Order updated");
     setTimeout(() => list.current?.querySelectorAll(".grip")[k]?.focus());
   };
+  const remove = () => {
+    const alts = job.schAlts || [], main = s === job.sch, name = alts.length ? j.schLabel + " schedule" : "schedule", next = main && alts[0];
+    confirmDelete({
+      title: `Delete ${alts.length ? name : "work schedule"}?`,
+      text: `The ${name} for ${short(j.name)} (${s.tasks.length} works) will be removed. ${next ? `The ${next.opt} schedule is then used for the project.` : "The project stays."}`,
+      yes: "Delete schedule",
+      onYes: () => {
+        const put = (sch, list) => { job.sch = sch; if (list.length) job.schAlts = list; else delete job.schAlts; };
+        const was = job.sch, list = [...alts];
+        const undo = () => offerUndo("Schedule deleted", () => put(was, list));
+        if (!alts.length) { later(() => go(home), () => { delete job.sch; undo(); }); return; }
+        put(main ? next : was, main ? list.slice(1) : list.filter((x) => x !== s));
+        ui.schOpt = ui.sday = null; commit(); undo();
+      },
+    });
+  };
   const chart = drawSch(j).toDataURL("image/png");
   return <>
-    <button onClick={() => { ui.sday = null; go(fromP ? "/projects/" + sj : "/schedule"); }}>← {fromP ? titleOf(j) : "All schedules"}</button>
-    <H2 text={short(j.name)}>{short(j.name)} <small>{j.place}</small></H2>
+    <button onClick={() => { ui.sday = ui.schOpt = null; go(home); }}>← {fromP ? titleOf(job) : "All schedules"}</button>
+    <H2 text={titleOf(j)}>{titleOf(j)} <small>{[short(j.name), j.place].filter((t, k, l) => t && t !== titleOf(j) && l.indexOf(t) === k).join(" · ")}</small></H2>
+    <OptionCard job={job} s={s} show={show} />
+    <Fragment key={j.schLabel}>
     <div className="card"><small>Project dates, taken from your works</small><b className="n" id="schrange" style={{ fontSize: 20 }}>{dmy(s.start)} to {dmy(s.end)}</b></div>
-    <ShareBox j={j} kind="schedule" />
-    <CopyCard j={j} sj={sj} />
-    <PhaseCard s={s} j={j} />
-    <PayCard j={j} />
+    {s === job.sch && <ShareBox j={job} kind="schedule" />}
+    <CopyCard j={j} sj={sj} replace={replace} />
+    <PhaseCard s={s} j={j} job={job} sj={sj} />
+    <PayCard j={j} job={job} sj={sj} />
     <div className="card">
       <label>Overall completed is based on<select value={s.mode || "works"} onChange={(e) => { s.mode = e.target.value; if (s.mode == "own" && s.own == null) s.own = 0; commit(); }}>
         {[["works", "Number of works (each counts equally)"], ["days", "Days (longer works count more)"], ["own", "My own figure"]].map(([v, n]) => <option key={v} value={v}>{n}</option>)}
@@ -264,7 +328,8 @@ export function ScheduleDetail() {
       </div>)}
     </div>
     <button onClick={() => { s.tasks.push({ name: "New work", from: s.end, to: s.end, done: 0 }); applySch(s, "Work added at the bottom"); }}>+ Add work</button> <button className="p" onClick={() => applySch(s)}>Update chart</button>
+    </Fragment>
     {j.id && <Docs section="schedule" jobId={j.id} title="Meeting and activity documents" cats={["Meeting", ...new Set(s.tasks.map((t) => t.name).filter(Boolean))]} hint="Pick the meeting or work the PDF belongs to, then upload. Minutes, approvals, method statements…" />}
-    <p className="delrow"><DeleteButton onClick={() => confirmDelete({ title: "Delete work schedule?", text: `The schedule for ${short(j.name)} (${s.tasks.length} works) will be removed. The project stays.`, yes: "Delete schedule", onYes: () => later(() => go("/schedule"), () => { const sc = j.sch; delete j.sch; offerUndo("Schedule deleted", () => { j.sch = sc; }); }) })}>Delete this schedule</DeleteButton></p>
+    <p className="delrow"><DeleteButton onClick={remove}>Delete this {job.schAlts?.length ? j.schLabel + " " : ""}schedule</DeleteButton></p>
   </>;
 }

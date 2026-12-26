@@ -4,7 +4,7 @@
 // The list (names, dates, sizes, links) is one JSON document saved through lib/storage.js; the PDFs themselves
 // go in the private "documents" bucket (backend/data/documents, S3 documents/ or a Supabase Storage bucket).
 // Every document is admin-only. A document linked to a project can also be shown to that project's clients
-// (client: true), and then only while the matching category is switched on for them in People › Sharing.
+// (client: true), and then only while the matching category is switched on for them in Team › Sharing.
 import { jsonFile } from "./jsonFile.js";
 import { blobPut, blobGet, blobRemove } from "./storage.js";
 import { newId } from "./studio.js";
@@ -68,7 +68,7 @@ export async function removeDoc(id) {
 }
 
 /* ---------- clients ---------- */
-/** Which People › Sharing switch decides whether a client may see this document. null: never. */
+/** Which Team › Sharing switch decides whether a client may see this document. null: never. */
 export function clientSwitch(d) {
   if (d.section === "people") return null;
   if (d.section === "schedule") return "schedule";

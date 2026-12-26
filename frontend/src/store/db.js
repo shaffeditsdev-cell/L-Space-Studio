@@ -2,8 +2,10 @@
 // It now lives on the server (admin only, see store/sync.js). The first time the admin signs in,
 // data saved by the old app in this browser's localStorage is read once and uploaded.
 import { useSyncExternalStore } from "react";
-import { ITEMS, today, info, live, todo, FEE_PCT, HSN } from "../lib/core.js";
+import { ITEMS, quotesOf, today, info, live, todo, FEE_PCT, HSN, paid, payments } from "../lib/core.js";
+import { payPlan, schView } from "../lib/schedule.js";
 import { seedLib } from "../lib/catalog.js";
+import { upgradeDoc } from "../lib/upgrade.js";
 
 /** Office record: monthly pay and costs (rec), one-off costs, the history of deletions and changes, and the last closed month. */
 function newOffice() { return { rec: [], costs: [], hist: [], lock: "" }; }
@@ -27,9 +29,21 @@ let saver = null;
 /** sync.js registers how to save (to the server). */
 export const setSaver = (f) => { saver = f; };
 
-const newJobId = () => "j" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+export const newJobId = () => "j" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
-const newRefId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+export const newRefId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/** Money typed on a work schedule before it was joined to Payments (s.rec, s.paid) becomes real payments, when
+ *  the project has none. Where money is already recorded there, that record is right and the typed copy goes. */
+function joinMoney(j) {
+  if (j.stage < 4 || !j.sch) return; // still being quoted: kept as typed until money is entered again
+  const s = j.sch;
+  if ((s.rec || s.paid) && !payments(j).length && !(paid(j) > 0)) {
+    const l = payPlan(schView(j, s)).rec.map((amount, ph) => ({ no: "", date: "", amount, mode: "", towards: "Phase " + (ph + 1), ref: "", note: "", ph })).filter((p) => p.amount > 0);
+    if (l.length) { j.pay = l; j.got = paid(j); if (j.inv) j.inv.received = j.got; }
+  }
+  for (const x of [s, ...(j.schAlts || [])]) { delete x.rec; delete x.paid; }
+}
 
 /** Gives every project a stable id (used for client and team access) and its task list once it is live.
  *  Presentations, team members and vendors get one too: their PDF documents are filed under it, so they stay
@@ -40,15 +54,19 @@ function normalise() {
     // A copied project (e.g. restored twice) must not keep the same id: the server refuses two projects with one id.
     info(j); if (!j.id || seen.has(j.id)) j.id = newJobId(); seen.add(j.id); if (live(j)) todo(j);
     // Quotations made before the Site Management & Handling Fee existed: drafts get the standard fee, approved ones keep their agreed total.
-    if (j.q && j.q.fee == null) j.q.fee = j.stage >= 4 ? 0 : FEE_PCT;
+    quotesOf(j).forEach(({ q }) => { if (q.fee == null) q.fee = j.stage >= 4 ? 0 : FEE_PCT; });
     if (j.inv && j.inv.fee == null) j.inv.fee = 0;
+    joinMoney(j);
     // Every item carries the standard HSN/SAC code unless one was typed (shown only when "Show HSN/SAC" is ticked).
-    [j.q, j.inv].forEach((d) => d && (d.sections || []).forEach((sec) => (sec.items || []).forEach((x) => { if (!x.hsn) x.hsn = HSN; })));
+    [...quotesOf(j).map((x) => x.q), j.inv].forEach((d) => d && (d.sections || []).forEach((sec) => (sec.items || []).forEach((x) => { if (!x.hsn) x.hsn = HSN; })));
   });
   db.decks.forEach((d) => { if (d && !d.id) d.id = newRefId("dk"); });
   db.team.forEach((p) => { if (p && !p.id) p.id = newRefId("tm"); });
   db.vendors.forEach((v) => { if (v && !v.id) v.id = newRefId("vn"); });
   db.clients.forEach((c) => { if (c && !c.id) c.id = newRefId("cl"); });
+  // Projects are tied to their client by id, so they stay together when either is renamed.
+  const key = (s) => String(s || "").replace("Sample: ", "").trim().toLowerCase(), byName = new Map(db.clients.filter(Boolean).map((c) => [key(c.name), c.id]));
+  db.jobs.forEach((j) => { if (!j.clientId && byName.has(key(j.name))) j.clientId = byName.get(key(j.name)); });
 }
 
 /** The document sent to the server. Unsaved local image URLs are dropped, as before. */
@@ -64,6 +82,7 @@ export function persist() {
 
 /** Replaces all data in place with a document from the server. */
 export function loadDoc(d) {
+  upgradeDoc(d);
   Object.assign(db, { jobs: d.jobs, bills: d.bills, lib: d.lib, vendors: d.vendors, team: d.team, decks: d.decks || [], clients: d.clients || [], office: { ...newOffice(), ...(d.office || {}) } });
   seedLib();
 }

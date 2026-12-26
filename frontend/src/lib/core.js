@@ -22,6 +22,8 @@ export const TERMS = [
   ["Note", ["Changes or additional work on site will be billed on actual measurements of the extra work executed.", "Timeline for civil work, if required, will vary with scope and scale.", "Budget for scaffolding work, if required, will vary with scope and scale.", "Electrical work will be charged additionally, based on client requirements.", "If material specifications change, the quotation may be revised.", "Customization or premium lamination/material will result in an additional charge.", "The quotation is based on current market rates. If material prices increase, the additional cost will be reflected in the final quotation.", "Deep cleaning is not included. If required, it costs Rs. 5,000 for site areas up to 500 sq. ft., inclusive of labour and materials."]],
 ];
 
+/** The office address printed on every quotation, invoice, receipt, statement and presentation. */
+export const ADDRESS = "Royapettah, Chennai, Tamil Nadu 600086";
 export const GST = 18, SPLIT = [50, 40, 10];
 /** Standard SAC code for LSPACE work (interior design services). Hidden on documents unless "Show HSN/SAC" is ticked. */
 export const HSN = "998391";
@@ -32,7 +34,7 @@ export const splitOf = (q) => (q && Array.isArray(q.split) && q.split.length >= 
 export const splitName = (i, n) => (n == 1 ? "Full payment" : i == 0 ? "Advance" : i == n - 1 ? "Final" : n == 3 ? "Running" : "Running " + i);
 export const splitNames = (n) => Array.from({ length: n }, (_, i) => splitName(i, n));
 
-export const jobSplit = (j) => splitOf(j && (j.inv || j.q));
+export const jobSplit = (j) => (!j ? SPLIT : j.inv || j.q ? splitOf(j.inv || j.q) : splitOf({ split: j.sch?.pay }));
 /** Payments recorded on the Payments page. */
 export const payments = (j) => (Array.isArray(j.pay) ? j.pay : []);
 export const TASKS = [["Final drawings", "Designer"], ["Material order", "Purchase"], ["Carpentry", "Site supervisor"], ["Finishing and handover", "Site supervisor"]];
@@ -78,11 +80,24 @@ export function planBoxes(v) {
 /* ---------- quotations and invoices ---------- */
 export const item = (k, qty) => { const x = db.lib[k]; return { title: x.t, desc: x.d, unit: x.u, qty, rate: x.r, gst: 18, hsn: HSN, meas: "" }; };
 
+/** Lines of a description or of the terms, numbered: [{ n, t }]. Numbers restart after a heading (n is null), which is
+ *  a line ending in ":" or one followed by a typed "1.". A number, dash or dot typed by hand is not printed twice. */
+export function points(text) {
+  const TYPED = /^\(?(\d{1,2})[.)](?!\d)\s*(\S.*)$/;
+  const l = String(text || "").split("\n").map((t) => t.replace(/\s+/g, " ").trim().replace(/^[-–•*·]\s*/, "")).filter(Boolean).map((t) => ({ t, typed: t.match(TYPED) }));
+  let n = 0;
+  return l.map(({ t, typed }, k) => {
+    if (typed) { n = +typed[1]; return { n, t: typed[2] }; }
+    if (/:$/.test(t) || (l[k + 1]?.typed && +l[k + 1].typed[1] == 1)) { n = 0; return { n: null, t }; }
+    return { n: ++n, t };
+  });
+}
+
 export function newQuote(i, demo) {
   const j = db.jobs[i];
   return {
     no: "LS-QT-DRAFT-" + (i + 1), rev: 0, date: today(), expiry: today(5), state: "33", client: j.name, addr: j.place, gstin: "",
-    subject: "Proposed estimated quote including all the scopes for " + j.place,
+    ...(j.title ? { title: j.title } : {}), subject: "Proposed estimated quote including all the scopes for " + (j.place || titleOf(j)),
     sections: demo ? [{ name: "Carpentry work", items: Object.keys(ITEMS).map((k, n) => item(k, [1, 172, 21, 90, 3, 120, 12][n])) }] : [{ name: "Carpentry work", items: [] }],
     discType: "%", disc: 0, fee: FEE_PCT, split: [...SPLIT], noTax: false, hideGstin: false, showHsn: false,
     notes: "We truly appreciate the opportunity to work with you and look forward to doing business together. Please review the terms and conditions on the page below.",
@@ -111,7 +126,8 @@ export function calc(q) {
   if (fee && !(FEE_GST in by)) { const h = r2((fee * FEE_GST) / 200); tax.push(...(q.state == "33" ? [["CGST " + FEE_GST / 2 + "%", h, fee], ["SGST " + FEE_GST / 2 + "%", h, fee]] : [["IGST " + FEE_GST + "%", r2((fee * FEE_GST) / 100), fee]])); }
   return { sub, fee, d, tax, t: r2(sub + fee - d + tax.reduce((a, x) => a + x[1], 0)) };
 }
-export function totals(j) { const d = j.inv || okDoc(j.q); return d ? calc(d) : { t: 0 }; }
+/** The project's value: its invoice or quotation, or else the value typed on its work schedule. */
+export function totals(j) { const d = j.inv || okDoc(j.q), T = d ? calc(d) : { t: 0 }; return T.t > 0 ? T : { ...T, t: +j.sch?.value || 0 }; }
 /* ---------- price options, payment plan (same code in frontend/src/lib/core.js and backend/lib/quoteMath.js) ---------- */
 export const TIERS = ["High", "Mid", "Low"];
 /** Work sections of one price option. The option on screen lives in q.sections, the others in q.alt. */
@@ -135,6 +151,16 @@ export function planRows(j) {
   if (full && amt.length) { const z = open.length ? open[open.length - 1] : amt.length - 1, d = r2(T - amt.reduce((t, v) => t + v, 0)); if (d) { amt[z] = r2(amt[z] + d); pin[z] = false; } }
   let pool = G;
   return h.map((share, i) => { const got = Math.min(pool, amt[i]), left = r2(Math.max(0, amt[i] - got)); pool = r2(pool - got); return { i, name: splitName(i, h.length), share, amt: amt[i], got: r2(got), left, lock: pin[i], state: amt[i] > 0 && left <= 0.5 ? "Paid" : got > 0 ? "Part paid" : "To pay" }; });
+}
+/** The option printed on a quotation: "" when it has only one price and nobody named it. */
+export const optOf = (q) => (q && (q.opt || (q.tier && q.tier != "High") || TIERS.filter((t) => hasWork(q, t)).length > 1) ? q.tier || "High" : "");
+/** Changes the payment split of a quotation or invoice. "Phase N - X%" wording in its terms follows:
+ *  "Phase 1 - 50% | Phase 2 - 40% | …" lines are rebuilt for any number of parts, single mentions are updated. */
+export function setDocSplit(q, sp) {
+  q.split = [...sp];
+  q.terms = String(q.terms || "")
+    .replace(/Phase\s*\d+\s*[-–]\s*\d+(?:\.\d+)?%(?:\s*\|\s*Phase\s*\d+\s*[-–]\s*\d+(?:\.\d+)?%)+/g, () => sp.map((p, n) => "Phase " + (n + 1) + " - " + p + "%").join(" | "))
+    .replace(/(Phase\s*(\d+)\s*[-–]\s*)\d+(?:\.\d+)?%/g, (all, pre, n) => (sp[n - 1] != null ? pre + sp[n - 1] + "%" : all));
 }
 export const feeLabel = (q) => "Site Management & Handling Fee " + (+q.fee || 0) + "%";
 export const sumRows = (q, T) => [["Sub Total", m(T.sub)], ...(T.fee ? [[feeLabel(q), m(T.fee)]] : []), ...(T.d ? [["Discount", "-" + m(T.d)]] : []), ...(!q.noTax ? [["Taxable Value", m(r2(T.sub + T.fee - T.d))]] : []), ...T.tax.map((x) => [x[0] + " on " + m(x[2]), m(x[1])]), ["Grand Total", m(T.t)]];
@@ -169,13 +195,15 @@ export const inInvoice = (j, x) => !!j.inv && ((j.inv.src || "") == x || j.inv.s
 export const invoiceFrom = (i, x = "") => {
   const j = db.jobs[i];
   // A copy of the approved option only: the other price options, the payment phases in the terms and the quotation's own status stay behind.
-  const { tier, alt, nos, okTier, sentTier, id, st, ...q } = snap(okDoc(x ? j.more.find((k) => k.id == x) : j.q));
+  const { tier, alt, nos, okTier, sentTier, id, st, opt, shown, ...q } = snap(okDoc(x ? j.more.find((k) => k.id == x) : j.q));
   return { ...q, ...(x && { src: x }), terms: noPhases(q.terms), subject: String(q.subject || "").replace(/proposed estimated quote/i, "Invoice"), no: "LS-INV-DRAFT-" + (i + 1), rev: 0, date: today(), expiry: today(7), notes: "Thank you for your business. Please quote the invoice number with your payment.", bank: "", received: paid(j) };
 };
 export function freeze(i) { const j = db.jobs[i]; if (j && j.stage >= 4 && j.got == null) j.got = paid(j); }
 
 /* ---------- jobs, tasks, leads ---------- */
 export const todo = (j) => { if (!j.todo) j.todo = TASKS.map(([t, r], i) => ({ t, who: (db.team.find((p) => p.r == r) || { n: r }).n, due: today(i * 7 + 1), done: !!(j.task || [])[i] })); return j.todo; };
+/** Shown under Projects: won ones, and any that were started as a project before a quotation was approved (proj). Other enquiries stay under Leads. */
+export const isProject = (j) => j.stage >= 4 || (!j.lost && !!j.proj);
 export const live = (j) => j.stage >= 4 && j.stage < 7;
 export const pct = (j) => (j.stage >= 7 ? 100 : j.stage < 4 ? 0 : Math.round((todo(j).filter((t) => t.done).length / Math.max(1, todo(j).length)) * 100));
 export const dueIn = (j) => (j.stage >= 4 ? Math.max(0, r2(totals(j).t - creditOf(j) - paid(j))) : 0);
@@ -184,8 +212,8 @@ export const titleOf = (j) => j.title || j.q?.title || j.place || short(j.name) 
 export const spentOn = (i) => r2(db.bills.filter((b) => b.job == i && !b.cid).reduce((s, b) => s + (+b.a || 0), 0) + (db.jobs[i]?.costs || []).reduce((s, c) => s + (+c.amt || 0), 0));
 export const info = (j) => j.lead || (j.lead = { type: "Residential", space: j.place, source: "Referral", budget: "", next: j.stage < 4 ? today(1) : "", need: "" });
 export const status = (j) => (j.stage >= 4 ? "Won" : j.lost ? "Lost" : j.stage == 3 ? (j.nego ? "Negotiation" : "Quoted") : LS[j.stage]);
-export const isOpen = (j) => j.stage < 4 && !j.lost;
+export const isOpen = (j) => j.stage < 4 && !j.lost && !j.proj;
 export const wa = (p) => { const d = String(p).replace(/\D/g, ""); return d.length == 10 ? "91" + d : d; };
 export const when = (d) => (!d ? "No follow-up set" : d < today() ? "Overdue since " + dmy(d) : d == today() ? "Follow up today" : "Follow up " + dmy(d));
-export const jobOpts = (f) => db.jobs.map((j, i) => ({ j, i })).filter((x) => f(x.j)).map((x) => [x.i, `${short(x.j.name)} · ${x.j.place}`]);
+export const jobOpts = (f) => db.jobs.map((j, i) => ({ j, i })).filter((x) => f(x.j)).map((x) => [x.i, [short(x.j.name), titleOf(x.j)].filter((t, k, l) => t && l.indexOf(t) == k).join(" · ")]);
 

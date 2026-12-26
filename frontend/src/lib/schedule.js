@@ -1,5 +1,5 @@
 // Work schedule maths and the chart drawing, ported from the original.
-import { calc, today, SPLIT, inRs, okDoc, paid } from "./core.js";
+import { calc, today, SPLIT, TIERS, inRs, quotesOf, okDoc, optOf, hasWork, tierDoc, payments, paid, splitNames } from "./core.js";
 import { ICON, schIcons } from "./icons.js";
 import { logoImg } from "./fx.js";
 
@@ -13,21 +13,57 @@ export function normalise(s){for(const t of s.tasks)if(t.from>t.to)[t.from,t.to]
 export function phases(s){if(s.ph&&s.ph.length)return s.ph.map(([f,t],i)=>({name:"Phase "+(i+1),f:dnum(f),t:dnum(t)}));const a=dnum(s.start),b=dnum(s.end),n=b-a+1;if(n<3)return[];const cl=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const two=cl(s.p2?dnum(s.p2):a+Math.round(n/3),a+1,b-1),three=cl(s.p3?dnum(s.p3):a+Math.round(2*n/3),two+1,b);
 return[[a,two-1],[two,three-1],[three,b]].map(([f,t],i)=>({name:"Phase "+(i+1),f,t}))}
-export function payPlan(j){const s=j.sch,q=j.inv||okDoc(j.q),P=v=>Math.round(v*100),total=P(s.value!=null?s.value:q?calc(q).t:0),np=phases(s).length||3,pct=(s.pay&&s.pay.length==np?s.pay:j.inv&&Array.isArray(j.inv.split)&&j.inv.split.length==np?j.inv.split.map(v=>+v||0):np==3?[...SPLIT]:Array.from({length:np},(_,i)=>i<np-1?Math.floor(100/np):100-Math.floor(100/np)*(np-1))),sum=Math.round(pct.reduce((a,b)=>a+b,0)*100)/100;
+export const OPTS = ["High", "Mid", "Low"]; // same as TIERS in core.js, which may not have loaded yet here
+/* High / Mid / Low: j.sch is the schedule in use (project progress and the client portal read it); the others wait in j.schAlts.
+ * Until a schedule is given an option, it counts as the option of the project's main quotation. */
+export const schOpt = (j) => j.sch?.opt || (optOf(j.q) && (j.q.okTier || optOf(j.q)));
+export const schFor = (j, o) => (o && o !== schOpt(j) && (j.schAlts || []).find((s) => s.opt === o)) || j.sch;
+/** The project as seen through one of its schedules; the maths and the chart work on this. */
+export const schView = (j, s) => ({ ...j, sch: s, schAlt: s !== j.sch, schLabel: s === j.sch ? schOpt(j) : s.opt });
+/** Where a schedule's project value comes from: { q } is the quotation or invoice as saved, { doc } the same seen at this
+ *  schedule's option. Never another option's amount. */
+export function schSource(j) {
+  const o = "schLabel" in j ? j.schLabel : schOpt(j), named = o && quotesOf(j).map((x) => x.q).find((q) => optOf(q) && hasWork(q, o)), match = named ? { q: named, doc: tierDoc(named, o) } : null;
+  if (j.schAlt) return match;
+  return j.inv ? { q: j.inv, doc: j.inv } : match || (!j.q || (o && optOf(j.q)) ? null : { q: j.q, doc: okDoc(j.q) });
+}
+export const schQuote = (j) => schSource(j)?.doc || null;
+/** Another option's schedule, starting from the works, dates and shares of this one. Progress and money are not copied. */
+export function copyOption(s, opt) {
+  const { before, value, rec, paid, own, mode, ...c } = JSON.parse(JSON.stringify(s));
+  return { ...c, opt, ...(mode && mode !== "own" ? { mode } : {}), tasks: c.tasks.map((t) => ({ ...t, done: 0 })) };
+}
+/** The phase a recorded payment belongs to: typed on the schedule (p.ph), or by name (Advance, Running, Final). -1: none. */
+export const phaseOf = (p, np) => { const k = p.ph != null ? +p.ph : splitNames(np).indexOf(p.towards); return k >= 0 && k < np ? k : -1; };
+/** Money received per phase, in paise. The project's payments (j.pay, Project › Billing › Payments) are the only record of money;
+ *  s.rec and s.paid are amounts typed here before that, still shown until the project has a payment.
+ *  Payments that name no phase fill the phases in order. */
+function received(j, np, due) {
+  const P = (v) => Math.round((+v || 0) * 100), rec = Array(np).fill(0), l = payments(j).map((p) => ({ ...p, amount: (+p.amount || 0) + (+p.tds || 0) })).filter((p) => p.amount), s = j.sch;
+  if (j.schAlt) return rec;
+  let loose = 0;
+  if (l.length) for (const p of l) { const k = phaseOf(p, np); if (k >= 0) rec[k] += P(p.amount); else loose += P(p.amount); }
+  else if (j.stage >= 4 && paid(j) > 0) loose = P(paid(j));
+  else return due.map((d, i) => (s.rec ? P(s.rec[i]) : s.paid?.[i] ? d : 0));
+  for (let i = 0; i < np && loose > 0; i++) { const a = Math.min(loose, Math.max(0, due[i] - rec[i])); rec[i] += a; loose -= a; }
+  for (let i = np - 1; i >= 0 && loose < 0; i--) { const a = Math.min(-loose, rec[i]); rec[i] -= a; loose += a; } // money paid back comes off the latest phase
+  if (loose > 0) rec[due.some(Boolean) ? np - 1 : 0] += loose;
+  return rec;
+}
+export function payPlan(j){const s=j.sch,q=schQuote(j),P=v=>Math.round(v*100),total=P(s.value!=null?s.value:q?calc(q).t:0),np=phases(s).length||3,own=q&&Array.isArray(q.split)&&q.split.length==np?q.split.map(v=>+v||0):null,pct=(s.pay&&s.pay.length==np?s.pay:own?own:np==3?[...SPLIT]:Array.from({length:np},(_,i)=>i<np-1?Math.floor(100/np):100-Math.floor(100/np)*(np-1))),sum=Math.round(pct.reduce((a,b)=>a+b,0)*100)/100;
 const due=pct.map(p=>Math.round(total*p/100));if(sum==100)due[np-1]=total-due.slice(0,-1).reduce((a,b)=>a+b,0);
-let pool=!s.rec&&!s.paid&&j.inv?P(paid(j)):0;
-const rec=pool?due.map((d,i)=>{const a=i==np-1?pool:Math.min(d,pool);pool-=a;return a}):pct.map((_,i)=>s.rec?P(s.rec[i]||0):s.paid?.[i]?due[i]:0),got=rec.reduce((a,b)=>a+b,0);
+const rec=received(j,np,due),got=rec.reduce((a,b)=>a+b,0);
 let left=got;const applied=due.map(d=>{const a=Math.min(d,left);left-=a;return a}),bal=due.map((d,i)=>d-applied[i]);
 return{total:total/100,pct,sum,due:due.map(v=>v/100),rec:rec.map(v=>v/100),bal:bal.map(v=>v/100),applied:applied.map(v=>v/100),got:got/100,balance:Math.max(0,total-got)/100,extra:total?Math.max(0,got-total)/100:0,
 moved:total>0&&rec.some((r,i)=>r*1!=applied[i]),when:pct.map((_,i)=>i==0?"Advance, before work starts":i==np-1?"Final, before handover":"Before Phase "+(i+2)+" starts"),
 state:due.map((d,i)=>!total||!d?"":bal[i]==0?"Paid":applied[i]>0?"Part paid":"Due")}}
-export function drawSch(j){normalise(j.sch);const s=j.sch,W=Math.max(1684,300+j.sch.tasks.length*108),panels=1,PH=0,extra=phases(j.sch).length?390+Math.max(0,phases(j.sch).length-3)*66:0,H=1191+extra,c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
+export function drawSch(j){normalise(j.sch);const s=j.sch,W=Math.max(1684,300+j.sch.tasks.length*108),panels=1,PH=0,extra=!j.noMoney&&phases(j.sch).length?390+Math.max(0,phases(j.sch).length-3)*66:0,H=1191+extra,c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
 const box=(a,b,w,h,col,r=0)=>{x.fillStyle=col;x.beginPath();x.roundRect?x.roundRect(a,b,w,h,r):x.rect(a,b,w,h);x.fill()};
 const text=(t,a,b,z,col="#1e2424",bold,align="left",max)=>{x.font=`${bold?700:400} ${z}px Inter, Helvetica, Arial, sans-serif`;x.fillStyle=col;x.textAlign=align;t=String(t);if(max&&x.measureText(t).width>max){while(t.length>1&&x.measureText(t+"…").width>max)t=t.slice(0,-1);t+="…"}x.fillText(t,a,b)};
 const a=dnum(s.start),b=dnum(s.end),n=b-a+1,now=dnum(today()),full=d=>dshort(d)+" "+dstr(d).slice(0,4);
 const state=t=>t.done>=100?"done":dnum(t.from)<=now&&(dnum(t.to)>=now||t.done>0)?"now":dnum(t.to)<now?"late":"next";
 box(0,0,W,H,"#fff");box(0,0,W,200,"#1e2424");
-text("Your project timeline",60,62,26,"#cfd3d3");text(j.name.replace("Sample: ",""),60,126,52,"#fff",1,"left",760);{x.font="400 21px Inter, Helvetica, Arial, sans-serif";const pl=[""];for(const w of String(j.place||"").split(/\s+/)){const t=pl.at(-1)?pl.at(-1)+" "+w:w;if(pl.at(-1)&&x.measureText(t).width>780)pl.push(w);else pl[pl.length-1]=t}pl.slice(0,2).forEach((l,i)=>text(l,60,160+i*27,21,"#cfd3d3",0,"left",780))}
+text("Your project timeline"+(j.schLabel?" · "+j.schLabel+" option":""),60,62,26,"#cfd3d3");text(j.name.replace("Sample: ",""),60,126,52,"#fff",1,"left",760);{x.font="400 21px Inter, Helvetica, Arial, sans-serif";const pl=[""];for(const w of String(j.place||"").split(/\s+/)){const t=pl.at(-1)?pl.at(-1)+" "+w:w;if(pl.at(-1)&&x.measureText(t).width>780)pl.push(w);else pl[pl.length-1]=t}pl.slice(0,2).forEach((l,i)=>text(l,60,160+i*27,21,"#cfd3d3",0,"left",780))}
 [["We start",full(a),880],["Handover",full(b),1160],["Total",n+" days",1450]].forEach(([k,v,px])=>{text(k,px,92,22,"#cfd3d3");text(v,px,138,34,"#fff",1)});
 const p=overall(s),cur=s.tasks.filter(t=>state(t)=="now").map(t=>t.name);
 text(p+"% completed",60,252,28,"#1e2424",1);text(finished(s)+" of "+s.tasks.length+" works done",60,310,19,"#626666");box(60,268,360,16,"#eef0f0",8);if(p)box(60,268,Math.max(16,360*p/100),16,"#ee3482",8);

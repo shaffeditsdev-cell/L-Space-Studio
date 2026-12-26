@@ -7,7 +7,7 @@ export const splitOf = (q) => (q && Array.isArray(q.split) && q.split.length >= 
 export const splitName = (i, n) => (n == 1 ? "Full payment" : i == 0 ? "Advance" : i == n - 1 ? "Final" : n == 3 ? "Running" : "Running " + i);
 export const splitNames = (n) => Array.from({ length: n }, (_, i) => splitName(i, n));
 
-export const jobSplit = (j) => splitOf(j && (j.inv || j.q));
+export const jobSplit = (j) => (!j ? SPLIT : j.inv || j.q ? splitOf(j.inv || j.q) : splitOf({ split: j.sch?.pay }));
 export const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export const FEE_PCT = 9, FEE_GST = 18;
@@ -53,7 +53,8 @@ export function planRows(j) {
   let pool = G;
   return h.map((share, i) => { const got = Math.min(pool, amt[i]), left = r2(Math.max(0, amt[i] - got)); pool = r2(pool - got); return { i, name: splitName(i, h.length), share, amt: amt[i], got: r2(got), left, lock: pin[i], state: amt[i] > 0 && left <= 0.5 ? "Paid" : got > 0 ? "Part paid" : "To pay" }; });
 }
-export const totals = (j) => { const d = j.inv || okDoc(j.q); return d ? calc(d) : { t: 0 }; };
+/** The project's value: its invoice or quotation, or else the value typed on its work schedule. */
+export const totals = (j) => { const d = j.inv || okDoc(j.q), T = d ? calc(d) : { t: 0 }; return T.t > 0 ? T : { ...T, t: +j.sch?.value || 0 }; };
 export const paid = (j) => {
   const l = Array.isArray(j.pay) ? j.pay : [];
   if (l.length) return r2(l.reduce((a, p) => a + (+p.amount || 0) + (+p.tds || 0), 0)); // TDS the client kept back counts as paid

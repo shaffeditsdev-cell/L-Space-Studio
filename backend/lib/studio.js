@@ -8,11 +8,13 @@
 import crypto from "node:crypto";
 import { jsonFile } from "./jsonFile.js";
 import { STAGES, pct, overall } from "./quoteMath.js";
+import { upgradeDoc } from "./upgrade.js";
 
 const store = jsonFile("studio.json", () => ({ rev: 0, data: null, ops: [] }));
 const KEEP_OPS = 500;
 
-export const getState = () => store.get();
+/** The saved state. Projects written by an older version are brought to the present shape first (lib/upgrade.js). */
+export const getState = () => { const s = store.get(); if (s.data) upgradeDoc(s.data); return s; };
 export const newId = (p) => p + crypto.randomBytes(6).toString("base64url");
 
 function fail(message, status = 400, code = "bad_request") { const e = new Error(message); e.status = status; e.code = code; return e; }
@@ -54,6 +56,7 @@ export function replaceDoc(baseRev, data) {
   const why = docProblem(data);
   if (why) throw fail("Studio data refused: " + why);
   if (new Set(data.jobs.map((j) => j.id)).size !== data.jobs.length) throw fail("Two projects share an id");
+  upgradeDoc(data);
   const s = store.get();
   if (data.office == null && s.data?.office) data.office = s.data.office; // saved from an older open copy of the app: keep the office record
   let merged = [];
@@ -70,7 +73,7 @@ export function replaceDoc(baseRev, data) {
 }
 
 function pushOp(op) {
-  const s = store.get(), rev = s.rev + 1;
+  const s = getState(), rev = s.rev + 1;
   applyOp(s.data, op);
   store.set({ rev, data: s.data, ops: [...s.ops, { ...op, rev }].slice(-KEEP_OPS) });
   return rev;
@@ -88,7 +91,7 @@ export const teamCanSee = (u, j) => (j.crew || []).includes(u.id) || (j.todo || 
 const short = (s) => String(s || "").replace("Sample: ", "");
 
 export function teamView(u) {
-  const data = store.get().data;
+  const data = getState().data;
   const me = memberOf(u);
   const jobs = (data?.jobs || []).filter((j) => teamCanSee(u, j)).map((j) => ({
     id: j.id,
@@ -105,7 +108,7 @@ export function teamView(u) {
 }
 
 function teamJob(u, jobId) {
-  const j = store.get().data?.jobs?.find((x) => x.id === jobId);
+  const j = getState().data?.jobs?.find((x) => x.id === jobId);
   if (!j || !teamCanSee(u, j)) throw fail("Not found", 404, "not_found"); // same answer whether it exists or not
   return j;
 }
@@ -126,7 +129,7 @@ export function teamAddDiary(u, jobId, text) {
 }
 
 /* ---------- client: what they see is built in lib/clientView.js from the fixed copies in lib/copies.js ---------- */
-/** The client profile the admin made for this login (People › Clients), matched by the login's email only.
+/** The client profile the admin made for this login (Clients), matched by the login's email only.
  *  Internal notes never leave the server. */
 const PROFILE_FIELDS = ["name", "logo", "contact", "phone", "email", "address", "city", "gstin", "website", "instagram"];
 export function clientProfile(u) {
@@ -142,4 +145,4 @@ export function clientProfile(u) {
 /** May this client open this shared file? Project shared with them and "Designs and files" on. */
 export const clientMayOpen = (u, s) => !!s && (u.jobIds || []).includes(s.jobId) && u.share?.[s.jobId]?.designs === true;
 
-export const jobExists = (id) => !!store.get().data?.jobs?.some((j) => j.id === id);
+export const jobExists = (id) => !!getState().data?.jobs?.some((j) => j.id === id);
