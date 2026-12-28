@@ -4,7 +4,8 @@
 // after a refresh and on every device. Admin only; a project's document can be shown to its clients.
 import { useEffect, useRef, useState } from "react";
 import { request } from "../lib/auth.js";
-import { toast, pdfCanvases } from "../lib/fx.js";
+import { toast } from "../lib/fx.js";
+import { openViewer, PdfThumb } from "./Viewer.jsx";
 import { H2 } from "./ui.jsx";
 import { ui, commit } from "../store/db.js";
 import { go } from "../lib/nav.js";
@@ -28,30 +29,7 @@ export function ShareNote({ clients, what = "it" }) {
 
 const UploadIcon = () => <svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>;
 
-/** Pages drawn with pdf.js (already used for presentations), so it works on phones where PDFs do not open in a frame. */
-function Preview({ d }) {
-  const box = useRef();
-  const [state, setState] = useState("Loading preview…");
-  useEffect(() => {
-    let gone = false;
-    (async () => {
-      try {
-        const r = await fetch(fileUrl(d), { credentials: "same-origin" });
-        if (!r.ok) throw new Error();
-        const width = Math.min(1600, Math.round((box.current?.clientWidth || 600) * (devicePixelRatio || 1)));
-        const pages = await pdfCanvases(await r.arrayBuffer(), 20, width);
-        if (gone) return;
-        box.current.replaceChildren(...pages.map((c, n) => { c.className = "docs-page"; c.setAttribute("role", "img"); c.setAttribute("aria-label", `Page ${n + 1}`); return c; }));
-        setState(pages.length >= 20 ? "Showing the first 20 pages." : "");
-      } catch { if (!gone) setState("Preview is not available for this file. Use Open or Download."); }
-    })();
-    return () => { gone = true; };
-  }, [d.id]);
-  return <div className="docs-preview">
-    <div className="docs-pages" ref={box} />
-    <p className="m" role="status">{state} <a href={fileUrl(d)} target="_blank" rel="noopener">Open full PDF</a></p>
-  </div>;
-}
+const preview = (d) => openViewer({ title: d.name, name: /\.pdf$/i.test(d.name) ? d.name : d.name + ".pdf", load: () => fileUrl(d) });
 
 /**
  * section   leads | projects | designs | schedule | billing | money | people
@@ -66,7 +44,7 @@ export function Docs({ section, jobId = "", refId = "", all = false, title = "Do
   const [busy, setBusy] = useState("");
   const [cat, setCat] = useState(cats?.[0] || "");
   const [pick, setPick] = useState("");
-  const [open, setOpen] = useState("");
+
   const [drag, setDrag] = useState(false);
   const [shared, setShared] = useState(null); // { id, clients } after ticking "Client can see this"
   const input = useRef();
@@ -94,7 +72,7 @@ export function Docs({ section, jobId = "", refId = "", all = false, title = "Do
 
   async function remove(d) {
     if (!confirm(`Delete "${d.name}"? This cannot be undone.`)) return;
-    try { await request("DELETE", "/api/docs/" + encodeURIComponent(d.id)); toast("Document deleted"); if (open == d.id) setOpen(""); load(); }
+    try { await request("DELETE", "/api/docs/" + encodeURIComponent(d.id)); toast("Document deleted"); load(); }
     catch (e) { toast(e.message); }
   }
 
@@ -122,20 +100,19 @@ export function Docs({ section, jobId = "", refId = "", all = false, title = "Do
       {list == null ? <p className="m">Loading documents…</p> : !list.length ? <p className="m docs-empty">No documents yet.</p> : <ul className="docs-list">
         {list.map((d) => <li key={d.id}>
           <div className="docs-row">
-            <span className="docs-type" aria-hidden="true">PDF</span>
+            <PdfThumb id={d.id} url={fileUrl(d)} size={d.size} onClick={() => preview(d)} label={"Preview " + d.name} />
             <span className="docs-info">
               <strong title={d.name}>{d.name}</strong>
               <small>{[d.cat, all && d.section != "projects" ? SECTION_NAME[d.section] : "", fmtDate(d.createdAt), fmtSize(d.size)].filter(Boolean).join(" · ")}</small>
             </span>
             <span className="docs-acts">
-              <button aria-expanded={open == d.id} onClick={() => setOpen(open == d.id ? "" : d.id)}>{open == d.id ? "Close" : "Preview"}</button>
+              <button onClick={() => preview(d)}>Preview</button>
               <a className="btn" href={fileUrl(d, true)} download>Download</a>
               <button className="docs-del" onClick={() => remove(d)} aria-label={`Delete ${d.name}`}>Delete</button>
             </span>
           </div>
           {d.jobId && d.section != "people" && <label className="line check docs-client"><input type="checkbox" checked={!!d.client} onChange={(e) => setClient(d, e.target.checked)} /><span>Client can see this <small>(when the project's {d.section == "schedule" ? "Work schedule" : d.section == "money" ? "Payment information" : d.section == "billing" ? (/quot/i.test(d.cat) ? "Quotation" : /receipt|payment/i.test(d.cat) ? "Payment information" : "Invoice") : "Designs and files"} switch is on in Team › Sharing)</small></span></label>}
           {shared?.id == d.id && d.client && <ShareNote clients={shared.clients} what="this PDF" />}
-          {open == d.id && <Preview d={d} />}
         </li>)}
       </ul>}
     </div>

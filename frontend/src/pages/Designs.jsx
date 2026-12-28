@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
 import { useParams, Navigate } from "react-router-dom";
-import { db, ui, useStore, commit, refresh } from "../store/db.js";
+import { db, useStore, commit, refresh } from "../store/db.js";
 import { saveNow } from "../store/sync.js";
 import { request } from "../lib/auth.js";
 import { short, dmy, isProject, titleOf } from "../lib/core.js";
 import { byClient } from "../lib/clients.js";
 import { ClientGroup, NotStarted } from "../components/ClientGroup.jsx";
 import { go } from "../lib/nav.js";
-import { toast, party, saveFile, toJpeg, pdfCanvases, pdfToJpegs } from "../lib/fx.js";
+import { toast, party, saveFile, toJpeg, pdfToJpegs } from "../lib/fx.js";
 import { H2, H3, In, Area } from "../components/ui.jsx";
-import { putImg, allFiles, listOf, loadImgs, imgSrc, sendImg, uploadMissing } from "../lib/images.js";
+import { IMG, putImg, allFiles, listOf, loadImgs, imgSrc, sendImg, uploadMissing } from "../lib/images.js";
 import { buildDeck } from "../lib/pdfDeck.js";
+import { openViewer } from "../components/Viewer.jsx";
 import { newDeck, later, removeAt } from "../store/actions.jsx";
 import { confirmDelete, DeleteButton } from "../components/Sheet.jsx";
 import { Docs, ShareNote } from "../components/Docs.jsx";
@@ -19,15 +20,23 @@ const ROOMS = ["Living room", "Dining", "Kitchen", "Master bedroom", "Bedroom", 
 const KINDS = [["views", "3D concept views", "JPG, PNG or PDF"], ["plans", "2D drawings and elevations", "Layouts and dimensioned views"], ["finishes", "Finishes and materials", "One swatch per photo"]];
 const room = (name) => ({ name, note: "", scope: "", views: [], plans: [], finishes: [] });
 
+const deckName = (d) => (d.client + " " + d.title).replace(/[^\w -]/g, "") + ".pdf";
+/** The whole presentation, laid out as the client gets it. */
+export const previewDeck = (d) => { if (!allFiles(d).length) { toast("Add at least one 3D view or drawing first"); return; } openViewer({ title: d.title || "Design presentation", name: deckName(d), load: () => buildDeck(d) }); };
+const showPic = (f) => openViewer({ title: f.name || "Picture", name: (f.name || "Picture") + ".jpg", load: () => IMG.get(f.id)?.blob || f.url });
+
 export function DeckList() {
   const { decks, jobs } = useStore();
   // One entry per project (with all its presentations), then presentations whose project was removed.
   const of = jobs.map((j, i) => ({ j, i, l: decks.map((d, n) => ({ d, i: n })).filter((x) => +x.d.job === i).reverse() })).filter((x) => x.l.length || isProject(x.j));
   const rest = decks.map((d, n) => ({ d, i: n })).filter((x) => !jobs[x.d.job]).reverse();
-  const open = (i) => { ui.deckPages = null; go("/designs/" + i); };
-  const card = ({ d, i }) => <button key={d.id || i} className="card job" onClick={() => open(i)}>
-    <strong>{d.title}</strong><small style={{ display: "block" }}>{jobs[d.job] && titleOf(jobs[d.job]) !== d.place ? titleOf(jobs[d.job]) + " · " : ""}{d.place || d.client}</small><small style={{ display: "block" }}>{d.rooms.length} rooms · {allFiles(d).length} images</small>
-  </button>;
+  const open = (i) => go("/designs/" + i);
+  const [, redraw] = useState(0);
+  // Pictures kept only on this device (added before they were saved online) also show on the cards.
+  useEffect(() => { let on = true; (async () => { for (const d of db.decks) if (allFiles(d).some((f) => !imgSrc(f)) && await loadImgs(d) && on) redraw((n) => n + 1); })(); return () => { on = false; }; }, []);
+  const card = ({ d, i }) => { const f = [...d.rooms.flatMap((r) => [...r.views, ...r.plans]), ...d.floor].find((x) => imgSrc(x)); return <div key={d.id || i} className="card dk"><button className="dk-open" onClick={() => open(i)}>
+    {f ? <img className="dk-pic" src={imgSrc(f)} alt="" loading="lazy" /> : <span className="dk-pic dk-none">No pictures yet</span>}<span className="dk-tx"><strong>{d.title}</strong><small style={{ display: "block" }}>{jobs[d.job] && titleOf(jobs[d.job]) !== d.place ? titleOf(jobs[d.job]) + " · " : ""}{d.place || d.client}</small><small style={{ display: "block" }}>{d.rooms.length} rooms · {allFiles(d).length} images</small></span></button>
+    <div className="dk-do"><button className="p" disabled={!allFiles(d).length} onClick={() => previewDeck(d)}>Preview</button><button onClick={() => open(i)}>Edit</button></div></div>; };
   return <>
     <div className="row"><H2 style={{ margin: 0 }}>Designs</H2><button className="p" onClick={newDeck}>+ New presentation</button></div>
     <p className="m">Upload 3D views and 2D drawings. The presentation PDF is laid out for you.</p>
@@ -80,7 +89,7 @@ function Bucket({ d, r, k, label, hint }) {
     <H3>{label}</H3>
     <div className="thumbs">
       {l.map((f, i) => <figure key={f.id}>
-        {imgSrc(f) ? <img src={imgSrc(f)} alt={f.name} /> : <div className="noimg" title="This picture was added on another device before pictures were saved online. Open this presentation on that device once to upload it.">Not on this device</div>}
+        {imgSrc(f) ? <button type="button" className="th-b" aria-label={"Preview " + (f.name || "picture")} onClick={() => showPic(f)}><img src={imgSrc(f)} alt="" /></button> : <div className="noimg" title="This picture was added on another device before pictures were saved online. Open this presentation on that device once to upload it.">Not on this device</div>}
         <In aria-label="Caption" value={f.name} onCommit={(v) => { f.name = v; commit(); }} />
         <span><button aria-label="Move earlier" onClick={() => { if (i) { [l[i - 1], l[i]] = [l[i], l[i - 1]]; commit(); } }}>←</button><button aria-label="Remove" onClick={() => { l.splice(i, 1); commit(); }}>✕</button></span>
       </figure>)}
@@ -121,7 +130,7 @@ function Shared({ d }) {
       <p className="m" style={{ marginTop: 0 }}>Adds this presentation as a PDF to the {short(job.name)} project, and turns on "Designs and files" for the clients this project is shared with.</p>
       <button className="p" disabled={!!busy} onClick={share}>{busy || "Share with client"}</button>
       <ShareNote clients={who} what="this presentation" />
-      {(list || []).map((s) => <div key={s.id} className="line"><span>{s.title}<small> · shared {dmy(s.createdAt.slice(0, 10))}</small></span><button onClick={() => unshare(s)}>Stop sharing</button></div>)}
+      {(list || []).map((s) => <div key={s.id} className="line"><span>{s.title}<small> · shared {dmy(s.createdAt.slice(0, 10))}</small></span><span className="acct"><button onClick={() => openViewer({ title: s.title, name: s.title + (/image/.test(s.mime || "") ? ".jpg" : ".pdf"), load: () => `/api/admin/client-view/${encodeURIComponent(job.id)}/files/${encodeURIComponent(s.id)}` })}>Preview</button><button onClick={() => unshare(s)}>Stop sharing</button></span></div>)}
     </div>
   </>;
 }
@@ -143,19 +152,18 @@ export function DeckDetail() {
   const f = (l, k) => <label>{l}<In value={d[k]} onCommit={(v) => set(k, v)} /></label>;
   const a = (l, path, v, n = 3) => <label>{l}<Area rows={n} value={v} onCommit={(x) => set(path, x)} /></label>;
 
-  const makeDeck = async (what) => {
+  const saveDeck = async () => {
     if (!allFiles(d).length) { setMsg("Add at least one 3D view or drawing first."); return; }
     setMsg("Laying out your pages…");
     try {
-      const D = await buildDeck(d), bytes = await D.save(), name = (d.client + " " + d.title).replace(/[^\w -]/g, "") + ".pdf";
-      if (what == "save") { await saveFile(new Blob([bytes], { type: "application/pdf" }), name); setMsg(D.getPageCount() + " page PDF saved."); party(); }
-      else { const cs = await pdfCanvases(bytes.slice(), 60, 800); ui.deckPages = cs.map((c) => c.toDataURL("image/jpeg", 0.8)); refresh(); setMsg(D.getPageCount() + " pages. Scroll to review."); }
-    } catch (e) { setMsg(what == "save" ? "The PDF was not saved. Try again." : "Preview is not available here. Use Download PDF."); }
+      const D = await buildDeck(d), bytes = await D.save();
+      await saveFile(new Blob([bytes], { type: "application/pdf" }), deckName(d)); setMsg(D.getPageCount() + " page PDF saved."); party();
+    } catch (e) { setMsg("The PDF was not saved. Try again."); }
   };
 
   return <>
-    <button onClick={() => { ui.deckPages = null; go("/designs"); }}>← All presentations</button>
-    <div className="hero banner"><div><small>{d.client}</small><b className="n">{d.title}</b><small>{allFiles(d).length} images · {d.rooms.length} rooms</small></div></div>
+    <button onClick={() => go("/designs")}>← All presentations</button>
+    <div className="hero banner"><div><small>{d.client}</small><b className="n">{d.title}</b><small>{allFiles(d).length} images · {d.rooms.length} rooms</small></div><button onClick={() => previewDeck(d)}>Preview</button></div>
     <H2>1. Add rooms</H2>
     <div className="chips" style={{ flexWrap: "wrap", padding: 0 }}>{ROOMS.map((n) => <button key={n} onClick={() => { d.rooms.push(room(n)); commit(); }}>+ {n}</button>)}</div>
     {d.rooms.map((r, n) => <div key={n} className="card">
@@ -171,10 +179,9 @@ export function DeckDetail() {
       <label className="line check"><input type="checkbox" checked={!!d.price} onChange={(e) => set("price", e.target.checked)} /><span>Include price summary from the quotation</span></label>
     </details>
     <H2>3. Create</H2>
-    <p><button className="p" onClick={() => makeDeck("preview")}>Preview</button> <button className="p" onClick={() => makeDeck("save")}>Download PDF</button></p>
+    <p><button className="p" onClick={() => previewDeck(d)}>Preview</button> <button className="p" onClick={saveDeck}>Download PDF</button></p>
     <p id="dmsg" className="m" role="status">{msg}</p>
     <Shared d={d} />
-    <div id="slides">{(ui.deckPages || []).map((src, i) => <img key={i} className="slide" alt={`Page ${i + 1}`} src={src} />)}</div>
     {d.id && <Docs section="designs" refId={d.id} jobId={jobs[d.job]?.id || ""} title="Design PDFs for this presentation" cats={["Design proposal", "Presentation", "Proof", "Other"]} />}
     <p className="delrow"><DeleteButton onClick={() => confirmDelete({ title: "Delete design presentation?", text: `"${d.title || "Untitled"}" for ${d.client || "this client"} and its pictures will be removed.`, yes: "Delete presentation", onYes: () => later(() => go("/designs"), () => removeAt(db.decks, dk, "Presentation deleted")) })}>Delete this presentation</DeleteButton></p>
   </>;

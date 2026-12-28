@@ -1,0 +1,29 @@
+/* Full-screen preview (components/Viewer.jsx) and the small first-page pictures. */
+.vw-on{overflow:hidden}
+.vw{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:#4a5252;color:#ffffff;font-family:var(--fb,Inter,sans-serif)}
+.vw-bar{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px;background:#000000}
+.vw-bar b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.vw-bar button{min-width:44px;min-height:44px;padding:0;border:0;border-radius:12px;background:#ffffff1f;box-shadow:none;color:#ffffff;font-size:20px;font-weight:600;cursor:pointer}
+.vw-bar button:disabled{opacity:.4}
+.vw-bar .vw-dl{padding:0 16px;background:#ee3482;font-size:15px}
+.vw-bar svg{display:block;width:20px;height:20px;margin:auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.vw-z{display:flex;gap:4px}
+.vw-bar :focus-visible{outline:2px solid #ffffff;outline-offset:2px}
+.vw-body{flex:1;overflow:auto;padding:12px 12px calc(20px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.vw-body img{display:block;max-width:1000px;height:auto;margin:0 auto 12px;background:#ffffff;border-radius:4px}
+.vw-body p{margin:24px auto;text-align:center;color:#ffffff}
+#view .pdf-th,#cl .pdf-th,.pdf-th{flex:none;display:grid;place-items:center;width:52px;min-width:52px;height:66px;min-height:0;padding:0;overflow:hidden;border:0;border-radius:8px;background:#ee3482;box-shadow:none;color:#ffffff;font:700 11px var(--fb);letter-spacing:.05em}
+#view .pdf-th.on,#cl .pdf-th.on{background:#ffffff;box-shadow:0 0 0 1px var(--line)}
+.pdf-th img{width:100%;height:100%;object-fit:cover;object-position:top}
+/* The schedule chart is an upright page, so it fits the screen without sideways scrolling */
+.sch-page{display:block;width:100%;max-width:640px;margin:12px auto;padding:0;border:0;background:none;box-shadow:none}
+#view .sch-page,#cl .sch-page{padding:0;border-radius:10px;background:#ffffff;box-shadow:0 0 0 1px var(--line)}
+.sch-page img{display:block;width:100%;height:auto;margin:0;border-radius:10px}
+/* Design presentations in the list */
+#view .dk{padding:0;overflow:hidden;max-width:380px}.dk-pic{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--line)}
+#view .dk-open{display:block;width:100%;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:inherit;text-align:left;font-weight:400}
+.dk-tx{display:block;padding:14px 16px 4px}.dk-do{display:flex;gap:8px;padding:8px 16px 16px}
+.dk-none{display:grid;place-items:center;color:var(--mute)}
+.thumbs .th-b{display:block;width:100%;padding:0;border:0;border-radius:10px;background:none;box-shadow:none;cursor:zoom-in}
+.vw-on #toast{z-index:70}
+#cl .cl-file{flex-wrap:wrap;gap:12px;align-items:center}#cl .cl-file>span:not(.acct){flex:1 1 160px;min-width:0;overflow-wrap:anywhere}

@@ -1,13 +1,14 @@
 import { Fragment, useEffect, useRef } from "react";
 import { useParams, useSearchParams, Navigate } from "react-router-dom";
-import { PDFDocument } from "pdf-lib";
 import { db, ui, useStore, commit, refresh } from "../store/db.js";
 import { go } from "../lib/nav.js";
 import { toast, saveFile, logoImg } from "../lib/fx.js";
 import { H2, Ico, In, DateIn } from "../components/ui.jsx";
-import { showImg, confirmDelete, openForm, DeleteButton } from "../components/Sheet.jsx";
+import { confirmDelete, openForm, DeleteButton } from "../components/Sheet.jsx";
 import { dmy, today, short, inRs, calc, isProject, titleOf, jobSplit, quotesOf, planRows } from "../lib/core.js";
-import { OPTS, dnum, dstr, dshort, overall, finished, okDate, normalise, phases, phaseOf, payPlan, drawSch, schOpt, schFor, schView, schQuote, copyOption } from "../lib/schedule.js";
+import { OPTS, dnum, dstr, dshort, overall, finished, okDate, normalise, phases, phaseOf, payPlan, schOpt, schFor, schView, schQuote, copyOption } from "../lib/schedule.js";
+import { drawSch, schPdfDoc } from "../lib/chart.js";
+import { openViewer } from "../components/Viewer.jsx";
 import { schIcons, ICON_NAMES } from "../lib/icons.js";
 import { newSch, openSch, later, setPhaseMoney, syncShares } from "../store/actions.jsx";
 import { byClient } from "../lib/clients.js";
@@ -194,17 +195,17 @@ function OptionCard({ job, s, show }) {
   </div>;
 }
 
+const schName = (j) => (j.name.replace("Sample: ", "") + " work schedule" + (j.schLabel ? " " + j.schLabel : "")).replace(/[^\w -]/g, "");
+const previewSch = (j) => { if (!j.sch.tasks.length) { toast("Add at least one work first"); return; } openViewer({ title: "Work schedule", name: schName(j) + ".pdf", load: () => schPdfDoc(j) }); };
 async function exportSch(j, kind) {
   if (!j.sch.tasks.length) { toast("Add at least one work first"); return; }
   if (phases(j.sch).length && payPlan(j).sum != 100) { toast("Payment shares must add up to 100%"); return; }
   try {
-    const c = drawSch(j), base = (j.name.replace("Sample: ", "") + " work schedule" + (j.schLabel ? " " + j.schLabel : "")).replace(/[^\w -]/g, "");
+    const base = schName(j);
     let blob, name;
-    if (kind == "png") { blob = await new Promise((r) => c.toBlob(r, "image/png")); name = base + ".png"; }
+    if (kind == "png") { blob = await new Promise((r) => drawSch(j, 4).toBlob(r, "image/png")); name = base + ".png"; }
     else {
-      const D = await PDFDocument.create(), p = D.addPage([841.89, (841.89 * c.height) / c.width]), im = await D.embedPng(c.toDataURL("image/png"));
-      p.drawImage(im, { x: 0, y: 0, width: 841.89, height: (841.89 * c.height) / c.width });
-      blob = new Blob([await D.save()], { type: "application/pdf" }); name = base + ".pdf";
+      blob = new Blob([await (await schPdfDoc(j)).save()], { type: "application/pdf" }); name = base + ".pdf";
     }
     await saveFile(blob, name);
     toast("Schedule saved");
@@ -300,9 +301,8 @@ export function ScheduleDetail() {
       {s.mode == "own" && <label>Overall completed %<In type="number" min="0" max="100" value={s.own} onCommit={(v) => { s.own = Math.max(0, Math.min(100, Math.round(+v || 0))); commit(); }} /></label>}
       <details><summary id="schsum">Overall {overall(s)}% · how is it worked out?</summary><div id="schhow"><HowCalc s={s} /></div></details>
     </div>
-    <div className="gantt"><img id="schimg" className="slide" alt={`Work schedule chart for ${short(j.name)}`} src={chart} onClick={() => showImg(chart)} /></div>
-    <small>Swipe sideways to see the whole chart.</small>
-    <p><button className="p" onClick={() => exportSch(j, "png")}>Download image</button> <button className="p" onClick={() => exportSch(j, "pdf")}>Download PDF</button></p>
+    <button type="button" className="sch-page" onClick={() => previewSch(j)}><img id="schimg" alt={`Work schedule chart for ${short(j.name)}. Opens it full screen`} src={chart} /></button>
+    <p><button onClick={() => previewSch(j)}>Preview</button> <button className="p" onClick={() => exportSch(j, "png")}>Download image</button> <button className="p" onClick={() => exportSch(j, "pdf")}>Download PDF</button></p>
     <div className="card">
       <label>What happens on<DateIn value={day} onCommit={(v) => { ui.sday = v; commit(); }} /></label>
       {on.length ? on.map((t, k) => <div key={k} className="row"><span>{t.name}</span><strong>{t.done}%</strong></div>) : <small>No work planned on this date.</small>}

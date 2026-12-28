@@ -16,7 +16,7 @@ export const ui = {
   seg: { money: "collect", people: "clients", proj: "All" },
   qf: "All", lf: "Open", lt: "All", find: "", billFind: "",
   mode: "Edit", open: "", laid: [0, 5, 10],
-  queue: [], sday: null, copyFrom: "", copyStart: "", deckPages: null,
+  queue: [], sday: null, copyFrom: "", copyStart: "",
   shown: 0, shareClient: "",
   ot: "Today", oper: 30, ow: "Finished", oday: "", tper: "All time", twho: "", tfrom: "", tto: "", tf: "All", // Overview and Team
   bz: { per: "1", m: "", span: "Months" }, // Business period

@@ -2,12 +2,13 @@
 // d: what the server sent. root: address of these screens. preview: opened by the owner (nothing is marked as seen).
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { PDFDocument } from "pdf-lib";
 import { signOut } from "../../lib/auth.js";
 import { useDark, flipTheme } from "../../lib/theme.jsx";
 import { logoUrl, toast, saveFile, logoImg } from "../../lib/fx.js";
 import { rs, dmy, today, calc, sumRows, sectionTotal, m, TIERS } from "../../lib/core.js";
-import { drawSch, overall } from "../../lib/schedule.js";
+import { overall } from "../../lib/schedule.js";
+import { drawSch, schPdfDoc } from "../../lib/chart.js";
+import { openViewer, PdfThumb } from "../../components/Viewer.jsx";
 import { gap, shortDay, longDay } from "../../lib/biz.js";
 
 const Svg = ({ d }) => <svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>;
@@ -30,9 +31,9 @@ async function save(make, name) {
   try { const D = await make(); await saveFile(new Blob([await D.save()], { type: "application/pdf" }), name.replace(/[^\w .-]/g, "") + ".pdf"); }
   catch { toast("The PDF could not be made. Try again."); }
 }
-const docPdf = (doc, inv, got = 0, less = 0) => save(async () => (await import("../../lib/pdfQuote.js")).makeDoc(doc, inv, got, less), `${inv ? "Invoice" : "Quotation"} ${doc.no || ""}`);
-const schPdf = (url, name) => save(async () => { const D = await PDFDocument.create(), im = await D.embedPng(url), p = D.addPage([841.89, (841.89 * im.height) / im.width]); p.drawImage(im, { x: 0, y: 0, width: 841.89, height: (841.89 * im.height) / im.width }); return D; }, "LSPACE schedule " + name);
-function PdfButton({ make }) { const [busy, setBusy] = useState(false); return <button className="p cl-pdf" disabled={busy} onClick={async () => { setBusy(true); await make(); setBusy(false); }}>{busy ? "Preparing…" : "↓ Download PDF"}</button>; }
+/** A PDF to make: [what it shows, how to make it]. */
+const docPdf = (doc, inv, got = 0, less = 0) => [`${inv ? "Invoice" : "Quotation"} ${doc.no || ""}`, async () => (await import("../../lib/pdfQuote.js")).makeDoc(doc, inv, got, less)];
+function PdfButton({ pdf: [name, make] }) { const [busy, setBusy] = useState(false); return <p className="row k-btns"><button onClick={() => openViewer({ title: name, name: name + ".pdf", load: make })}>Preview</button><button className="p" disabled={busy} onClick={async () => { setBusy(true); await save(make, name); setBusy(false); }}>{busy ? "Preparing…" : "↓ Download PDF"}</button></p>; }
 
 /** The document on screen: items and totals as in the PDF. */
 const Doc = ({ q }) => { const T = calc(q); return <>
@@ -89,7 +90,7 @@ function Quotation({ x, tag }) {
     <h1>{x.title}{tag(x.key, x)}</h1><p className="sub">{o.no}, {ok ? "approved" : "valid till " + longDay(x.expiry)}</p>
     {l.length > 1 && <div className="k-opts" role="group" aria-label="Price options" style={{ gridTemplateColumns: `repeat(${l.length},1fr)` }}>{l.map((k) => <button key={k} aria-pressed={k == pick} onClick={() => setT(k)}>{k}{x.okTier == k ? " ✓" : ""}<small>{rs(x.opts[k].total)}</small></button>)}</div>}
     <b className="k-big" style={{ display: "block" }}>{rs(o.total)}</b><p className="m">{ok ? "Approved" : "To review"}</p><Shared on={x.on} />
-    <PdfButton make={() => docPdf(doc, false)} /><Doc q={doc} />
+    <PdfButton pdf={docPdf(doc, false)} /><Doc q={doc} />
   </>;
 }
 function Invoice({ v, tag }) {
@@ -100,29 +101,31 @@ function Invoice({ v, tag }) {
     <h2>Payments received</h2><div className="card">{v.pays.length ? v.pays.map((p, k) => <div key={k} className="line"><span><b>{rs(p.amt)}</b><small style={{ display: "block" }}>{p.mode}</small></span><span>{p.date ? longDay(p.date) : "Earlier"}</span></div>) : <p className="m">No payments yet.</p>}</div>
     {v.bank && <><h2>How to pay</h2><div className="card"><p style={{ whiteSpace: "pre-line", margin: 0 }}>{v.bank}</p><p className="m" style={{ marginBottom: 0 }}>Please quote invoice number {v.no} with your payment.</p></div></>}
     <Shared on={v.on} />
-    {v.doc && <><PdfButton make={() => docPdf(v.doc, true, v.paid, v.less)} /><Doc q={v.doc} /></>}
+    {v.doc && <><PdfButton pdf={docPdf(v.doc, true, v.paid, v.less)} /><Doc q={v.doc} /></>}
   </>;
 }
 const STATE = (w) => (w.done >= 100 ? "Finished" : w.to < today() ? "Running late" : w.from <= today() ? "Happening now" : "Coming up");
 function Schedule({ s, name, place, tag }) {
   const [ready, setReady] = useState(logoImg.complete);
   useEffect(() => { if (ready) return; const f = () => setReady(true); logoImg.addEventListener("load", f); return () => logoImg.removeEventListener("load", f); }, [ready]);
-  const url = useMemo(() => (s.tasks.length ? drawSch({ name, place, schLabel: s.opt || "", noMoney: s.value == null, sch: JSON.parse(JSON.stringify(s)) }).toDataURL("image/png") : ""), [JSON.stringify(s), name, place, ready]);
+  const view = () => ({ name, place, schLabel: s.opt || "", noMoney: s.value == null, sch: JSON.parse(JSON.stringify(s)) }), pdf = ["LSPACE schedule " + name, () => schPdfDoc(view())];
+  const url = useMemo(() => (s.tasks.length ? drawSch(view()).toDataURL("image/png") : ""), [JSON.stringify(s), name, place, ready]);
   const done = s.tasks.filter((t) => t.done >= 100).length;
   return <>
     <h1>Schedule{tag("schedule", s)}</h1><p className="sub">{longDay(s.start)} to {longDay(s.end)}</p>
     <div className="cl-bill"><div className="row"><b>{overall(s)}% completed</b><small>{done} of {s.tasks.length} works done</small></div><Track p={overall(s)} /></div>
-    {url && <><div className="gantt"><a href={url} download={"LSPACE schedule.png"}><img className="slide" src={url} alt="Your project schedule chart" /></a></div><small>Swipe sideways to see the whole chart.</small><PdfButton make={() => schPdf(url, name)} /></>}
+    {url && <><button type="button" className="sch-page" onClick={() => openViewer({ title: "Your project schedule", name: pdf[0] + ".pdf", load: pdf[1] })}><img src={url} alt="Your project schedule chart. Opens it full screen" /></button><PdfButton pdf={pdf} /></>}
     {["Happening now", "Running late", "Coming up", "Finished"].map((g) => { const l = s.tasks.filter((w) => STATE(w) == g); return l.length > 0 && <div key={g}><h2>{g}</h2><div className="card">{l.map((w, k) => <div key={k} className="line"><span>{w.name}<small style={{ display: "block" }}>{shortDay(w.from)}{w.from == w.to ? "" : " to " + shortDay(w.to)}</small></span><span>{w.done}%</span></div>)}</div></div>; })}
     <Shared on={s.on} />
   </>;
 }
 function Designs({ files, fileUrl, tag }) {
+  const show = (f) => openViewer({ title: f.title, name: f.title + (isImg(f) ? "." + (f.mime.split("/")[1] || "jpg").replace("jpeg", "jpg") : ".pdf"), load: () => fileUrl(f) });
   const pics = files.filter(isImg), docs = files.filter((f) => !isImg(f));
   return <><h1>Designs</h1><p className="sub">Every design and file LSPACE has shared with you.</p>
     {!files.length && <None t="No designs yet">They appear here when LSPACE shares one with you.</None>}
-    {pics.length > 0 && <div className="cl-des">{pics.map((f) => <a key={f.id} href={fileUrl(f)} target="_blank" rel="noopener"><img src={fileUrl(f)} alt={f.title} loading="lazy" /><span><b>{f.title}{tag("file:" + f.id, { ver: 1, on: day(f.createdAt) })}</b><small>Shared {shortDay(day(f.createdAt))}</small></span></a>)}</div>}
-    {docs.length > 0 && <div className="card" style={{ marginTop: 14 }}>{docs.map((f) => <div key={f.id} className="line"><span>{f.title}{tag("file:" + f.id, { ver: 1, on: day(f.createdAt) })}<small style={{ display: "block" }}>Shared {dmy(day(f.createdAt))} · {(f.size / 1048576).toFixed(1)} MB</small></span><span className="acct"><a className="btn" href={fileUrl(f)} target="_blank" rel="noopener">View</a><a className="btn" href={fileUrl(f) + "?download=1"}>Download</a></span></div>)}</div>}</>;
+    {pics.length > 0 && <div className="cl-des">{pics.map((f) => <a key={f.id} href={fileUrl(f)} onClick={(e) => { e.preventDefault(); show(f); }}><img src={fileUrl(f)} alt={f.title} loading="lazy" /><span><b>{f.title}{tag("file:" + f.id, { ver: 1, on: day(f.createdAt) })}</b><small>Shared {shortDay(day(f.createdAt))}</small></span></a>)}</div>}
+    {docs.length > 0 && <div className="card" style={{ marginTop: 14 }}>{docs.map((f) => <div key={f.id} className="line cl-file"><PdfThumb id={"c:" + f.id} url={fileUrl(f)} size={f.size} onClick={() => show(f)} label={"Preview " + f.title} /><span>{f.title}{tag("file:" + f.id, { ver: 1, on: day(f.createdAt) })}<small style={{ display: "block" }}>Shared {dmy(day(f.createdAt))} · {(f.size / 1048576).toFixed(1)} MB</small></span><span className="acct"><button onClick={() => show(f)}>Preview</button><a className="btn" href={fileUrl(f) + "?download=1"}>Download</a></span></div>)}</div>}</>;
 }
 /** What the studio keeps about this client. Read-only here. */
 const ROWS = [["contact", "Contact person"], ["phone", "Phone"], ["email", "Email"], ["address", "Address"], ["city", "City"], ["gstin", "GSTIN"], ["website", "Website"], ["instagram", "Instagram"]];

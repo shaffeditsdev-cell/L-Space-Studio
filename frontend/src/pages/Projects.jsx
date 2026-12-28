@@ -21,6 +21,7 @@ import { newPayment, PayLines, statementPdf } from "./Payments.jsx";
 import { Docs } from "../components/Docs.jsx";
 import { logoData } from "./Clients.jsx";
 import { showTier } from "./Billing.jsx";
+import { previewDeck } from "./Designs.jsx";
 import { ItemPicker } from "./ItemLibrary.jsx";
 import { ScanView } from "./Money.jsx";
 import { allFiles, imgSrc, loadImgs } from "../lib/images.js";
@@ -158,12 +159,13 @@ function Designs({ j, i }) {
     {decks.map(({ d, k }) => <div key={d.id || k}>
       {(decks.length > 1 || !d.rooms.length) && <button className="pj-deck" onClick={() => go("/designs/" + k)}><b>{d.title}</b><span>{d.rooms.length ? "Open →" : "Add rooms →"}</span></button>}
       {d.rooms.map((r, n) => { const f = [...r.views, ...r.plans].find((x) => imgSrc(x)), st = r.st || ROOM_ST[0], key = k + "-" + n; return <div key={n} className="pj-room">
-        <button className="pj-open" onClick={() => go("/designs/" + k)} aria-label={"Open " + r.name}>{f ? <img className="pj-pic" src={imgSrc(f)} alt="" /> : <svg className="pj-pic" viewBox="0 0 76 56" preserveAspectRatio="xMidYMid slice" aria-hidden="true">{picOf(r.name)}</svg>}</button>
+        <button className="pj-open" onClick={() => (f ? previewDeck({ ...d, title: r.name, rooms: [r], floor: [], price: false }) : go("/designs/" + k))} aria-label={(f ? "Preview " : "Open ") + r.name}>{f ? <img className="pj-pic" src={imgSrc(f)} alt="" /> : <svg className="pj-pic" viewBox="0 0 76 56" preserveAspectRatio="xMidYMid slice" aria-hidden="true">{picOf(r.name)}</svg>}</button>
         <div><b>{r.name}</b><label className={"pj-st" + (st == ROOM_ST[2] ? " ok" : st == ROOM_ST[1] ? " now" : "")}><select aria-label={"Status of " + r.name} value={st} onChange={(e) => { r.st = e.target.value; commit(); }}>{ROOM_ST.map((s) => <option key={s}>{s}</option>)}</select></label></div>
         {isOn(r) ? <button onClick={() => stop(r)}>Stop sharing</button> : <button className="p" disabled={!!busy} onClick={() => share(d, r, key)}>{busy == key ? "Sharing…" : "Share"}</button>}
       </div>; })}
     </div>)}
     {!decks.length && <p className="m">No designs added yet.</p>}
+    {decks.some((x) => allFiles(x.d).length) && <p className="row k-btns">{decks.filter((x) => allFiles(x.d).length).map(({ d, k }) => <button key={k} onClick={() => previewDeck(d)}>Preview {decks.length > 1 ? d.title : "the presentation"}</button>)}</p>}
     <p><button onClick={() => (decks.length ? go("/designs/" + decks[0].k) : newDeck(i))}>{decks.length ? "+ Add or edit designs" : "+ New design presentation"}</button></p>
   </>;
 }

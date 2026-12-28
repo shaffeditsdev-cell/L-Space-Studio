@@ -2,7 +2,7 @@
 // for it (e-bill) or a statement of all payments.
 import { db, ui, useStore, commit } from "../store/db.js";
 import { go } from "../lib/nav.js";
-import { toast, saveFile } from "../lib/fx.js";
+import { openViewer } from "../components/Viewer.jsx";
 import { H2, Chip, JobTitle } from "../components/ui.jsx";
 import { openForm, DeleteButton } from "../components/Sheet.jsx";
 import { Inp, Opt } from "../components/formFields.jsx";
@@ -17,15 +17,10 @@ const docOf = (j) => j.inv || okDoc(j.q);
 const valueOf = (j) => r2(totals(j).t - creditOf(j));
 const fileName = (s) => s.replace(/[^\p{L}\p{N} _-]/gu, "-") + ".pdf";
 
-async function download(make, name) {
-  try {
-    const D = await make();
-    const how = await saveFile(new Blob([await D.save()], { type: "application/pdf" }), fileName(name));
-    toast(how == "saved" ? "PDF saved" : "PDF downloaded");
-  } catch (e) { toast("The PDF was not made. Try again."); }
-}
-export const receiptPdf = (j, k) => download(async () => (await import("../lib/pdfReceipt.js")).makeReceipt(j, k), (payments(j)[k].no || "Receipt") + " " + short(docOf(j)?.client || j.name));
-export const statementPdf = (j) => download(async () => (await import("../lib/pdfReceipt.js")).makeStatement(j), "Payments " + short(docOf(j)?.client || j.name));
+/** Opens the PDF full screen, with Download on it. */
+const show = (make, name) => openViewer({ title: name, name: fileName(name), load: make });
+export const receiptPdf = (j, k) => show(async () => (await import("../lib/pdfReceipt.js")).makeReceipt(j, k), (payments(j)[k].no || "Receipt") + " " + short(docOf(j)?.client || j.name));
+export const statementPdf = (j) => show(async () => (await import("../lib/pdfReceipt.js")).makeStatement(j), "Payments " + short(docOf(j)?.client || j.name));
 
 /** "Add payment" form. Suggests the next milestone (or the balance). */
 export function newPayment(i) {
@@ -71,7 +66,7 @@ function JobPayments({ j, i }) {
       <span className="row pay-nums"><span><small>Received</small><b>₹{m(got)}</b></span><span><small>Balance</small><b>₹{m(bal)}</b></span><span><small>Value</small><b>₹{m(t)}</b></span></span>
     </button>
     {open && <div className="pay-body">
-      <p className="row"><button className="p" onClick={() => newPayment(i)}>+ Add payment</button><button onClick={() => statementPdf(j)} disabled={!list.length}>Download statement</button>{got > 0 && list.length > 0 && <button onClick={() => newRefund(i)}>Refund</button>}</p>
+      <p className="row"><button className="p" onClick={() => newPayment(i)}>+ Add payment</button><button onClick={() => statementPdf(j)} disabled={!list.length}>Statement</button>{got > 0 && list.length > 0 && <button onClick={() => newRefund(i)}>Refund</button>}</p>
       <PayLines j={j} i={i} />
       <p className="row"><button onClick={() => (j.inv ? openI(i) : openQ(i))}>Open {j.inv ? "invoice" : "quotation"}</button></p>
     </div>}
