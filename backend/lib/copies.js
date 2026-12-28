@@ -6,7 +6,7 @@
 import { jsonFile } from "./jsonFile.js";
 import { getState } from "./studio.js";
 import { allUsers } from "./users.js";
-import { r2, calc, paid, creditOf, planRows, overall, tierWork, tierNo, hasWork, TIERS } from "./quoteMath.js";
+import { r2, calc, paid, creditOf, planRows, overall, tierWork, tierNo, hasWork, okDoc, TIERS } from "./quoteMath.js";
 
 const store = jsonFile("copies.json", () => ({ made: false, jobs: {} }));
 export const KINDS = ["quotation", "invoice", "schedule"];
@@ -27,7 +27,7 @@ export const makeCopy = {
   quotation(j, q = j.q, ok = j.stage >= 4) {
     if (!q) return null;
     const cur = q.tier || "High", opts = TIERS.filter((t) => t === cur || hasWork(q, t));
-    return { ...pick(q, [...DOC, "split", "opt"]), title: q.title || jobTitle(j), status: ok ? "Approved" : "Sent", tier: cur, okTier: q.okTier || (ok ? cur : ""), opts: Object.fromEntries(opts.map((t) => [t, { no: tierNo(q, t), sections: work(tierWork(q, t)) }])) };
+    return { ...pick(q, [...DOC, "split", "opt"]), title: q.title || jobTitle(j), status: ok ? "Approved" : "Sent", tier: cur, okTier: q.okTier || (ok ? okDoc(q).tier || cur : ""), opts: Object.fromEntries(opts.map((t) => [t, { no: tierNo(q, t), sections: work(tierWork(q, t)) }])) };
   },
   invoice(j) {
     const v = j.inv; if (!v) return null;

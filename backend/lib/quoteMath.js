@@ -37,7 +37,7 @@ export const tierNo = (q, t) => (t == (q.tier || "High") ? q.no : (q.nos && q.no
 export const hasWork = (q, t) => tierWork(q, t).some((s) => (s.items || []).some((x) => x.qty * x.rate > 0));
 export const tierDoc = (q, t) => ({ ...q, tier: t, no: tierNo(q, t), sections: tierWork(q, t) });
 /** The quotation as it counts: the option the client approved, whatever option is open on screen. */
-export const okDoc = (q) => (q && q.okTier && q.okTier != (q.tier || "High") ? tierDoc(q, q.okTier) : q);
+export const okDoc = (q) => { if (!q) return q; const cur = q.tier || "High", t = q.okTier || (hasWork(q, cur) ? cur : TIERS.find((x) => hasWork(q, x)) || cur); return t != cur ? tierDoc(q, t) : q; };
 /** Credit notes and write-offs that reduce what is left to pay on the invoice. */
 export const creditOf = (j) => r2(((j.inv && j.inv.credits) || []).reduce((a, c) => a + (c.void ? 0 : +c.amt || 0), 0));
 /** The payment plan. A part that was fully paid keeps its amount (inv.fix), so later changes go to the parts still open.

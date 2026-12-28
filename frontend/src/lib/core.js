@@ -135,8 +135,9 @@ export const tierWork = (q, t) => (t == (q.tier || "High") ? q.sections : (q.alt
 export const tierNo = (q, t) => (t == (q.tier || "High") ? q.no : (q.nos && q.nos[t]) || q.no);
 export const hasWork = (q, t) => tierWork(q, t).some((s) => (s.items || []).some((x) => x.qty * x.rate > 0));
 export const tierDoc = (q, t) => ({ ...q, tier: t, no: tierNo(q, t), sections: tierWork(q, t) });
-/** The quotation as it counts: the option the client approved, whatever option is open on screen. */
-export const okDoc = (q) => (q && q.okTier && q.okTier != (q.tier || "High") ? tierDoc(q, q.okTier) : q);
+/** The quotation as it counts: the option the client approved, whatever option is open on screen.
+ *  With none approved, an empty option left open never hides the prices of the others. */
+export const okDoc = (q) => { if (!q) return q; const cur = q.tier || "High", t = q.okTier || (hasWork(q, cur) ? cur : TIERS.find((x) => hasWork(q, x)) || cur); return t != cur ? tierDoc(q, t) : q; };
 /** Credit notes and write-offs that reduce what is left to pay on the invoice. */
 export const creditOf = (j) => r2(((j.inv && j.inv.credits) || []).reduce((a, c) => a + (c.void ? 0 : +c.amt || 0), 0));
 /** The payment plan. A part that was fully paid keeps its amount (inv.fix), so later changes go to the parts still open.
@@ -202,8 +203,9 @@ export function freeze(i) { const j = db.jobs[i]; if (j && j.stage >= 4 && j.got
 
 /* ---------- jobs, tasks, leads ---------- */
 export const todo = (j) => { if (!j.todo) j.todo = TASKS.map(([t, r], i) => ({ t, who: (db.team.find((p) => p.r == r) || { n: r }).n, due: today(i * 7 + 1), done: !!(j.task || [])[i] })); return j.todo; };
-/** Shown under Projects: won ones, and any that were started as a project before a quotation was approved (proj). Other enquiries stay under Leads. */
-export const isProject = (j) => j.stage >= 4 || (!j.lost && !!j.proj);
+/** Shown under Projects: won ones, and any not lost that were started as a project (proj), belong to a client or have a quotation.
+ *  Those not approved yet are listed under Leads as well. */
+export const isProject = (j) => j.stage >= 4 || (!j.lost && !!(j.proj || j.clientId || j.q));
 export const live = (j) => j.stage >= 4 && j.stage < 7;
 export const pct = (j) => (j.stage >= 7 ? 100 : j.stage < 4 ? 0 : Math.round((todo(j).filter((t) => t.done).length / Math.max(1, todo(j).length)) * 100));
 export const dueIn = (j) => (j.stage >= 4 ? Math.max(0, r2(totals(j).t - creditOf(j) - paid(j))) : 0);

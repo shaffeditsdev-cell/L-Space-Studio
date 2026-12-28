@@ -7,7 +7,7 @@ import { request } from "../lib/auth.js";
 import { go } from "../lib/nav.js";
 import { toast, party } from "../lib/fx.js";
 import { H2, Ico, Ring, In, DateFld } from "../components/ui.jsx";
-import { K, rs, r2, dmy, short, totals, paid, live, todo, pct, dueIn, today, info, sum, calc, okDoc, titleOf, creditOf, payments, invTag, TIERS, tierWork, quotesOf, quoteTag, inInvoice, isProject } from "../lib/core.js";
+import { K, rs, r2, dmy, short, totals, paid, live, todo, pct, dueIn, today, info, sum, calc, okDoc, titleOf, creditOf, payments, invTag, TIERS, tierWork, hasWork, quotesOf, quoteTag, inInvoice, isProject } from "../lib/core.js";
 import { key, clientOf, clientName } from "../lib/clients.js";
 import { dropBill, newTask, newBill, openSch, deleteJob, newProject, newDeck, costForm, newRefund, openI, openQuote, addQuote, dropQuote, invoiceQuote, cancelInvoice, stageBack } from "../store/actions.jsx";
 import { COSTS, profit, count, handover, longDay, neg, yv, billDay, whyOut, countedBills, expText, nextPay, overPaid, log, newId } from "../lib/biz.js";
@@ -186,8 +186,8 @@ function Billing({ j, i }) {
       <div className="pj-who"><i aria-hidden="true">{(short(j.name)[0] || "?").toUpperCase()}</i><b>{short(j.name)}</b><span>{count(all.length, t == "Quotations" ? "quotation" : "invoice")}</span></div></>}
     {t == "Quotations" && (shown.map(({ q, x, st, key }) => { const cur = q.tier || "High"; return <div key={key} className="pj-bill">
       <div className="pj-ends"><b>{q.title || titleOf(j)}</b>{pill(st)}</div>
-      <div className="pj-seg in" role="group" aria-label="Price options">{TIERS.map((k) => <button key={k} aria-pressed={k == cur} onClick={() => { pickTier(q, k); commit(); }}>{k}{q.okTier == k ? " ✓" : ""}</button>)}</div>
-      <button className="pj-opn" onClick={() => openQuote(i, x)}><span><b>{rs(calc(q).t)}</b><small>{q.no}{q.rev ? " R" + q.rev : ""} · {cur} · {dmy(q.date)}</small></span><span>Open →</span></button>
+      <div className="pj-seg in" role="group" aria-label="Price options">{TIERS.map((k) => <button key={k} aria-pressed={k == cur} disabled={k != cur && !hasWork(q, k)} title={hasWork(q, k) ? undefined : "Nothing in this option yet. Open the quotation to add it."} onClick={() => { pickTier(q, k); commit(); }}>{k}{q.okTier == k ? " ✓" : ""}</button>)}</div>
+      <button className="pj-opn" onClick={() => openQuote(i, x)}><span><b>{rs(calc(q).t)}</b><small>{q.no}{q.rev ? " R" + q.rev : ""} · {cur} · {dmy(q.date)}</small>{!hasWork(q, cur) && hasWork(q, okDoc(q).tier) && <small>{cur} is empty. The prices are in {okDoc(q).tier}: {rs(calc(okDoc(q)).t)}</small>}</span><span>Open →</span></button>
       <div className="pj-do"><button onClick={() => invoiceQuote(i, x)}>{!j.inv ? "Convert to invoice" : inInvoice(j, x) ? "View invoice" : "Add to invoice"}</button><button onClick={() => addQuote(i, x)}>Create a duplicate</button><DeleteButton small onClick={() => dropQuote(i, x)}>Delete</DeleteButton></div>
     </div>; }))}
     {t == "Invoices" && shown.map(({ q, st, key, live: on }) => { const T = calc(q).t; return <div key={key} className="pj-bill">
