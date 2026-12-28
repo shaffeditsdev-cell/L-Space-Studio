@@ -17,15 +17,12 @@ import "../styles/overview.css";
 import "../styles/kit.css";
 
 // Menu: [label, path, icon]. Vendors, Logins and Sharing are tabs beside the team.
-const NAV = [["Overview", "/", "home"], ["Business", "/money", "business"], ["Leads", "/leads", "leads"], ["Clients", "/clients", "clients"], ["Projects", "/projects", "projects"], ["Team", "/people", "people"]];
-// Not in the menu: opened from a project (or a lead). The Projects button is lit while one is open.
-const WORK = [["Designs", "/designs", "designs"], ["Schedule", "/schedule", "schedule"], ["Billing", "/quotations", "billing"]];
-const ALL = [...NAV, ...WORK];
+const NAV = [["Overview", "/", "home"], ["Business", "/money", "business"], ["Leads", "/leads", "leads"], ["Clients", "/clients", "clients"], ["Projects", "/projects", "projects"], ["Designs", "/designs", "designs"], ["Schedule", "/schedule", "schedule"], ["Billing", "/quotations", "billing"], ["Team", "/people", "people"]];
 // Phones: these stay in the bottom bar, the rest is in the Menu.
 const DOCK = ["Overview", "Leads", "Clients", "Projects"];
 const activeTab = (path) => {
   if (path.startsWith("/quotations") || path.startsWith("/invoices") || path.startsWith("/payments")) return "Billing";
-  const hit = ALL.find(([, p]) => p != "/" && path.startsWith(p));
+  const hit = NAV.find(([, p]) => p != "/" && path.startsWith(p));
   return hit ? hit[0] : "Overview";
 };
 
@@ -96,14 +93,13 @@ export default function Layout() {
   useEffect(() => { setNavigator(navigate); }, [navigate]);
   useEffect(() => { scrollTo(0, 0); }, [pathname]);
   const at = activeTab(pathname);
-  const lit = WORK.some(([t]) => t == at) ? "Projects" : at;
   const [menu, setMenu] = useState(false);
   const closeMenu = useCallback(() => setMenu(false), []);
   useEffect(() => { setMenu(false); }, [pathname]);
   const goTo = useCallback((p) => { setMenu(false); if (p == "/people") { ui.seg.people = "team"; refresh(); } navigate(p); scrollTo(0, 0); }, [navigate]);
   const sites = jobs.filter(live).length;
   return <>
-    <aside className="mn ov-side" aria-label="Studio"><MenuBody at={lit} onGo={goTo} /></aside>
+    <aside className="mn ov-side" aria-label="Studio"><MenuBody at={at} onGo={goTo} /></aside>
     <main className="ov-main">
       <header className="ov-head">
         <img className="ov-logo-m" src={logoUrl} alt="L-Space" width="48" height="48" />
@@ -117,10 +113,10 @@ export default function Layout() {
       <div id="view" className="enter" key={pathname}><Outlet /></div>
     </main>
     <nav id="nav" aria-label="Sections">
-      {ALL.filter(([t]) => DOCK.includes(t)).map(([t, p, ic]) => <button key={t} className={t == lit ? "on" : ""} aria-current={t == lit ? "page" : undefined} onClick={() => navigate(p)}><b aria-hidden="true"><Ico n={ic} /></b>{t == "Overview" ? "Home" : t}</button>)}
-      <button className={DOCK.includes(lit) ? "" : "on"} aria-haspopup="dialog" aria-expanded={menu} onClick={() => setMenu(true)}><b aria-hidden="true"><Ico n="menu" /></b>Menu</button>
+      {NAV.filter(([t]) => DOCK.includes(t)).map(([t, p, ic]) => <button key={t} className={t == at ? "on" : ""} aria-current={t == at ? "page" : undefined} onClick={() => navigate(p)}><b aria-hidden="true"><Ico n={ic} /></b>{t == "Overview" ? "Home" : t}</button>)}
+      <button className={DOCK.includes(at) ? "" : "on"} aria-haspopup="dialog" aria-expanded={menu} onClick={() => setMenu(true)}><b aria-hidden="true"><Ico n="menu" /></b>Menu</button>
     </nav>
-    {menu && <PhoneMenu at={lit} onGo={goTo} onClose={closeMenu} />}
+    {menu && <PhoneMenu at={at} onGo={goTo} onClose={closeMenu} />}
     <Sheet />
     <Toast />
     <UndoBar />

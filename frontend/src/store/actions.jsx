@@ -148,7 +148,7 @@ export function ready(q, what, go, tiers) {
   if (warn.length) { ask({ title: `${what} anyway?`, text: warn, yes: `${what} anyway`, onYes: go }); return; }
   go();
 }
-export function convert(i) { const j = db.jobs[i]; if (j.q && !j.q.okTier) j.q.okTier = j.q.tier || "High"; j.inv = invoiceFrom(i); syncPaid(j); log("Converted", `quotation ${j.q.no} to an invoice`, { p: titleOf(j), x: rs(calc(j.inv).t) }); commit(); openI(i); party(); toast("Invoice created"); }
+export function convert(i) { const j = db.jobs[i]; if (j.q && !j.q.okTier) j.q.okTier = okDoc(j.q).tier || "High"; j.inv = invoiceFrom(i); syncPaid(j); log("Converted", `quotation ${j.q.no} to an invoice`, { p: titleOf(j), x: rs(calc(j.inv).t) }); commit(); openI(i); party(); toast("Invoice created"); }
 export function approve(i) {
   const j = db.jobs[i];
   ready(j.q, "Approve", () => win(j));
@@ -222,7 +222,7 @@ export function setPhaseMoney(i, k, amount) {
   if (j.stage < 4 && got > 0) { // an advance means the client said yes, to the option this schedule is for
     const q = schSource(view())?.q, x = q && q !== j.q && (j.more || []).includes(q) ? q.id : "", o = schOpt(j);
     if (x) makeMain(j, x);
-    if (j.q) j.q.okTier ||= o && hasWork(j.q, o) ? o : j.q.tier || "High";
+    if (j.q) j.q.okTier ||= o && hasWork(j.q, o) ? o : okDoc(j.q).tier || "High";
     j.stage = 4; j.lost = false; info(j).next = ""; won = true;
   }
   syncPaid(j); stepBack(j); advance(j); commit();
@@ -271,7 +271,7 @@ export function toInvoice(i) {
   const j = db.jobs[i];
   if (j.inv) { openI(i); return; }
   if (!j.q || !(calc(okDoc(j.q)).t > 0)) { toast("Add items first"); return; }
-  const q = okDoc(j.q), t = j.q.okTier || j.q.tier || "High";
+  const q = okDoc(j.q), t = q.tier || "High";
   ready(q, "Convert", () => {
     if (j.stage >= 4) { convert(i); return; }
     ask({ title: `Make the final invoice for ${rs(calc(q).t)}?`, text: `This marks the ${j.q.alt ? t + " option" : "quotation"} as approved by the client and the lead as won. You can still edit the invoice and put in add-ons later.`, yes: "Yes, make the invoice",
@@ -348,7 +348,7 @@ export function dropBill(b) {
 export const newProject = (client) => go("/projects/new" + (typeof client == "string" && client ? "?client=" + encodeURIComponent(client) : ""));
 export function wonLead(i) {
   const j = db.jobs[i], win = () => { j.stage = 4; j.lost = false; info(j).next = ""; log("Won", "lead " + short(j.name), { p: titleOf(j) }); commit(); party(); toast("It is a project now"); go("/projects/" + i); };
-  if (j.q && calc(okDoc(j.q)).t > 0) { ready(j.q, "Approve", () => { j.q.okTier = j.q.tier || "High"; win(); }); return; }
+  if (j.q && calc(okDoc(j.q)).t > 0) { ready(j.q, "Approve", () => { j.q.okTier = okDoc(j.q).tier || "High"; win(); }); return; }
   ask({ title: `Make ${short(j.name)} a client?`, text: "There is no quotation with prices yet. The project opens now, and you can add the quotation later.", yes: "Yes, make a project", onYes: win });
 }
 
