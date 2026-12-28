@@ -9,7 +9,7 @@ import { toast, party } from "../lib/fx.js";
 import { H2, Ico, Ring, In, DateFld } from "../components/ui.jsx";
 import { K, rs, r2, dmy, short, totals, paid, live, todo, pct, dueIn, today, info, sum, calc, okDoc, titleOf, creditOf, payments, invTag, TIERS, tierWork, hasWork, tierDoc, tierNo, quotesOf, quoteGroups, quoteTag, inInvoice, isProject, freeze } from "../lib/core.js";
 import { key, clientOf, clientName } from "../lib/clients.js";
-import { dropBill, newTask, newBill, openSch, deleteJob, newProject, newDeck, costForm, newRefund, openI, openQuote, addQuote, dropQuote, invoiceQuote, changeOk, changeQuote, cancelInvoice, stageBack } from "../store/actions.jsx";
+import { dropBill, newTask, newBill, openSch, deleteJob, newProject, newDeck, costForm, newRefund, openI, openQuote, addQuote, renameQuote, dropQuote, invoiceQuote, changeOk, changeQuote, cancelInvoice, stageBack } from "../store/actions.jsx";
 import { COSTS, profit, count, handover, longDay, neg, yv, billDay, whyOut, countedBills, expText, nextPay, overPaid, log, newId } from "../lib/biz.js";
 import { ask, openSheet, closeSheet, DeleteButton } from "../components/Sheet.jsx";
 import { Breakup, openList } from "../components/kit.jsx";
@@ -187,7 +187,7 @@ function QuoteCard({ j, i, g, first, look }) {
   const many = g.l.length > 1, billed = g.l.some((o) => inInvoice(j, o.x)), swap = won && r && cur != okT && !j.inv && (r == won || !won.x);
   const tag = won && cur != okT && r == won ? "Not chosen" : own.st;
   return <div className="pj-bill">
-    <div className="pj-ends"><b>{own.q.title || titleOf(j)}</b>{pill(tag)}</div>
+    <div className="pj-ends"><button className="pj-name" aria-label={"Rename " + (own.q.title || titleOf(j))} onClick={() => renameQuote(i, g.l.map((o) => o.x))}><b>{own.q.title || titleOf(j)}</b><svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19zM13.500 6.500l4 4" /></svg></button>{pill(tag)}</div>
     <div className="pj-seg in" role="group" aria-label="Price options">{TIERS.map((k) => <button key={k} aria-pressed={k == cur} onClick={() => show(k)}>{k}{okT == k ? " ✓" : ""}</button>)}</div>
     <button className="pj-opn" onClick={open}>{r ? <span><b>{rs(calc(d).t)}</b><small>{d.no}{r.q.rev ? " R" + r.q.rev : ""} · {cur} · {dmy(r.q.date)}</small></span> : <span><b>{cur} is empty</b><small>Open it to add work and prices</small></span>}<span>Open →</span></button>
     {r && <div className="pj-do">{swap ? <button onClick={() => (r == won ? changeOk(i, r.x, cur) : changeQuote(i, r.x))}>✓ Make {cur} the approved option</button> : <button onClick={() => (billed ? openI(i, true) : invoiceQuote(i, r.x))}>{billed ? "View invoice" : j.inv ? "Add to invoice" : "Convert to invoice"}</button>}<button onClick={() => addQuote(i, r.x)}>Create a duplicate</button><DeleteButton small onClick={() => dropQuote(i, r.x)}>{many ? "Delete " + TIERS.filter((k) => g.slots[k] == r).join(", ") : "Delete"}</DeleteButton></div>}
