@@ -72,7 +72,7 @@ export function changeQuote(i, x, after) {
   const { stop, warn } = checkQuote(d);
   if (stop.length) { ready(d, "Approve", () => {}); return; }
   ask({ title: `Change the approved option to ${t}?`, yes: `Yes, ${t} is approved`,
-    text: [`${was} was ${rs(calc(okDoc(r.q)).t)}. ${t} is ${rs(calc(d).t)}.`, "The project value and the amount to collect follow the new option.", "If this is extra work and not another option, press Cancel and give this quotation its own name first.", "If the client can see these quotations, press Share update on each one afterwards.", ...warn],
+    text: [`${was} was ${rs(calc(okDoc(r.q)).t)}. ${t} is ${rs(calc(d).t)}.`, "The project value and the amount to collect follow the new option.", "If this is extra work and not another option, press Cancel and give this quotation its own name first.", "If the client can see these quotations, open Client view afterwards and check which options are shared.", ...warn],
     onYes: () => {
       freeze(i);
       const back = moneySnap(j), typed = j.setValue;

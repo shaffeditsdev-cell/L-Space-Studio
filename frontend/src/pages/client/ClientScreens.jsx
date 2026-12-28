@@ -85,11 +85,11 @@ function Quotations({ l, tag }) {
   return <><h1>Quotations</h1><p className="sub">{l.length} shared with you</p>{l.map((q) => <button key={q.key} className="cl-open cl-quo" onClick={() => setK(q.key)}><span><b>{rs(q.opts[q.okTier || q.tier]?.total ?? Object.values(q.opts)[0].total)}</b><small style={{ display: "block" }}>{q.title}{tag(q.key, q)}</small><small>{q.no} · {q.status == "Approved" ? "Approved" : "To review"}</small></span><span>Open →</span></button>)}</>;
 }
 function Quotation({ x, tag }) {
-  const [t, setT] = useState(x.okTier || x.tier), l = TIERS.filter((k) => x.opts[k]), pick = l.includes(t) ? t : l[0], o = x.opts[pick], ok = x.status == "Approved", doc = { ...x, tier: pick, opt: x.opt || l.length > 1 ? pick : "", no: o.no, sections: o.sections, terms: o.terms ?? x.terms };
+  const [t, setT] = useState(x.okTier || x.tier), l = TIERS.filter((k) => x.opts[k]), pick = l.includes(t) ? t : l[0], o = x.opts[pick], ok = o.status == "Approved", doc = { ...x, ...o, tier: pick, opt: x.opt || l.length > 1 ? pick : "" };
   return <>
-    <h1>{x.title}{tag(x.key, x)}</h1><p className="sub">{o.no}, {ok ? "approved" : "valid till " + longDay(x.expiry)}</p>
+    <h1>{x.title}{tag(x.key, x)}</h1><p className="sub">{o.no}, {ok ? "approved" : "valid till " + longDay(o.expiry)}</p>
     {l.length > 1 && <div className="k-opts" role="group" aria-label="Price options" style={{ gridTemplateColumns: `repeat(${l.length},1fr)` }}>{l.map((k) => <button key={k} aria-pressed={k == pick} onClick={() => setT(k)}>{k}{x.okTier == k ? " ✓" : ""}<small>{rs(x.opts[k].total)}</small></button>)}</div>}
-    <b className="k-big" style={{ display: "block" }}>{rs(o.total)}</b><p className="m">{ok ? "Approved" : "To review"}</p><Shared on={x.on} />
+    <b className="k-big" style={{ display: "block" }}>{rs(o.total)}</b><p className="m">{ok ? "Approved" : "To review"}</p><Shared on={o.on} />
     <PdfButton pdf={docPdf(doc, false)} /><Doc q={doc} />
   </>;
 }

@@ -243,13 +243,13 @@ export function DocEditor({ inv }) {
   const back = <button onClick={() => go(home)}>← {fromP ? titleOf(j) : inv ? "All invoices" : "All quotations"}</button>, kind = inv ? "invoice" : x ? "quotation:" + x : "quotation";
 
   const docs = j.id && <Docs section="billing" jobId={j.id} title="Invoices, quotations and receipts" cats={inv ? ["Invoice", "Receipt", "Quotation", "Other"] : ["Quotation", "Invoice", "Receipt", "Other"]} hint="Signed copies, receipts and bills issued outside this app." />;
-  if (ui.mode == "Preview") return <>{back}{bar}{convertBtn}{!inv && <Options q={q} j={j} i={i} x={x} />}<ShareBox j={j} kind={kind} /><Preview q={q} T={T} inv={inv} got={got} less={less} /><Actions />{share}{docs}</>;
+  if (ui.mode == "Preview") return <>{back}{bar}{convertBtn}{!inv && <Options q={q} j={j} i={i} x={x} />}<ShareBox j={j} kind={kind} t={inv ? undefined : q.tier || "High"} /><Preview q={q} T={T} inv={inv} got={got} less={less} /><Actions />{share}{docs}</>;
 
   let n = 0;
   return <>
     {back}{bar}{convertBtn}
     {!inv && <Options q={q} j={j} i={i} x={x} />}
-    <ShareBox j={j} kind={kind} />
+    <ShareBox j={j} kind={kind} t={inv ? undefined : q.tier || "High"} />
     <details className="card" {...details("head")}>
       <summary><strong>{inv ? "Invoice" : "Quote"} and client details</strong></summary>
       <div className="grid">

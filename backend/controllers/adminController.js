@@ -104,17 +104,17 @@ export function listCopies(req, res) {
 }
 export async function makeCopy(req, res, next) {
   try {
-    const { job, kind } = req.body || {};
+    const { job, kind, opt } = req.body || {};
     if (badJob(job, res)) return;
-    if (!isKind(kind) || !shareCopy(job, kind)) return res.status(400).json({ error: "There is nothing to share yet", code: "bad_request" });
+    if (!isKind(kind) || !shareCopy(job, kind, opt)) return res.status(400).json({ error: "There is nothing to share yet", code: "bad_request" });
     await openToClients(job, kind.split(":")[0]);
     res.status(201).json({ states: copyStates(job), clients: people(job) });
   } catch (e) { next(e); }
 }
 export function removeCopy(req, res) {
-  const { job, kind } = req.query;
+  const { job, kind, opt } = req.query;
   if (badJob(job, res)) return;
-  stopCopy(job, kind);
+  stopCopy(job, kind, opt);
   res.json({ states: copyStates(job), clients: people(job) });
 }
 
