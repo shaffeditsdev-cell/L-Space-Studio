@@ -50,7 +50,7 @@ function received(j, np, due) {
   if (loose > 0) rec[due.some(Boolean) ? np - 1 : 0] += loose;
   return rec;
 }
-export function payPlan(j){const s=j.sch,q=schQuote(j),P=v=>Math.round(v*100),total=P(s.value!=null?s.value:q?calc(q).t:0),np=phases(s).length||3,own=q&&Array.isArray(q.split)&&q.split.length==np?q.split.map(v=>+v||0):null,pct=(s.pay&&s.pay.length==np?s.pay:own?own:np==3?[...SPLIT]:Array.from({length:np},(_,i)=>i<np-1?Math.floor(100/np):100-Math.floor(100/np)*(np-1))),sum=Math.round(pct.reduce((a,b)=>a+b,0)*100)/100;
+export function payPlan(j){const s=j.sch,q=schQuote(j),P=v=>Math.round(v*100),total=P(s.value!=null?s.value:!j.schAlt&&!j.inv&&+j.setValue>0?+j.setValue:q?calc(q).t:0),np=phases(s).length||3,own=q&&Array.isArray(q.split)&&q.split.length==np?q.split.map(v=>+v||0):null,pct=(s.pay&&s.pay.length==np?s.pay:own?own:np==3?[...SPLIT]:Array.from({length:np},(_,i)=>i<np-1?Math.floor(100/np):100-Math.floor(100/np)*(np-1))),sum=Math.round(pct.reduce((a,b)=>a+b,0)*100)/100;
 const due=pct.map(p=>Math.round(total*p/100));if(sum==100)due[np-1]=total-due.slice(0,-1).reduce((a,b)=>a+b,0);
 const rec=received(j,np,due),got=rec.reduce((a,b)=>a+b,0);
 let left=got;const applied=due.map(d=>{const a=Math.min(d,left);left-=a;return a}),bal=due.map((d,i)=>d-applied[i]);

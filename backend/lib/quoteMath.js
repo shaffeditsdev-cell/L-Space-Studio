@@ -35,7 +35,9 @@ export const TIERS = ["High", "Mid", "Low"];
 export const tierWork = (q, t) => (t == (q.tier || "High") ? q.sections : (q.alt && q.alt[t]) || []) || [];
 export const tierNo = (q, t) => (t == (q.tier || "High") ? q.no : (q.nos && q.nos[t]) || q.no);
 export const hasWork = (q, t) => tierWork(q, t).some((s) => (s.items || []).some((x) => x.qty * x.rate > 0));
-export const tierDoc = (q, t) => ({ ...q, tier: t, no: tierNo(q, t), sections: tierWork(q, t) });
+/** Each price option has its own terms. The ones on screen live in q.terms, the others in q.altTerms (missing there: never changed, so still the same). */
+export const tierTerms = (q, t) => (t == (q.tier || "High") ? q.terms : q.altTerms?.[t] ?? q.terms);
+export const tierDoc = (q, t) => ({ ...q, tier: t, no: tierNo(q, t), sections: tierWork(q, t), terms: tierTerms(q, t) });
 /** The quotation as it counts: the option the client approved, whatever option is open on screen. */
 export const okDoc = (q) => { if (!q) return q; const cur = q.tier || "High", t = q.okTier || (hasWork(q, cur) ? cur : TIERS.find((x) => hasWork(q, x)) || cur); return t != cur ? tierDoc(q, t) : q; };
 /** Credit notes and write-offs that reduce what is left to pay on the invoice. */
@@ -54,7 +56,7 @@ export function planRows(j) {
   return h.map((share, i) => { const got = Math.min(pool, amt[i]), left = r2(Math.max(0, amt[i] - got)); pool = r2(pool - got); return { i, name: splitName(i, h.length), share, amt: amt[i], got: r2(got), left, lock: pin[i], state: amt[i] > 0 && left <= 0.5 ? "Paid" : got > 0 ? "Part paid" : "To pay" }; });
 }
 /** The project's value: its invoice or quotation, or else the value typed on its work schedule. */
-export const totals = (j) => { const d = j.inv || okDoc(j.q), T = d ? calc(d) : { t: 0 }; return T.t > 0 ? T : { ...T, t: +j.sch?.value || 0 }; };
+export const totals = (j) => { const d = j.inv || okDoc(j.q), T = d ? calc(d) : { t: 0 }; return !j.inv && +j.setValue > 0 ? { ...T, t: +j.setValue } : T.t > 0 ? T : { ...T, t: +j.sch?.value || 0 }; };
 export const paid = (j) => {
   const l = Array.isArray(j.pay) ? j.pay : [];
   if (l.length) return r2(l.reduce((a, p) => a + (+p.amount || 0) + (+p.tds || 0), 0)); // TDS the client kept back counts as paid

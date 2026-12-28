@@ -208,3 +208,24 @@ html:root[data-mode="dark"]:has(#cl){--wash:#000000;--g:#1e2424;--g2:#1e2424;--s
 .qp-row .tag{flex:none}
 .qp-do{margin:8px 0 0;justify-content:flex-end;gap:8px}
 .qp-do>small{margin-right:auto}
+
+/* Moving work: buttons on each item, and the Arrange sheet */
+.mv{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.mv button,.mv-sec button{min-width:44px;min-height:44px;padding:0 12px;font-size:14px}
+.mv select{flex:1 1 130px;min-width:0;max-width:260px;width:auto;margin:0;min-height:44px}
+.mv-sec{display:flex;gap:6px}
+.sec{flex-wrap:wrap}.sec label{min-width:min(100%,200px)}
+.ar{user-select:none;-webkit-user-select:none}
+.ar-head{position:sticky;top:-18px;z-index:1;margin:-18px -18px 0;padding:18px;background:var(--card)}
+.ar-row{position:relative;display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line);font-size:15px}
+.ar-row>span,.ar-row>b{flex:1;min-width:0;overflow-wrap:anywhere}
+.ar-sec{margin-top:12px;font-size:16px}
+#sheet .ar-row button{flex:none;width:44px;min-height:44px;padding:0;display:grid;place-items:center}
+#sheet .ar-row .ar-grip{touch-action:none;cursor:grab;background:none;border:0;box-shadow:none;color:var(--mute)}
+.ar-grip svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.ar-row.held{opacity:.45}
+.ar-row.before::before,.ar-row.after::after{content:"";position:absolute;left:0;right:0;height:3px;border-radius:3px;background:#ee3482}
+.ar-row.before::before{top:-2px}.ar-row.after::after{bottom:-2px}
+.ar-none{margin:8px 0 8px 50px}
+.paper .site{display:block;font-size:18px;line-height:1.25;margin:6px 0 2px}
+.paper .contact{display:block;margin-top:4px}

@@ -4,15 +4,16 @@ import { db, ui, useStore, commit } from "../store/db.js";
 import { go } from "../lib/nav.js";
 import { toast, saveFile, logoUrl } from "../lib/fx.js";
 import { H2, Chip, JobTitle, Fld, AreaFld, Sel, DateFld, Area, In } from "../components/ui.jsx";
-import { openSheet, closeSheet, DeleteButton } from "../components/Sheet.jsx";
+import { ask, openSheet, closeSheet, DeleteButton } from "../components/Sheet.jsx";
 import { BillingTabs, newPayment } from "./Payments.jsx";
 import { ItemPicker } from "./ItemLibrary.jsx";
 import { makeDoc } from "../lib/pdfQuote.js";
-import { calc, m, r2, rs, dmy, words, sumRows, sectionTotal, termBlocks, snap, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, HSN, splitOf, payments, splitNames, splitNote, TIERS, tierWork, hasWork, tierDoc, okDoc, creditOf, dueIn, planRows, gstOK, titleOf, quotesOf, quoteTag, inInvoice, ADDRESS, points, optOf, setDocSplit } from "../lib/core.js";
+import { calc, m, r2, rs, dmy, words, sumRows, sectionTotal, termBlocks, snap, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, HSN, splitOf, payments, splitNames, splitNote, TIERS, tierWork, hasWork, tierDoc, okDoc, creditOf, dueIn, planRows, gstOK, titleOf, quotesOf, quoteTag, inInvoice, ADDRESS, points, optOf, setDocSplit, setTerms, siteOf, contactText, moveSection } from "../lib/core.js";
 import { phases, schSource, schView } from "../lib/schedule.js";
-import { getDoc, openQ, openI, toInvoice, approve, markSent, newQuoteForm, cancelInvoice, newRefund, newCredit, voidCredit, openQuote, addQuote, dropQuote, markQuote, invoiceQuote, quoteAt } from "../store/actions.jsx";
+import { getDoc, openQ, openI, toInvoice, approve, markSent, newQuoteForm, cancelInvoice, newRefund, newCredit, voidCredit, openQuote, addQuote, dropQuote, markQuote, invoiceQuote, quoteAt, changeOk, unapprove } from "../store/actions.jsx";
 import { expText, nextPay } from "../lib/biz.js";
-import { clientName } from "../lib/clients.js";
+import { clientName, clientOf, key } from "../lib/clients.js";
+import { openArrange, MoveRow } from "../components/Arrange.jsx";
 import { ShareBox } from "../components/Share.jsx";
 import { addToLib } from "../lib/catalog.js";
 import { Docs } from "../components/Docs.jsx";
@@ -30,7 +31,7 @@ export function QuotationList() {
   const all = jobs.flatMap((j, i) => quotesOf(j).map(({ q, x }) => ({ j, i, q, x, st: quoteTag(j, x) })));
   const shown = all.filter((x) => ui.qf == "All" || x.st == ui.qf);
   const groups = jobs.map((j, i) => ({ j, i, l: shown.filter((x) => x.i == i) })).filter((g) => g.l.length).reverse();
-  const open = (r) => { if (r.t != (r.q.tier || "High")) pickTier(r.q, r.t); openQuote(r.i, r.x, false); };
+  const open = (r) => { if (r.t != (r.q.tier || "High")) showTier(r.j, r.q, r.x, r.t); openQuote(r.i, r.x, false); };
   return <>
     <Switcher at="/quotations" />
     <div className="row"><H2 style={{ margin: 0 }}>Quotations</H2><button className="p" onClick={newQuoteForm}>+ New quotation</button></div>
@@ -72,6 +73,8 @@ async function savePdf(q, inv, got, less) {
   toast(how == "saved" ? "PDF saved" : "PDF downloaded");
 }
 
+/** Before another option is opened: an approved quotation that never noted which option was approved gets it noted, so looking cannot change it. */
+export const showTier = (j, q, x, t) => { if (quoteTag(j, x) == "Approved" && !q.okTier && hasWork(q, okDoc(q).tier || "High")) q.okTier = okDoc(q).tier || "High"; pickTier(q, t); };
 /** Shows another price option. The one on screen lives in q.sections, the others wait in q.alt with their own numbers. */
 export function pickTier(q, t) {
   const cur = q.tier || "High"; if (t == cur) return;
@@ -80,15 +83,19 @@ export function pickTier(q, t) {
   q.alt[cur] = q.sections; q.nos[cur] = q.no;
   q.sections = q.alt[t] || [{ name: "Carpentry work", items: [] }];
   q.no = q.nos[t] || (t == "High" ? main : main + "-" + t[0]);
-  delete q.alt[t]; delete q.nos[t]; q.tier = t;
+  delete q.alt[t]; delete q.nos[t];
+  const terms = q.altTerms?.[t] ?? q.terms; (q.altTerms ||= {})[cur] = q.terms; q.terms = terms; delete q.altTerms[t];
+  q.tier = t;
 }
 /** High, Mid and Low: three prices for the same job. Only the approved one becomes the invoice. */
-function Options({ q }) {
+function Options({ q, j, i, x }) {
+  const approved = quoteTag(j, x) == "Approved", okT = approved ? okDoc(q).tier || "High" : "";
   const cur = q.tier || "High", others = TIERS.filter((t) => t != cur && hasWork(q, t)), empty = !q.sections.some((s) => s.items.length);
-  const pick = (t) => { pickTier(q, t); ui.open = ""; ui.shown = calc(q).t; commit(); };
+  const pick = (t) => { if (t != cur) showTier(j, q, x, t); ui.open = ""; ui.shown = calc(q).t; commit(); };
   return <>
-    <div className="k-opts" role="group" aria-label="Price options">{TIERS.map((t) => <button key={t} aria-pressed={t == cur} onClick={() => pick(t)}>{q.okTier == t ? "✓ " : ""}{t}<small>{hasWork(q, t) ? rs(calc(tierDoc(q, t)).t) : "Empty"}</small></button>)}</div>
-    {q.okTier && q.okTier != cur && <p className="warn">The client approved the {q.okTier} option. You are looking at {cur}.</p>}
+    <div className="k-opts" role="group" aria-label="Price options">{TIERS.map((t) => <button key={t} aria-pressed={t == cur} onClick={() => pick(t)}>{okT == t ? "✓ " : ""}{t}<small>{hasWork(q, t) ? rs(calc(tierDoc(q, t)).t) : "Empty"}</small></button>)}</div>
+    {okT && okT != cur && <p className="warn">The client approved the {okT} option. You are looking at {cur}.</p>}
+    {okT && <p className="row k-btns">{okT != cur && hasWork(q, cur) && <button className="p" onClick={() => changeOk(i, x, cur)}>✓ Make {cur} the approved option</button>}<button onClick={() => unapprove(i, x)}>Remove the tick (not approved)</button></p>}
     {empty && others.length > 0 && <p className="row k-btns">{others.map((t) => <button key={t} onClick={() => { q.sections = JSON.parse(JSON.stringify(tierWork(q, t))); commit(); toast("Items copied. Change the rates for " + cur); }}>Copy items from {t}</button>)}</p>}
   </>;
 }
@@ -121,7 +128,7 @@ function Preview({ q, T, inv, got, less = 0 }) {
       <div><i>{inv ? "Due date" : "Valid till"}</i>{dmy(q.expiry)}</div><div><i>Place of supply</i>{q.state == "33" ? "Tamil Nadu (33)" : "Outside Tamil Nadu"}</div>
       {!inv && optOf(q) && <div><i>Options</i>{optOf(q)}</div>}
     </div>
-    <div className="bill big"><div><i>{inv ? "Billed to" : "Prepared for"}</i><b>{q.client}</b><br />{q.addr}{q.gstin && !q.hideGstin && <><br />GSTIN {q.gstin}</>}</div></div>
+    <div className="bill big"><div><i>{inv ? "Billed to" : "Prepared for"}</i><b>{q.client}</b><br />{siteOf(q).name && <strong className="site">{siteOf(q).name}</strong>}<span style={{ whiteSpace: "pre-line" }}>{siteOf(q).addr}</span>{q.gstin && !q.hideGstin && <><br />GSTIN {q.gstin}</>}{contactText(q) && <strong className="contact">{contactText(q)}</strong>}</div></div>
     <p>{q.subject}</p>
     {q.sections.filter((s) => s.items.length).map((s, si) => <div key={si}>
       <div className="sh"><span>{s.name}</span><span>{m(sectionTotal(s))}</span></div>
@@ -168,7 +175,11 @@ export function DocEditor({ inv }) {
     try { navigator.clipboard.writeText(t).then(() => toast("Message copied"), () => setMsg(t)); } catch (e) { setMsg(t); }
   };
   const items = (a) => q.sections[a].items;
-  const move = (a, b, d) => { const l = items(a), c = b + d; if (l[c]) { [l[b], l[c]] = [l[c], l[b]]; ui.open = a + "-" + c; commit(); } };
+  const moveSec = (a, d) => { if (q.sections[a + d]) { moveSection(q.sections, a, a + d); ui.open = ""; commit(); } };
+  /** The clinic or site name and contact details that the project already knows and this document does not show yet. */
+  const c = clientOf(j), known = { site: siteOf(q).name || key(q.addr).includes(key(titleOf(j))) ? "" : titleOf(j), phone: q.phone ? "" : j.phone || c?.phone || "", email: q.email ? "" : c?.email || "" }, canFill = Object.values(known).some(Boolean);
+  const fill = () => { for (const k in known) if (known[k]) q[k] = known[k]; commit(); toast("Filled in from the project"); };
+  const setSite = (v) => { const s = siteOf(q); q.addr = s.addr; q.site = v.trim(); commit(); };
   const dup = (a, b) => { const l = items(a); l.splice(b + 1, 0, { ...l[b] }); commit(); };
   const keep = (a, b) => { const x = items(a)[b]; if (!x.title) return; const k = addToLib({ t: x.title, d: x.desc, u: x.unit, r: x.rate }); Object.assign(db.lib[k], { d: x.desc, u: x.unit }); commit(); setMsg("Saved to library."); };
   const same = (a, b) => JSON.stringify({ ...a, rev: 0, saved: "" }) === JSON.stringify({ ...b, rev: 0, saved: "" });
@@ -180,7 +191,7 @@ export function DocEditor({ inv }) {
   const restore = (k) => { const h = q.history, n = { ...snap(h[k]), rev: q.rev + 1, history: [...h, snap(q)] }; if (x) j.more[j.more.indexOf(q)] = { ...n, id: q.id, st: q.st }; else j.q = n; commit(); };
   const resync = () => { const o = q; const { credits, fix, next, split } = o; // money already recorded on the invoice and its add-ons stay
     if (o.src && !quoteAt(j, o.src)) { toast("The quotation this invoice came from was deleted."); return; } const f = invoiceFrom(i, o.src); j.inv = { ...f, no: o.no, date: o.date, expiry: o.expiry, bank: o.bank, received: o.received, split, ...(credits && { credits }), ...(fix && { fix }), ...(next && { next }), sections: [...f.sections, ...o.sections.filter((s) => s.addon)] }; commit(); toast("Items reloaded"); };
-  const picker = (a) => openSheet(() => <ItemPicker a={a} q={q} />, "Item library");
+  const picker = (a, at) => openSheet(() => <ItemPicker a={a} q={q} at={at} />, "Item library");
   /** Floating "+ Add work": straight to the library for one section, otherwise ask which section. */
   const addWork = () => q.sections.length == 1 ? picker(0) : openSheet(function WhichSection() {
     return <>
@@ -228,12 +239,12 @@ export function DocEditor({ inv }) {
   const back = <button onClick={() => go(home)}>← {fromP ? titleOf(j) : inv ? "All invoices" : "All quotations"}</button>, kind = inv ? "invoice" : x ? "quotation:" + x : "quotation";
 
   const docs = j.id && <Docs section="billing" jobId={j.id} title="Invoices, quotations and receipts" cats={inv ? ["Invoice", "Receipt", "Quotation", "Other"] : ["Quotation", "Invoice", "Receipt", "Other"]} hint="Signed copies, receipts and bills issued outside this app." />;
-  if (ui.mode == "Preview") return <>{back}{bar}{convertBtn}{!inv && <Options q={q} />}<ShareBox j={j} kind={kind} /><Preview q={q} T={T} inv={inv} got={got} less={less} /><Actions />{share}{docs}</>;
+  if (ui.mode == "Preview") return <>{back}{bar}{convertBtn}{!inv && <Options q={q} j={j} i={i} x={x} />}<ShareBox j={j} kind={kind} /><Preview q={q} T={T} inv={inv} got={got} less={less} /><Actions />{share}{docs}</>;
 
   let n = 0;
   return <>
     {back}{bar}{convertBtn}
-    {!inv && <Options q={q} />}
+    {!inv && <Options q={q} j={j} i={i} x={x} />}
     <ShareBox j={j} kind={kind} />
     <details className="card" {...details("head")}>
       <summary><strong>{inv ? "Invoice" : "Quote"} and client details</strong></summary>
@@ -244,10 +255,14 @@ export function DocEditor({ inv }) {
         {fld(inv ? "Due Date" : "Expiry Date", "expiry", q.expiry, "date")}
         <Sel label="Place of supply" value={q.state} options={[["33", "Tamil Nadu (33)"], ["other", "Outside Tamil Nadu"]]} onChange={(v) => set("state", v)} />
         {fld("Bill to", "client", q.client)}
+        <Fld label="Clinic, shop or site" value={siteOf(q).name} onCommit={setSite} />
+        {fld("Contact phone", "phone", q.phone || "", "tel")}
+        {fld("Contact email", "email", q.email || "", "email")}
         {fld("Client GSTIN", "gstin", q.gstin)}
       </div>
       {q.gstin && !gstOK(q.gstin) && <p className="warn">This GST number does not look right. Check it with the client.</p>}
-      {area("Billing address", "addr", q.addr, 2)}
+      {canFill && <p><button onClick={fill}>Fill in {[known.site && "site name", known.phone && "phone", known.email && "email"].filter(Boolean).join(", ")} from the project</button></p>}
+      <AreaFld label="Billing address" rows={2} value={siteOf(q).addr} onCommit={(v) => { q.site = siteOf(q).name; set("addr", v); }} />
       {area("Subject", "subject", q.subject, 2)}
     </details>
     <details className="card" {...details("tax")}>
@@ -257,12 +272,14 @@ export function DocEditor({ inv }) {
       <label className="line check"><input type="checkbox" checked={!!q.showHsn} onChange={(e) => flag("showHsn", e.target.checked)} /><span>Show HSN/SAC codes<small> Next to each item. Standard code {HSN}.</small></span></label>
       <p style={{ display: "flex", flexWrap: "wrap", gap: 8 }}><button onClick={() => { q.sections.forEach((s) => s.items.forEach((x) => { x.hsn = HSN; })); commit(); toast("HSN/SAC " + HSN + " set on every item"); }}>Set HSN/SAC {HSN} on every item</button>{inv && <><button onClick={dropGst}>{q.noTax ? "Add GST back" : "Remove GST value"}{!q.noTax && T.t > noGst && ` (₹${m(r2(T.t - noGst))})`}</button></>}</p>
     </details>
+    <p><button onClick={() => openArrange(q)}>↕ Arrange work (drag to sort)</button></p>
     {q.sections.map((s, a) => <div key={a}>
-      <div className="row sec">{fld("Work section", `sections.${a}.name`, s.name)}<strong>₹{m(sectionTotal(s))}</strong></div>
+      <div className="row sec">{fld("Work section", `sections.${a}.name`, s.name)}<strong>₹{m(sectionTotal(s))}</strong>{q.sections.length > 1 && <span className="mv-sec"><button aria-label={`Move section ${s.name} up`} disabled={!a} onClick={() => moveSec(a, -1)}>↑</button><button aria-label={`Move section ${s.name} down`} disabled={a == q.sections.length - 1} onClick={() => moveSec(a, 1)}>↓</button></span>}</div>
       {s.items.map((x, b) => {
         const p = `sections.${a}.items.${b}`, id = a + "-" + b;
         return <div key={b} className="card item">
           <div className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}><strong>{++n}. {x.title || "New item"}</strong><strong>{m(r2(x.qty * x.rate))}</strong></div>
+          <MoveRow q={q} a={a} b={b} n={n} onAdd={() => picker(a, b)} />
           <div className="grid three">
             {fld("Qty", p + ".qty", x.qty, "number", { step: "any" })}
             <Sel label="Unit" value={x.unit} options={UNITS.map((u) => [u, u])} onChange={(v) => set(p + ".unit", v)} />
@@ -278,7 +295,7 @@ export function DocEditor({ inv }) {
               <Sel label="GST %" value={x.gst} options={[0, 5, 12, 18, 28].map((g) => [g, g + "%"])} onChange={(v) => set(p + ".gst", +v)} />
               {fld("HSN/SAC", p + ".hsn", x.hsn || HSN)}
             </div>
-            <p><button onClick={() => move(a, b, -1)}>↑</button> <button onClick={() => move(a, b, 1)}>↓</button> <button onClick={() => dup(a, b)}>Duplicate</button> <button onClick={() => keep(a, b)}>Save to library</button> <button onClick={() => { s.items.splice(b, 1); ui.open = ""; commit(); }}>Delete</button></p>
+            <p><button onClick={() => dup(a, b)}>Duplicate</button> <button onClick={() => keep(a, b)}>Save to library</button> <button onClick={() => { s.items.splice(b, 1); ui.open = ""; commit(); }}>Delete</button></p>
           </details>
         </div>;
       })}
@@ -320,7 +337,10 @@ export function DocEditor({ inv }) {
     <details className="card">
       <summary><strong>Notes and terms</strong></summary>
       {area("Notes", "notes", q.notes, 3)}
-      {area("Terms and conditions", "terms", q.terms, 14)}
+      {inv ? area("Terms and conditions", "terms", q.terms, 14) : <>
+        <AreaFld key={q.tier || "High"} label={`Terms and conditions for ${q.tier || "High"}`} rows={14} value={q.terms} onCommit={(v) => { setTerms(q, v); commit(); }} />
+        <p className="m">These terms are for {q.tier || "High"} only. The other options keep their own.</p>
+        {TIERS.some((t) => t != (q.tier || "High") && hasWork(q, t)) && <p><button onClick={() => ask({ title: "Use these terms for every option?", text: "The terms of the other options are replaced with the ones on screen.", yes: "Yes, use them for all", onYes: () => { q.altTerms = Object.fromEntries(TIERS.filter((t) => t != (q.tier || "High")).map((t) => [t, q.terms])); commit(); toast("Same terms on every option"); } })}>Use these terms for every option</button></p>}</>}
     </details>
     <Actions />
     {share}

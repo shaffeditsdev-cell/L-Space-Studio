@@ -8,7 +8,8 @@ import { openSheet, closeSheet } from "../components/Sheet.jsx";
 import { item, m, UNITS, HSN } from "../lib/core.js";
 import { PACKS, norm, findKey, keys, categories, addToLib, learn } from "../lib/catalog.js";
 
-export function ItemPicker({ a, q }) {
+/** at: where in the section the new work goes; without it, at the end. */
+export function ItemPicker({ a, q, at }) {
   const lib = db.lib;
   const pk = useRef(null);
   if (!pk.current) pk.current = { cat: "All", find: "", sel: new Map(), count: learn(q) };
@@ -23,7 +24,8 @@ export function ItemPicker({ a, q }) {
   const hideItem = (k) => { lib[k].x = 1; P.sel.delete(k); draw(); };
   const addPicked = () => {
     const l = q.sections[a].items;
-    for (const [k, s] of P.sel) l.push(item(k, s.qty));
+    l.splice(at ?? l.length, 0, ...[...P.sel].map(([k, s]) => item(k, s.qty)));
+    if (at != null) ui.open = "";
     const n = P.sel.size;
     closeSheet(); commit();
     toast(n + " item" + (n == 1 ? "" : "s") + " added");
@@ -31,8 +33,9 @@ export function ItemPicker({ a, q }) {
   const addBlank = () => {
     closeSheet();
     const l = q.sections[a].items;
-    l.push({ title: "", desc: "", unit: "sqft", qty: 0, rate: 0, gst: 18, hsn: HSN, meas: "" });
-    ui.open = a + "-" + (l.length - 1);
+    const k = at ?? l.length;
+    l.splice(k, 0, { title: "", desc: "", unit: "sqft", qty: 0, rate: 0, gst: 18, hsn: HSN, meas: "" });
+    ui.open = a + "-" + k;
     commit();
   };
 

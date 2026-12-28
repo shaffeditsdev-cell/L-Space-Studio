@@ -7,7 +7,7 @@ import { request } from "../lib/auth.js";
 import { go } from "../lib/nav.js";
 import { toast, party } from "../lib/fx.js";
 import { H2, Ico, Ring, In, DateFld } from "../components/ui.jsx";
-import { K, rs, r2, dmy, short, totals, paid, live, todo, pct, dueIn, today, info, sum, calc, okDoc, titleOf, creditOf, payments, invTag, TIERS, tierWork, hasWork, quotesOf, quoteTag, inInvoice, isProject } from "../lib/core.js";
+import { K, rs, r2, dmy, short, totals, paid, live, todo, pct, dueIn, today, info, sum, calc, okDoc, titleOf, creditOf, payments, invTag, TIERS, tierWork, hasWork, quotesOf, quoteTag, inInvoice, isProject, freeze } from "../lib/core.js";
 import { key, clientOf, clientName } from "../lib/clients.js";
 import { dropBill, newTask, newBill, openSch, deleteJob, newProject, newDeck, costForm, newRefund, openI, openQuote, addQuote, dropQuote, invoiceQuote, cancelInvoice, stageBack } from "../store/actions.jsx";
 import { COSTS, profit, count, handover, longDay, neg, yv, billDay, whyOut, countedBills, expText, nextPay, overPaid, log, newId } from "../lib/biz.js";
@@ -20,7 +20,7 @@ import { openSharing, CATS } from "./Sharing.jsx";
 import { newPayment, PayLines, statementPdf } from "./Payments.jsx";
 import { Docs } from "../components/Docs.jsx";
 import { logoData } from "./Clients.jsx";
-import { pickTier } from "./Billing.jsx";
+import { showTier } from "./Billing.jsx";
 import { ItemPicker } from "./ItemLibrary.jsx";
 import { ScanView } from "./Money.jsx";
 import { allFiles, imgSrc, loadImgs } from "../lib/images.js";
@@ -82,17 +82,20 @@ export function ProjectForm() {
   const first = j ? names.find((n) => same(n, clientName(j))) : names.find((n) => same(n, sp.get("client") || "")) || (names.length ? names[0] : "+");
   const [who, setWho] = useState(first), [logo, setLogo] = useState(j?.logo || ""), [err, setErr] = useState("");
   if (id != null && (!j || !isProject(j))) return <Navigate to="/projects" replace />;
-  const back = () => go(j ? "/projects/" + i : "/projects"), agreed = j ? totals(j).t : 0;
+  const back = () => go(j ? "/projects/" + i : "/projects"), agreed = j ? totals(j).t : 0, fromQuote = j?.q ? calc(okDoc(j.q)).t : 0;
   const save = (e) => {
     e.preventDefault();
     const d = Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, String(v).trim()])), name = who == "+" ? d.cname : who;
     if (!name) return setErr("Enter the client's name.");
     if (!d.title) return setErr("Enter a project name.");
     if (d.start && d.hand && d.hand < d.start) return setErr("The handover date is before the start date.");
+    const was0 = j ? clientName(j) : "";
     const p = j || { id: newId("j"), phone: "", stage: 4, got: 0, lines: [], disc: 0, task: [], todo: [], lead: { type: "Residential", space: d.place, source: "Other", budget: "", next: "", need: "" } };
     if (!j || !same(clientName(j), name)) { p.name = name; p.clientId = db.clients.find((c) => same(c.name, name))?.id; if (!p.clientId) delete p.clientId; p.phone = d.cphone || jobs.find((x) => same(x.name, name) && x.phone)?.phone || db.clients.find((c) => same(c.name, name))?.phone || ""; }
     Object.assign(p, { title: d.title, place: d.place, type: d.type, phase: +d.phase, logo, start: d.start });
     if (d.hand != handover(p)) p.hand = d.hand;
+    if ("agreed" in d) { const v = r2(Math.max(0, +d.agreed || 0)), base = totals({ ...p, setValue: 0 }).t, was = agreed; if (v != was) { freeze(i); if (!v || v == base) delete p.setValue; else p.setValue = v; log("Changed", "project value to " + rs(totals(p).t), { p: titleOf(p), x: "It was " + rs(was) }); } }
+    if ("phone1" in d && same(clientName(p), was0)) p.phone = d.phone1;
     if ("value" in d) p.value = Math.max(0, +d.value || 0);
     if (j) { commit(); toast("Project saved"); back(); } else { const at = jobs.push(p) - 1; commit(); toast("Project added"); go("/projects/" + at); }
   };
@@ -110,10 +113,11 @@ export function ProjectForm() {
       <label>Client<select value={who} onChange={(e) => setWho(e.target.value)}>{names.map((n) => <option key={n} value={n}>{short(n)}</option>)}<option value="+">+ New client</option></select></label>
       {who == "+" && <><label>Client name<input name="cname" autoComplete="off" /></label><label>Client phone<input name="cphone" type="tel" autoComplete="off" /></label></>}
       {j && !(who != "+" && same(who, clientName(j))) && <p className="warn">The present client's login can still open this project. Change that in Team, Sharing.</p>}
+      {j && who != "+" && same(who, clientName(j)) && <label>Client phone<input name="phone1" type="tel" autoComplete="off" defaultValue={j.phone || ""} /></label>}
       <label>Project name<input name="title" autoComplete="off" defaultValue={j ? titleOf(j) : ""} /></label>
       <label>Type of work<input name="type" autoComplete="off" placeholder="Home interior" defaultValue={j ? typeOf(j) : ""} /></label>
       <label>Site location<input name="place" autoComplete="off" defaultValue={j?.place || ""} /></label>
-      {agreed > 0 ? <label>Project value (₹)<input value={rs(agreed - creditOf(j))} disabled readOnly /><small>Taken from the {j.inv ? "invoice" : "approved quotation"}.</small></label> : <label>Project value (₹)<input name="value" type="number" min="0" step="any" inputMode="decimal" defaultValue={j?.value || ""} /></label>}
+      {agreed > 0 && j.inv ? <><label>Project value (₹)<input value={rs(agreed - creditOf(j))} disabled readOnly /><small>Taken from the invoice, so both always match.</small></label><p><button type="button" onClick={() => openI(i, true)}>Edit the invoice to change it</button></p></> : agreed > 0 ? <label>Project value (₹)<input name="agreed" type="number" min="0" step="any" inputMode="decimal" defaultValue={agreed} /><small>{fromQuote > 0 ? (j.setValue ? `You typed this value. The quotation says ${rs(fromQuote)}. Clear the box to use it again.` : `Taken from the ${j.stage >= 4 ? "approved " : ""}quotation. You can type another value.`) : "Taken from the work schedule. You can type another value."} When you make the invoice, its total is used.</small></label> : <label>Project value (₹)<input name="value" type="number" min="0" step="any" inputMode="decimal" defaultValue={j?.value || ""} /></label>}
       <DateFld label="Start date" name="start" value={j?.start || j?.sch?.start || ""} />
       <DateFld label="Handover date" name="hand" value={j ? handover(j) : ""} />
       <label>Current stage<select name="phase" defaultValue={j ? phaseOf(j) : 0}>{PHASES.map((n, k) => <option key={n} value={k}>{n}</option>)}</select></label>
@@ -186,7 +190,7 @@ function Billing({ j, i }) {
       <div className="pj-who"><i aria-hidden="true">{(short(j.name)[0] || "?").toUpperCase()}</i><b>{short(j.name)}</b><span>{count(all.length, t == "Quotations" ? "quotation" : "invoice")}</span></div></>}
     {t == "Quotations" && (shown.map(({ q, x, st, key }) => { const cur = q.tier || "High"; return <div key={key} className="pj-bill">
       <div className="pj-ends"><b>{q.title || titleOf(j)}</b>{pill(st)}</div>
-      <div className="pj-seg in" role="group" aria-label="Price options">{TIERS.map((k) => <button key={k} aria-pressed={k == cur} disabled={k != cur && !hasWork(q, k)} title={hasWork(q, k) ? undefined : "Nothing in this option yet. Open the quotation to add it."} onClick={() => { pickTier(q, k); commit(); }}>{k}{q.okTier == k ? " ✓" : ""}</button>)}</div>
+      <div className="pj-seg in" role="group" aria-label="Price options">{TIERS.map((k) => <button key={k} aria-pressed={k == cur} disabled={k != cur && !hasWork(q, k)} title={hasWork(q, k) ? undefined : "Nothing in this option yet. Open the quotation to add it."} onClick={() => { showTier(j, q, x, k); commit(); }}>{k}{q.okTier == k ? " ✓" : ""}</button>)}</div>
       <button className="pj-opn" onClick={() => openQuote(i, x)}><span><b>{rs(calc(q).t)}</b><small>{q.no}{q.rev ? " R" + q.rev : ""} · {cur} · {dmy(q.date)}</small>{!hasWork(q, cur) && hasWork(q, okDoc(q).tier) && <small>{cur} is empty. The prices are in {okDoc(q).tier}: {rs(calc(okDoc(q)).t)}</small>}</span><span>Open →</span></button>
       <div className="pj-do"><button onClick={() => invoiceQuote(i, x)}>{!j.inv ? "Convert to invoice" : inInvoice(j, x) ? "View invoice" : "Add to invoice"}</button><button onClick={() => addQuote(i, x)}>Create a duplicate</button><DeleteButton small onClick={() => dropQuote(i, x)}>Delete</DeleteButton></div>
     </div>; }))}
