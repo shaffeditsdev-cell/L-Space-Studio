@@ -58,11 +58,11 @@ export function openViewer(o) {
 
 /* ---------- small picture of a PDF's first page ---------- */
 const thumbs = new Map(); let line = Promise.resolve();
-/** Read one at a time and only once it scrolls into view. Files over 12 MB keep the plain PDF badge, to spare mobile data. */
+/** Read one at a time and only once it scrolls into view. Files over 4 MB keep the plain PDF badge, to spare mobile data. */
 export function PdfThumb({ id, url, size = 0, onClick, label }) {
   const el = useRef(), [src, setSrc] = useState(thumbs.get(id) || "");
   useEffect(() => {
-    if (src || size > 12 * 1048576) return;
+    if (src || size > 4 * 1048576) return;
     let gone = false;
     const o = new IntersectionObserver(([e]) => {
       if (!e.isIntersecting) return; o.disconnect();
