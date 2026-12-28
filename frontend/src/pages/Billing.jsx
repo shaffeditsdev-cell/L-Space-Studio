@@ -12,29 +12,39 @@ import { calc, m, r2, rs, dmy, words, sumRows, sectionTotal, termBlocks, snap, i
 import { phases, schSource, schView } from "../lib/schedule.js";
 import { getDoc, openQ, openI, toInvoice, approve, markSent, newQuoteForm, cancelInvoice, newRefund, newCredit, voidCredit, openQuote, addQuote, dropQuote, markQuote, invoiceQuote, quoteAt } from "../store/actions.jsx";
 import { expText, nextPay } from "../lib/biz.js";
+import { clientName } from "../lib/clients.js";
 import { ShareBox } from "../components/Share.jsx";
 import { addToLib } from "../lib/catalog.js";
 import { Docs } from "../components/Docs.jsx";
 
 const Switcher = BillingTabs;
 
+/** One row for every price option of a quotation that has work in it. A quotation without prices yet keeps one row, so it is never hidden. */
+const optionRows = (one) => {
+  const { q, st } = one, cur = q.tier || "High", l = TIERS.filter((t) => hasWork(q, t));
+  return (l.length ? l : [cur]).map((t) => ({ ...one, t, d: tierDoc(q, t), tag: st == "Approved" && l.length > 1 && t != (okDoc(q).tier || "High") ? "Not chosen" : st }));
+};
+/** All quotations: one card per project, its quotations inside under High, Mid and Low. */
 export function QuotationList() {
   const { jobs } = useStore();
-  const all = jobs.flatMap((j, i) => quotesOf(j).map(({ q, x }) => ({ j, i, q, x, st: quoteTag(j, x) }))).reverse();
+  const all = jobs.flatMap((j, i) => quotesOf(j).map(({ q, x }) => ({ j, i, q, x, st: quoteTag(j, x) })));
   const shown = all.filter((x) => ui.qf == "All" || x.st == ui.qf);
+  const groups = jobs.map((j, i) => ({ j, i, l: shown.filter((x) => x.i == i) })).filter((g) => g.l.length).reverse();
+  const open = (r) => { if (r.t != (r.q.tier || "High")) pickTier(r.q, r.t); openQuote(r.i, r.x, false); };
   return <>
     <Switcher at="/quotations" />
     <div className="row"><H2 style={{ margin: 0 }}>Quotations</H2><button className="p" onClick={newQuoteForm}>+ New quotation</button></div>
     <p><button onClick={() => openSheet(() => <ItemPicker a={null} />, "Item library")}>📚 Item library and import</button></p>
     <div className="chips">{["All", "Draft", "Sent", "Approved"].map((f) => <Chip key={f} on={ui.qf == f} onClick={() => { ui.qf = f; commit(); }}>{f} {f == "All" ? all.length : all.filter((x) => x.st == f).length}</Chip>)}</div>
-    {shown.length ? shown.map(({ j, i, q, x, st }) => <div key={i + x}>
-      <button className="card job" onClick={() => (x ? openQuote(i, x) : openQ(i))}>
-        <span className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}><JobTitle>{q.title || j.place}</JobTitle><span className={`tag ${st}`}>{st}</span></span>
-        <small>{q.no}{q.rev ? " R" + q.rev : ""} · {q.client} · {dmy(q.date)}</small>
-        <span className="row" style={{ marginTop: 10 }}><b>₹{m(calc(okDoc(q)).t)}</b><small>{q.alt ? (q.okTier ? q.okTier + " option approved · " : TIERS.filter((t) => hasWork(q, t)).join(", ") + " · ") : ""}Open →</small></span>
-      </button>
-      <p className="row" style={{ margin: "-2px 0 16px" }}><button onClick={() => invoiceQuote(i, x)}>{!j.inv ? "Convert to invoice" : inInvoice(j, x) ? "Open invoice" : "Add to invoice"}</button><DeleteButton small onClick={() => dropQuote(i, x)}>Delete</DeleteButton></p>
-    </div>) : <p className="m">No {ui.qf.toLowerCase()} quotations yet.</p>}
+    {groups.length ? groups.map(({ j, i, l }) => { const rows = l.flatMap(optionRows); return <section key={j.id || i} className="card qp" aria-label={titleOf(j)}>
+      <div className="qp-head"><div><JobTitle>{titleOf(j)}</JobTitle><small>{[clientName(j), j.place].filter((t, k, a) => t && t != titleOf(j) && a.indexOf(t) == k).join(" · ")}{j.lost && j.stage < 4 ? " · Lost lead" : ""}</small></div><small>{l.length} quotation{l.length == 1 ? "" : "s"}</small></div>
+      {TIERS.map((t) => { const mine = rows.filter((r) => r.t == t); return <div key={t} className="qp-tier"><b className="qp-t">{t}</b><div>
+        {mine.map((r) => <button key={r.x || "main"} className="qp-row" onClick={() => open(r)} aria-label={`Open ${t} quotation ${r.d.no}`}>
+          <span><strong>₹{m(calc(r.d).t)}</strong><small>{r.d.no}{r.q.rev ? " R" + r.q.rev : ""} · {dmy(r.q.date)}</small>{l.length > 1 && r.q.title && r.q.title != titleOf(j) && <small>{r.q.title}</small>}</span><span className={`tag ${r.tag}`}>{r.tag}</span></button>)}
+        {!mine.length && <small className="qp-none">{ui.qf == "All" ? "No quotation" : `None ${ui.qf.toLowerCase()}`}</small>}
+      </div></div>; })}
+      {l.map(({ q, x }) => <p key={x || "main"} className="row qp-do">{l.length > 1 && <small>{q.no}</small>}<button onClick={() => invoiceQuote(i, x)}>{!j.inv ? "Convert to invoice" : inInvoice(j, x) ? "Open invoice" : "Add to invoice"}</button><DeleteButton small onClick={() => dropQuote(i, x)}>Delete</DeleteButton></p>)}
+    </section>; }) : <p className="m">No {ui.qf == "All" ? "" : ui.qf.toLowerCase() + " "}quotations yet.</p>}
   </>;
 }
 
