@@ -13,6 +13,7 @@ import { phases, schSource, schView } from "../lib/schedule.js";
 import { getDoc, openQ, openI, toInvoice, approve, markSent, newQuoteForm, cancelInvoice, newRefund, newCredit, voidCredit, openQuote, addQuote, dropQuote, markQuote, invoiceQuote, quoteAt, changeOk, changeQuote, unapprove } from "../store/actions.jsx";
 import { expText, nextPay } from "../lib/biz.js";
 import { clientName, clientOf, key } from "../lib/clients.js";
+import { openViewer } from "../components/Viewer.jsx";
 import { openArrange, MoveRow } from "../components/Arrange.jsx";
 import { ShareBox } from "../components/Share.jsx";
 import { addToLib } from "../lib/catalog.js";
@@ -63,7 +64,7 @@ export function InvoiceList() {
     </button>)}
     {!have.length && <p className="m">No invoices yet. Convert an approved quotation to create one.</p>}
     {wait.length > 0 && <><H2>Approved, ready to invoice</H2>{wait.map(({ j, i }) => <div key={i} className="card row"><div><strong>{j.q.title || j.place}</strong><br /><small>₹{m(calc(okDoc(j.q)).t)}</small></div><button className="p" onClick={() => toInvoice(i)}>Convert to invoice</button></div>)}</>}
-    {gone.length > 0 && <details className="card"><summary><strong>Cancelled invoices ({gone.length})</strong></summary>{gone.map(({ v, j }) => <div key={v.no + v.void} className="line"><span><b>{v.no}</b><small style={{ display: "block" }}>{v.title || j.place} · cancelled {dmy(v.void)}</small></span><span>₹{m(calc(v).t)} <button onClick={() => savePdf(v, true, 0, 0)}>PDF</button></span></div>)}</details>}
+    {gone.length > 0 && <details className="card"><summary><strong>Cancelled invoices ({gone.length})</strong></summary>{gone.map(({ v, j }) => <div key={v.no + v.void} className="line"><span><b>{v.no}</b><small style={{ display: "block" }}>{v.title || j.place} · cancelled {dmy(v.void)}</small></span><span>₹{m(calc(v).t)} <button onClick={() => openViewer({ title: "Invoice " + v.no, name: v.no + ".pdf", load: () => makeDoc(v, true, 0, 0) })}>Preview</button></span></div>)}</details>}
   </>;
 }
 

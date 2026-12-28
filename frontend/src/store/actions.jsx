@@ -461,7 +461,6 @@ export function newDeck(pre) {
   </>, (d) => {
     const j = db.jobs[+d.job];
     db.decks.push({ job: +d.job, title: d.title, client: j.name.replace("Sample: ", ""), place: j.place, designer: "", brief: j.lead?.need || "", materials: "Plywood: BWP IS-710 or MR 303, as specified in the quotation\nLaminate and finish: as approved from samples", floor: [], rooms: [], price: true, date: today() });
-    ui.deckPages = null;
     go("/designs/" + (db.decks.length - 1));
   });
 }
