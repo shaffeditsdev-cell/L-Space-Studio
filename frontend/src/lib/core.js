@@ -220,6 +220,22 @@ export const gstOK = (g) => {
  * There is one invoice: it starts from one quotation (inv.src, empty for the main one), and others are added as sections marked "from". */
 export const quotesOf = (j) => [...(j.q ? [{ q: j.q, x: "" }] : []), ...(j.more || []).map((q) => ({ q, x: q.id }))];
 export const quoteTag = (j, x) => (x ? (j.more || []).find((q) => q.id == x)?.st || "Draft" : tagOf(j));
+/** Quotations of the same work saved one per price option (one High, one Mid, one Low) belong together and show as one.
+ *  Not joined: a different name, an option already taken, nothing in it yet, or two that are both approved or invoiced (extra work).
+ *  Returns [{ l: [{ q, x, st }], slots: { High: { q, x, st } … } }]. Nothing saved is changed. */
+export function quoteGroups(j) {
+  const out = [], name = (q) => String(q.title || titleOf(j)).trim().toLowerCase(), won = (r) => r.st == "Approved" || inInvoice(j, r.x);
+  for (const { q, x } of quotesOf(j)) {
+    const r = { q, x, st: quoteTag(j, x) }, mine = TIERS.filter((t) => hasWork(q, t));
+    let g = mine.length && out.find((o) => Object.keys(o.slots).length && name(o.l[0].q) == name(q) && !mine.some((t) => o.slots[t]) && !(won(r) && o.l.some(won)));
+    if (!g) out.push((g = { l: [], slots: {} }));
+    g.l.push(r); mine.forEach((t) => { g.slots[t] = r; });
+  }
+  return out;
+}
+export const groupOf = (j, x) => quoteGroups(j).find((g) => g.l.some((r) => r.x == x));
+/** The approved or invoiced quotation that x is another price option of, if any. */
+export const rivalOf = (j, x) => groupOf(j, x)?.l.find((r) => r.x != x && (r.st == "Approved" || inInvoice(j, r.x)));
 /** Is this quotation already in the invoice? */
 export const inInvoice = (j, x) => !!j.inv && ((j.inv.src || "") == x || j.inv.sections.some((s) => s.from == (x || "main")));
 export const invoiceFrom = (i, x = "") => {
