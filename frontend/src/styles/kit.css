@@ -191,3 +191,20 @@ html:root[data-mode="dark"]:has(#cl){--wash:#000000;--g:#1e2424;--g2:#1e2424;--s
 #nav button:focus-visible{outline:2px solid #ee3482;outline-offset:-4px;border-radius:12px}
 .ov-main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}#toast{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
 }
+
+/* Billing > Quotations: a card per project, High, Mid and Low inside */
+.qp{margin-bottom:16px}
+.qp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px}
+.qp-head>div{min-width:0;overflow-wrap:anywhere}
+.qp-head small{display:block}
+.qp-head>small{flex:none}
+.qp-tier{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;align-items:start;border-top:1px solid color-mix(in srgb,currentColor 16%,transparent);padding:6px 0}
+.qp-t{padding-top:10px}
+.qp-none{display:block;padding:10px 12px}
+.qp .qp-row{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:44px;padding:8px 12px;border:0;border-radius:12px;box-shadow:none;color:inherit;text-align:left}
+.qp .qp-row+.qp-row{margin-top:6px}
+.qp-row>span:first-child{min-width:0;overflow-wrap:anywhere}
+.qp-row small{display:block}
+.qp-row .tag{flex:none}
+.qp-do{margin:8px 0 0;justify-content:flex-end;gap:8px}
+.qp-do>small{margin-right:auto}
