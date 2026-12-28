@@ -6,7 +6,7 @@
 import { jsonFile } from "./jsonFile.js";
 import { getState } from "./studio.js";
 import { allUsers } from "./users.js";
-import { r2, calc, paid, creditOf, planRows, overall, tierWork, tierNo, hasWork, okDoc, tierTerms, TIERS } from "./quoteMath.js";
+import { r2, calc, paid, creditOf, planRows, overall, hasWork, okDoc, tierDoc, TIERS } from "./quoteMath.js";
 
 const store = jsonFile("copies.json", () => ({ made: false, jobs: {} }));
 export const KINDS = ["quotation", "invoice", "schedule"];
@@ -24,10 +24,11 @@ const work = (sections) => (sections || []).map((s) => ({ name: s.name, items: (
 
 /** The fields the client may have, taken from the live project. null: there is nothing to share yet. */
 export const makeCopy = {
-  quotation(j, q = j.q, ok = j.stage >= 4) {
-    if (!q) return null;
-    const cur = q.tier || "High", opts = TIERS.filter((t) => t === cur || hasWork(q, t));
-    return { ...pick(q, [...DOC, "split", "opt"]), title: q.title || jobTitle(j), status: ok ? "Approved" : "Sent", tier: cur, okTier: q.okTier || (ok ? okDoc(q).tier || cur : ""), opts: Object.fromEntries(opts.map((t) => [t, { no: tierNo(q, t), sections: work(tierWork(q, t)), ...(tierTerms(q, t) !== q.terms && { terms: tierTerms(q, t) }) }])) };
+  /** One price option (High, Mid or Low) of a quotation. The other options are never part of it. */
+  quotation(j, q, ok, t) {
+    if (!q || !TIERS.includes(t) || !hasWork(q, t)) return null;
+    const d = tierDoc(q, t), won = q.okTier || okDoc(q).tier || "High";
+    return { ...pick(d, [...DOC, "split", "opt"]), title: q.title || jobTitle(j), status: ok && t === won ? "Approved" : "Sent", tier: t, sections: work(d.sections) };
   },
   invoice(j) {
     const v = j.inv; if (!v) return null;
@@ -43,7 +44,24 @@ export const makeCopy = {
   },
 };
 
-const build = (j, kind) => { if (KINDS.includes(kind)) return makeCopy[kind](j); const q = extra(j, kind); return q ? makeCopy.quotation(j, q, q.st === "Approved") : null; };
+const isQuo = (kind) => kind.split(":")[0] === "quotation";
+const quoOf = (j, kind) => (kind === "quotation" ? j.q : extra(j, kind)) || null;
+const build = (j, kind, t) => (isQuo(kind) ? makeCopy.quotation(j, quoOf(j, kind), kind === "quotation" ? j.stage >= 4 : quoOf(j, kind)?.st === "Approved", t) : makeCopy[kind](j));
+
+/* A shared quotation holds one complete piece per shared option in data.opts, each with its own date and version.
+ * Older copies kept the common fields once, outside opts: pieces() reads both. */
+function pieces(c) {
+  if (!c) return {};
+  const { opts = {}, okTier, ...d } = c.data, out = {};
+  for (const t of TIERS) if (opts[t]) { const { on = c.on, ver = c.ver, total, ...o } = opts[t]; out[t] = { on, ver, data: { ...d, status: d.status === "Approved" && (okTier || t) === t ? "Approved" : "Sent", ...o, tier: t } }; }
+  return out;
+}
+/** Everything outside opts comes from an option that is shared, so nothing of the others gets out. */
+function joinPieces(ps) {
+  const l = TIERS.filter((t) => ps[t]); if (!l.length) return null;
+  const won = l.find((t) => ps[t].data.status === "Approved"), { sections, ...top } = ps[won || l[0]].data;
+  return { on: l.map((t) => ps[t].on).sort().pop(), ver: Math.max(...l.map((t) => ps[t].ver)), data: { ...top, okTier: won || "", opts: Object.fromEntries(l.map((t) => [t, { ...ps[t].data, on: ps[t].on, ver: ps[t].ver }])) } };
+}
 
 /** First run after this was added: whatever clients could already see becomes their first copy, so nothing disappears. */
 function all() {
@@ -62,19 +80,23 @@ function all() {
   return store.get();
 }
 
-export function shareCopy(jobId, kind) {
-  const j = live(jobId), data = j && isKind(kind) ? build(j, kind) : null;
+/** t: the price option of a quotation. Only that one is shared; options shared before stay as they were. */
+export function shareCopy(jobId, kind, t) {
+  const j = live(jobId); if (!j || !isKind(kind)) return null;
+  if (isQuo(kind) && !t) t = quoOf(j, kind)?.tier || "High";
+  const data = build(j, kind, t);
   if (!data) return null;
   const s = store.get(), rec = s.jobs[jobId] || {}, ver = { ...(rec.ver || {}) };
   ver[kind] = (ver[kind] || 0) + 1;
-  const copy = JSON.parse(JSON.stringify({ on: day(), ver: ver[kind], data }));
+  const one = { on: day(), ver: ver[kind], data }, copy = JSON.parse(JSON.stringify(isQuo(kind) ? joinPieces({ ...pieces(rec[kind]), [t]: one }) : one));
   store.set({ ...s, jobs: { ...s.jobs, [jobId]: { ...rec, title: jobTitle(j), place: j.place || "", ver, [kind]: copy } } });
   return copy;
 }
-export function stopCopy(jobId, kind) {
+export function stopCopy(jobId, kind, t) {
   const s = all(), rec = s.jobs[jobId];
   if (!isKind(kind) || !rec?.[kind]) return false;
-  const next = { ...rec }; delete next[kind];
+  const next = { ...rec }, ps = isQuo(kind) && t ? pieces(rec[kind]) : {}; delete ps[t]; // the options left keep the copy they had
+  const left = joinPieces(ps); if (left) next[kind] = left; else delete next[kind];
   store.set({ ...s, jobs: { ...s.jobs, [jobId]: next } });
   return true;
 }
@@ -89,14 +111,19 @@ export function copyStates(jobId) {
   const j = live(jobId), rec = copiesOf(jobId), out = {};
   const more = (Array.isArray(j?.more) ? j.more : []).map((q) => "quotation:" + q.id);
   for (const k of new Set([...KINDS, ...more, ...Object.keys(rec).filter((x) => MORE.test(x))])) {
-    const now = j && build(j, k), c = rec[k];
-    out[k] = c ? { state: !now ? "gone" : same(c.data, now) ? "shared" : "changed", on: c.on, ver: c.ver, title: c.data.title || "", no: c.data.no || "" } : { state: now ? "off" : "none" };
+    const c = rec[k], stateOf = (now, x) => (x ? { state: !now ? "gone" : same(x.data, now) ? "shared" : "changed", on: x.on, ver: x.ver, title: x.data.title || "", no: x.data.no || "" } : { state: now ? "off" : "none" });
+    if (!isQuo(k)) { out[k] = stateOf(j && build(j, k), c); continue; }
+    const ps = pieces(c), opts = Object.fromEntries(TIERS.map((t) => [t, stateOf(j && build(j, k, t), ps[t])]).filter(([, s]) => s.state !== "none")), l = Object.values(opts);
+    out[k] = { ...(["changed", "gone", "shared", "off"].map((n) => l.find((s) => s.state === n)).find(Boolean) || { state: "none" }), opts };
   }
   return out;
 }
 
 /* ---------- what is sent to the client, with every total worked out here ---------- */
-export const quotationView = (c) => ({ on: c.on, ver: c.ver, ...c.data, opts: Object.fromEntries(Object.entries(c.data.opts).map(([t, o]) => [t, { ...o, total: calc({ ...c.data, sections: o.sections }).t }])) });
+export function quotationView(c) {
+  const { on, ver, data } = joinPieces(pieces(c));
+  return { on, ver, ...data, opts: Object.fromEntries(Object.entries(data.opts).map(([t, o]) => [t, { ...o, total: calc(o).t }])) };
+}
 /** full: with items and PDF. Otherwise only the payment figures (the "Payment information" switch without "Invoice"). */
 export function invoiceView(c, full) {
   const d = c.data, total = calc(d).t, due = r2(total - (d.less || 0)), got = r2(d.received), left = r2(Math.max(0, due - got));
