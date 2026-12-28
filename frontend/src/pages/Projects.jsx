@@ -83,7 +83,7 @@ export function ProjectForm() {
   const first = j ? names.find((n) => same(n, clientName(j))) : names.find((n) => same(n, sp.get("client") || "")) || (names.length ? names[0] : "+");
   const [who, setWho] = useState(first), [logo, setLogo] = useState(j?.logo || ""), [err, setErr] = useState("");
   if (id != null && (!j || !isProject(j))) return <Navigate to="/projects" replace />;
-  const back = () => go(j ? "/projects/" + i : "/projects"), agreed = j ? totals(j).t : 0, fromQuote = j?.q ? calc(okDoc(j.q)).t : 0;
+  const back = () => go(j ? "/projects/" + i : "/projects"), agreed = j ? totals(j).t : 0, fromQuote = j?.q ? calc(okDoc(j.q)).t : 0, plain = j ? totals({ ...j, setValue: 0 }).t : 0;
   const save = (e) => {
     e.preventDefault();
     const d = Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, String(v).trim()])), name = who == "+" ? d.cname : who;
@@ -95,7 +95,10 @@ export function ProjectForm() {
     if (!j || !same(clientName(j), name)) { p.name = name; p.clientId = db.clients.find((c) => same(c.name, name))?.id; if (!p.clientId) delete p.clientId; p.phone = d.cphone || jobs.find((x) => same(x.name, name) && x.phone)?.phone || db.clients.find((c) => same(c.name, name))?.phone || ""; }
     Object.assign(p, { title: d.title, place: d.place, type: d.type, phase: +d.phase, logo, start: d.start });
     if (d.hand != handover(p)) p.hand = d.hand;
-    if ("agreed" in d) { const v = r2(Math.max(0, +d.agreed || 0)), base = totals({ ...p, setValue: 0 }).t, was = agreed; if (v != was) { freeze(i); if (!v || v == base) delete p.setValue; else p.setValue = v; log("Changed", "project value to " + rs(totals(p).t), { p: titleOf(p), x: "It was " + rs(was) }); } }
+    if ("agreed" in d) { const v = r2(Math.max(0, +d.agreed || 0)), base = totals({ ...p, setValue: 0 }).t, was = agreed; 
+      // An empty box takes the value off the project (noValue). Money to collect still follows the quotation, so payments keep adding up.
+      if (!v) { if (!p.noValue) { freeze(i); delete p.setValue; p.noValue = true; log("Removed", "project value", { p: titleOf(p), x: "It was " + rs(was) }); } }
+      else if (v != was || p.noValue) { freeze(i); const gone = p.noValue; delete p.noValue; if (v == base) delete p.setValue; else p.setValue = v; log("Changed", "project value to " + rs(totals(p).t), { p: titleOf(p), x: gone ? "It had been removed" : "It was " + rs(was) }); } }
     if ("phone1" in d && same(clientName(p), was0)) p.phone = d.phone1;
     if ("value" in d) p.value = Math.max(0, +d.value || 0);
     if (j) { commit(); toast("Project saved"); back(); } else { const at = jobs.push(p) - 1; commit(); toast("Project added"); go("/projects/" + at); }
@@ -118,7 +121,8 @@ export function ProjectForm() {
       <label>Project name<input name="title" autoComplete="off" defaultValue={j ? titleOf(j) : ""} /></label>
       <label>Type of work<input name="type" autoComplete="off" placeholder="Home interior" defaultValue={j ? typeOf(j) : ""} /></label>
       <label>Site location<input name="place" autoComplete="off" defaultValue={j?.place || ""} /></label>
-      {agreed > 0 && j.inv ? <><label>Project value (₹)<input value={rs(agreed - creditOf(j))} disabled readOnly /><small>Taken from the invoice, so both always match.</small></label><p><button type="button" onClick={() => openI(i, true)}>Edit the invoice to change it</button></p></> : agreed > 0 ? <label>Project value (₹)<input name="agreed" type="number" min="0" step="any" inputMode="decimal" defaultValue={agreed} /><small>{fromQuote > 0 ? (j.setValue ? `You typed this value. The quotation says ${rs(fromQuote)}. Clear the box to use it again.` : `Taken from the ${j.stage >= 4 ? "approved " : ""}quotation. You can type another value.`) : "Taken from the work schedule. You can type another value."} When you make the invoice, its total is used.</small></label> : <label>Project value (₹)<input name="value" type="number" min="0" step="any" inputMode="decimal" defaultValue={j?.value || ""} /></label>}
+      {agreed > 0 && j.inv ? <><label>Project value (₹)<input value={rs(agreed - creditOf(j))} disabled readOnly /><small>Taken from the invoice, so both always match.</small></label><p><button type="button" onClick={() => openI(i, true)}>Edit the invoice to change it</button></p></> : agreed > 0 ? <label>Project value (₹)<input name="agreed" type="number" min="0" step="any" inputMode="decimal" defaultValue={j.noValue ? "" : agreed} /><small>{j.noValue ? `Removed from the project page. Money to collect still follows the ${fromQuote > 0 ? "quotation" : "work schedule"}, ${rs(plain)}.` : fromQuote > 0 ? (j.setValue ? `You typed this value. The quotation says ${rs(fromQuote)}.` : `Taken from the ${j.stage >= 4 ? "approved " : ""}quotation. You can type another value, or clear the box to remove it.`) : "Taken from the work schedule. You can type another value, or clear the box to remove it."} When you make the invoice, its total is used.</small></label> : <label>Project value (₹)<input name="value" type="number" min="0" step="any" inputMode="decimal" defaultValue={j?.value || ""} /></label>}
+      {agreed > 0 && !j.inv && (j.noValue || j.setValue) && <p><button type="button" onClick={(e) => { e.currentTarget.form.elements.agreed.value = plain; }}>Use {rs(plain)} from the {fromQuote > 0 ? "quotation" : "work schedule"}</button></p>}
       <DateFld label="Start date" name="start" value={j?.start || j?.sch?.start || ""} />
       <DateFld label="Handover date" name="hand" value={j ? handover(j) : ""} />
       <label>Current stage<select name="phase" defaultValue={j ? phaseOf(j) : 0}>{PHASES.map((n, k) => <option key={n} value={k}>{n}</option>)}</select></label>
@@ -285,7 +289,7 @@ export function ProjectDetail() {
   if (!isProject(j)) return <Navigate to={"/leads/" + i} replace />;
   const want = p.get("tab");
   if (want == "Bills" || want == "Scan") return <Navigate to={`/projects/${i}/scan`} replace />; // older links
-  const tab = PANEL[want] ? want : "Designs", Tab = PANEL[tab], c = clientOf(j), value = totals(j).t ? rs(r2(totals(j).t - creditOf(j))) + " agreed" : j.value ? rs(j.value) : "";
+  const tab = PANEL[want] ? want : "Designs", Tab = PANEL[tab], c = clientOf(j), value = j.noValue && !j.inv ? "" : totals(j).t ? rs(r2(totals(j).t - creditOf(j))) + " agreed" : j.value ? rs(j.value) : "";
   const pick = (k) => { if (k == "Scan") go(`/projects/${i}/scan`); else if (k == "Schedule" && j.sch) { ui.sday = ui.schOpt = null; go(`/schedule/${i}?p=1`); } else setP(k == "Designs" ? {} : { tab: k }, { replace: true }); };
   const facts = [["Client phone", j.phone || c?.phone], ["Client email", c?.email], ["Type", typeOf(j)], ["Location", j.place], ["Project value", value], ["Handover", day(handover(j))]];
   return <>
