@@ -1,6 +1,6 @@
 // Quotation / invoice PDF, ported line for line from the original makeDoc().
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { ADDRESS, optOf, calc, sumRows, m, r2, dmy, words, termBlocks, splitOf, splitNote, points, HSN } from "./core.js";
+import { siteOf, contactText, ADDRESS, optOf, calc, sumRows, m, r2, dmy, words, termBlocks, splitOf, splitNote, points, HSN } from "./core.js";
 import { getLogoBytes } from "./fx.js";
 
 // Pages are filled to the bottom: a long item continues on the next page instead of moving there whole,
@@ -24,7 +24,7 @@ page();P.drawImage(img,{x:L-4,y:724,width:80,height:80*img.height/img.width});
 const opt=inv?"":optOf(q),TT=q.void?"Cancelled invoice":inv?(q.noTax?"Invoice":"Tax invoice"):"Estimated quote";text(TT,L,684,{z:34,b:1,c:rgb(0,0,0)});text(".",L+B.widthOfTextAtSize(TT,34),684,{z:34,b:1,c:pink});
 [[inv?"Invoice no":"Quote no",q.no+(q.rev?" R"+q.rev:"")],["Date",dmy(q.date)],[inv?"Due date":"Valid till",dmy(q.expiry)],["Place of supply",q.state=="33"?"Tamil Nadu (33)":"Outside Tamil Nadu"],...(opt?[["Options",opt]]:[])].forEach(([a,b],i)=>{const x=(opt?[L,204,284,364,495]:[L,225,320,415])[i];label(a,x,655);wrap(b,(opt?[146,72,72,123,52]:[165,85,85,130])[i],9.5,B).slice(0,2).forEach((l,k)=>text(l,x,641-k*11,{z:9.5,b:1}))});
 rule(620);y=600;label(inv?"Billed to":"Prepared for",L,y);y-=16;
-y-=10;para(q.client,{b:1,z:24,lh:28});para(q.addr+(q.gstin&&!q.hideGstin?"\nGSTIN "+q.gstin:""),{z:12,lh:16,c:mute});y-=14;para(q.subject,{z:10,lh:14});y-=12;
+y-=10;para(q.client,{b:1,z:24,lh:28});{const S=siteOf(q),ad=[S.addr,q.gstin&&!q.hideGstin?"GSTIN "+q.gstin:""].filter(Boolean).join("\n"),ct=contactText(q);if(S.name){y+=3;para(S.name,{b:1,z:17,lh:21});y+=2}if(ad)para(ad,{z:12,lh:16,c:mute});if(ct)para(ct,{z:10.5,lh:15,b:1})}y-=14;para(q.subject,{z:10,lh:14});y-=12;
 let n=0;
 for(const s of q.sections.filter(s=>s.items.length)){need(100);box(L,y-14,R-L,24,blush);box(L,y-14,3,24,pink);text(s.name,L+12,y-6,{b:1,z:10});text(m(s.items.reduce((a,x)=>a+r2(x.qty*x.rate),0)),R-10,y-6,{b:1,z:10,right:1});y-=31;
 for(const x of s.items){const title=wrap(x.title+(q.showHsn?" (HSN/SAC "+(x.hsn||HSN)+")":""),270,10,B),pts=points(x.desc).flatMap(p=>wrap(p.t,p.n==null?270:252,8,p.n==null?B:F).map((l,i)=>[l,i,p.n]));need(title.length*13+(pts.length<4?pts.length:2)*11+5);

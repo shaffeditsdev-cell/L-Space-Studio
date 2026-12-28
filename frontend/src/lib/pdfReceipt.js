@@ -1,7 +1,7 @@
 // Payment receipt (one payment) and payment statement (all payments of a project) as PDF,
 // in the same look as the quotation/invoice PDF (lib/pdfQuote.js).
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { ADDRESS, totals, m, r2, dmy, words, payments, okDoc, creditOf } from "./core.js";
+import { addrText, ADDRESS, totals, m, r2, dmy, words, payments, okDoc, creditOf } from "./core.js";
 import { getLogoBytes } from "./fx.js";
 import ubuntuUrl from "../assets/fonts/Ubuntu-Regular.ttf?url";
 import ubuntuBoldUrl from "../assets/fonts/Ubuntu-Bold.ttf?url";
@@ -29,7 +29,7 @@ async function setup() {
   o.client = (q, yTop) => {
     o.label("Received from", L, yTop); let y = yTop - 16;
     o.text(q.client, L, y, { b: 1, z: 12 }); y -= 15;
-    for (const l of o.wrap(q.addr + (q.gstin && !q.hideGstin ? "\nGSTIN " + q.gstin : ""), 290, 9)) { o.text(l, L, y, { c: c.mute }); y -= 12; }
+    for (const l of o.wrap(addrText(q) + (q.gstin && !q.hideGstin ? "\nGSTIN " + q.gstin : ""), 290, 9)) { o.text(l, L, y, { c: c.mute }); y -= 12; }
     return y;
   };
   return o;
@@ -97,7 +97,7 @@ export async function makeStatement(j) {
   P.drawImage(img, { x: 46, y: H - 56 - Math.min(180, lh), width: lw, height: Math.min(180, lh) });
   [["LSPACE", 1], [ADDRESS], ["India"], ["+91 7550221993"], ["enquiries.lspace@gmail.com"], ["www.lspace.in"], ...(q.hideGstin ? [] : [["GSTIN 33AAJFL6780H1Z2"]])].forEach(([t, b], i) => text(t, 561, 110 + i * 13.6, { z: 10, b, right: 1 }));
   let y = 243; text("To", 46, y, { b: 1 }); y += 13.5; text(q.client || j.name || "", 46, y, { b: 1 }); y += 13.5;
-  for (const l of [...(j.phone ? [j.phone] : []), ...wrap(q.addr || j.place || "", 220), ...(q.gstin && !q.hideGstin ? ["GSTIN " + q.gstin] : [])]) { text(l, 46, y); y += 13.5; }
+  for (const l of [...(j.phone ? [j.phone] : []), ...wrap(addrText(q) || j.place || "", 220), ...(q.gstin && !q.hideGstin ? ["GSTIN " + q.gstin] : [])]) { text(l, 46, y); y += 13.5; }
   text("Statement of Accounts", 561, 271, { z: 16, b: 1, c: black, right: 1 });
   rect(384, 288.9, 560.6, 289.7, black); text(dmy(start) + " To " + dmy(end), 561, 295, { right: 1 }); rect(384, 306.9, 560.6, 307.7, black);
   rect(357.2, 322.3, 560.6, 342.2, sumBg); rect(357.2, 341.8, 560.6, 342.6, hair); text("Account Summary", 362, 328, { b: 1 });

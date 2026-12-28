@@ -6,7 +6,7 @@
 import { jsonFile } from "./jsonFile.js";
 import { getState } from "./studio.js";
 import { allUsers } from "./users.js";
-import { r2, calc, paid, creditOf, planRows, overall, tierWork, tierNo, hasWork, okDoc, TIERS } from "./quoteMath.js";
+import { r2, calc, paid, creditOf, planRows, overall, tierWork, tierNo, hasWork, okDoc, tierTerms, TIERS } from "./quoteMath.js";
 
 const store = jsonFile("copies.json", () => ({ made: false, jobs: {} }));
 export const KINDS = ["quotation", "invoice", "schedule"];
@@ -19,7 +19,7 @@ const day = () => new Date().toLocaleDateString("en-CA");
 const live = (id) => getState().data?.jobs?.find((j) => j && j.id === id) || null;
 const jobTitle = (j) => j.title || j.q?.title || j.place || "Your project";
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] != null).map((k) => [k, o[k]]));
-const DOC = ["no", "rev", "date", "expiry", "state", "client", "addr", "gstin", "subject", "discType", "disc", "fee", "notes", "terms", "noTax", "hideGstin", "showHsn"];
+const DOC = ["no", "rev", "date", "expiry", "state", "client", "site", "addr", "phone", "email", "gstin", "subject", "discType", "disc", "fee", "notes", "terms", "noTax", "hideGstin", "showHsn"];
 const work = (sections) => (sections || []).map((s) => ({ name: s.name, items: (s.items || []).map((x) => ({ title: x.title, desc: x.desc || "", unit: x.unit, qty: x.qty, rate: x.rate, gst: x.gst, hsn: x.hsn || "" })) }));
 
 /** The fields the client may have, taken from the live project. null: there is nothing to share yet. */
@@ -27,7 +27,7 @@ export const makeCopy = {
   quotation(j, q = j.q, ok = j.stage >= 4) {
     if (!q) return null;
     const cur = q.tier || "High", opts = TIERS.filter((t) => t === cur || hasWork(q, t));
-    return { ...pick(q, [...DOC, "split", "opt"]), title: q.title || jobTitle(j), status: ok ? "Approved" : "Sent", tier: cur, okTier: q.okTier || (ok ? okDoc(q).tier || cur : ""), opts: Object.fromEntries(opts.map((t) => [t, { no: tierNo(q, t), sections: work(tierWork(q, t)) }])) };
+    return { ...pick(q, [...DOC, "split", "opt"]), title: q.title || jobTitle(j), status: ok ? "Approved" : "Sent", tier: cur, okTier: q.okTier || (ok ? okDoc(q).tier || cur : ""), opts: Object.fromEntries(opts.map((t) => [t, { no: tierNo(q, t), sections: work(tierWork(q, t)), ...(tierTerms(q, t) !== q.terms && { terms: tierTerms(q, t) }) }])) };
   },
   invoice(j) {
     const v = j.inv; if (!v) return null;

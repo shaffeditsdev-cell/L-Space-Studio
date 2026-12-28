@@ -253,6 +253,28 @@ export function stageBack(i) {
   } };
   return null;
 }
+/** The client changed their mind: another option of an approved quotation becomes the approved one. An invoice already made is not touched. */
+export function changeOk(i, x, t) {
+  const j = db.jobs[i], q = quoteAt(j, x), was = okDoc(q).tier || "High", a = calc(okDoc(q)).t, b = calc(tierDoc(q, t)).t;
+  if (t == was || !hasWork(q, t)) return;
+  ask({ title: `Change the approved option to ${t}?`, yes: `Yes, ${t} is approved`,
+    text: [`${was} was ${rs(a)}. ${t} is ${rs(b)}.`, ...(inInvoice(j, x) ? ["The invoice stays as it is. To change it too, open the invoice and press Reload items from quotation."] : !x ? ["The project value and the amount to collect follow the new option."] : []), "If the client can see this quotation, press Share update afterwards."],
+    onYes: () => {
+      if (!x) freeze(i);
+      const back = moneySnap(j), raw = q.okTier, typed = j.setValue;
+      q.okTier = t;
+      if (!x && !j.inv) { delete j.setValue; if (j.stage < 7) { stepBack(j); advance(j); } }
+      const un = log("Changed", "approved option of " + q.no, { p: titleOf(j), x: `${was} to ${t}, ${rs(b)}` });
+      commit(); offerUndo(`${t} is approved now`, () => { back(); if (raw) q.okTier = raw; else delete q.okTier; if (typed) j.setValue = typed; un(); });
+    } });
+}
+/** Takes the tick away again: a further quotation goes back to Sent, the main one one step back (see stageBack). */
+export function unapprove(i, x) {
+  const j = db.jobs[i], q = quoteAt(j, x);
+  if (!x) { const b = stageBack(i); if (b?.label == "Undo approval") b.run(); else toast("Money is recorded on this project, so it stays approved. Take the payments back first."); return; }
+  if (inInvoice(j, x)) { toast("This quotation is in the invoice, so it stays approved."); return; }
+  const ok = q.okTier; q.st = "Sent"; delete q.okTier; commit(); offerUndo("Approval removed", () => { q.st = "Approved"; if (ok) q.okTier = ok; });
+}
 /** After money is taken back: the project's stage goes back to what the received total still covers. */
 function stepBack(j) {
   const t = totals(j).t, s = jobSplit(j), n = s.length, got = paid(j), covers = (x) => got >= (t * s.slice(0, x).reduce((a, b) => a + b, 0)) / 100 - 0.5;

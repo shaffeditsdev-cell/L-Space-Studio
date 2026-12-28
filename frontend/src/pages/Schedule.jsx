@@ -50,9 +50,9 @@ function PhaseCard({ s, j, job, sj }) {
   if (!l.length) return null;
   /** Undo for a change to the phases: their dates and shares, the payment split and the phase each payment is for. */
   const undoable = (text) => {
-    const keep = ["ph", "p2", "p3", "pay", "start", "end"], was = keep.map((k) => s[k]), docs = [job.inv, ...quotesOf(job).map((x) => x.q)].filter(Boolean).map((d) => [d, d.split, d.terms]), ph = (job.pay || []).map((p) => [p, p.ph]), fix = job.inv?.fix && [...job.inv.fix];
+    const keep = ["ph", "p2", "p3", "pay", "start", "end"], was = keep.map((k) => s[k]), docs = [job.inv, ...quotesOf(job).map((x) => x.q)].filter(Boolean).map((d) => [d, d.split, d.terms, d.altTerms]), ph = (job.pay || []).map((p) => [p, p.ph]), fix = job.inv?.fix && [...job.inv.fix];
     const put = (o, k, v) => { if (v === undefined) delete o[k]; else o[k] = v; };
-    return () => offerUndo(text, () => { keep.forEach((k, n) => put(s, k, was[n])); docs.forEach(([d, sp, t]) => { put(d, "split", sp); put(d, "terms", t); }); ph.forEach(([p, v]) => put(p, "ph", v)); if (job.inv) put(job.inv, "fix", fix); });
+    return () => offerUndo(text, () => { keep.forEach((k, n) => put(s, k, was[n])); docs.forEach(([d, sp, t, at]) => { put(d, "split", sp); put(d, "terms", t); put(d, "altTerms", at); }); ph.forEach(([p, v]) => put(p, "ph", v)); if (job.inv) put(job.inv, "fix", fix); });
   };
   const setPhase = (i, side, v) => {
     if (!v) return;

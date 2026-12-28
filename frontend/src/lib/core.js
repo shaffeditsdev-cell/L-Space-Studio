@@ -93,10 +93,12 @@ export function points(text) {
   });
 }
 
+const clientRec = (j) => (j.clientId && db.clients.find((c) => c.id === j.clientId)) || null;
 export function newQuote(i, demo) {
   const j = db.jobs[i];
   return {
     no: "LS-QT-DRAFT-" + (i + 1), rev: 0, date: today(), expiry: today(5), state: "33", client: j.name, addr: j.place, gstin: "",
+    phone: j.phone || clientRec(j)?.phone || "", email: clientRec(j)?.email || "", ...(j.title && j.title != j.place && (j.type || j.lead?.type) == "Commercial" ? { site: j.title } : {}),
     ...(j.title ? { title: j.title } : {}), subject: "Proposed estimated quote including all the scopes for " + (j.place || titleOf(j)),
     sections: demo ? [{ name: "Carpentry work", items: Object.keys(ITEMS).map((k, n) => item(k, [1, 172, 21, 90, 3, 120, 12][n])) }] : [{ name: "Carpentry work", items: [] }],
     discType: "%", disc: 0, fee: FEE_PCT, split: [...SPLIT], noTax: false, hideGstin: false, showHsn: false,
@@ -126,15 +128,17 @@ export function calc(q) {
   if (fee && !(FEE_GST in by)) { const h = r2((fee * FEE_GST) / 200); tax.push(...(q.state == "33" ? [["CGST " + FEE_GST / 2 + "%", h, fee], ["SGST " + FEE_GST / 2 + "%", h, fee]] : [["IGST " + FEE_GST + "%", r2((fee * FEE_GST) / 100), fee]])); }
   return { sub, fee, d, tax, t: r2(sub + fee - d + tax.reduce((a, x) => a + x[1], 0)) };
 }
-/** The project's value: its invoice or quotation, or else the value typed on its work schedule. */
-export function totals(j) { const d = j.inv || okDoc(j.q), T = d ? calc(d) : { t: 0 }; return T.t > 0 ? T : { ...T, t: +j.sch?.value || 0 }; }
+/** The project's value: its invoice, the value typed on Edit project (setValue), its quotation, or else the value typed on its work schedule. */
+export function totals(j) { const d = j.inv || okDoc(j.q), T = d ? calc(d) : { t: 0 }; return !j.inv && +j.setValue > 0 ? { ...T, t: +j.setValue } : T.t > 0 ? T : { ...T, t: +j.sch?.value || 0 }; }
 /* ---------- price options, payment plan (same code in frontend/src/lib/core.js and backend/lib/quoteMath.js) ---------- */
 export const TIERS = ["High", "Mid", "Low"];
 /** Work sections of one price option. The option on screen lives in q.sections, the others in q.alt. */
 export const tierWork = (q, t) => (t == (q.tier || "High") ? q.sections : (q.alt && q.alt[t]) || []) || [];
 export const tierNo = (q, t) => (t == (q.tier || "High") ? q.no : (q.nos && q.nos[t]) || q.no);
 export const hasWork = (q, t) => tierWork(q, t).some((s) => (s.items || []).some((x) => x.qty * x.rate > 0));
-export const tierDoc = (q, t) => ({ ...q, tier: t, no: tierNo(q, t), sections: tierWork(q, t) });
+/** Each price option has its own terms. The ones on screen live in q.terms, the others in q.altTerms (missing there: never changed, so still the same). */
+export const tierTerms = (q, t) => (t == (q.tier || "High") ? q.terms : q.altTerms?.[t] ?? q.terms);
+export const tierDoc = (q, t) => ({ ...q, tier: t, no: tierNo(q, t), sections: tierWork(q, t), terms: tierTerms(q, t) });
 /** The quotation as it counts: the option the client approved, whatever option is open on screen.
  *  With none approved, an empty option left open never hides the prices of the others. */
 export const okDoc = (q) => { if (!q) return q; const cur = q.tier || "High", t = q.okTier || (hasWork(q, cur) ? cur : TIERS.find((x) => hasWork(q, x)) || cur); return t != cur ? tierDoc(q, t) : q; };
@@ -159,10 +163,35 @@ export const optOf = (q) => (q && (q.opt || (q.tier && q.tier != "High") || TIER
  *  "Phase 1 - 50% | Phase 2 - 40% | …" lines are rebuilt for any number of parts, single mentions are updated. */
 export function setDocSplit(q, sp) {
   q.split = [...sp];
-  q.terms = String(q.terms || "")
+  const follow = (terms) => String(terms || "")
     .replace(/Phase\s*\d+\s*[-–]\s*\d+(?:\.\d+)?%(?:\s*\|\s*Phase\s*\d+\s*[-–]\s*\d+(?:\.\d+)?%)+/g, () => sp.map((p, n) => "Phase " + (n + 1) + " - " + p + "%").join(" | "))
     .replace(/(Phase\s*(\d+)\s*[-–]\s*)\d+(?:\.\d+)?%/g, (all, pre, n) => (sp[n - 1] != null ? pre + sp[n - 1] + "%" : all));
+  q.terms = follow(q.terms); // the split is the same for every option, so the terms of the others follow too
+  if (q.altTerms) q.altTerms = Object.fromEntries(Object.entries(q.altTerms).map(([t, v]) => [t, follow(v)]));
 }
+/** Changes the terms of the option on screen only: the other options keep the words they had. */
+export function setTerms(q, v) {
+  const cur = q.tier || "High", was = q.terms;
+  q.altTerms = Object.fromEntries(TIERS.filter((t) => t != cur).map((t) => [t, q.altTerms?.[t] ?? was]));
+  q.terms = v;
+}
+/** The clinic, shop or site name printed big under the client, and the address below it. Until one is typed (q.site),
+ *  the first line of an address of two lines or more counts as the name, unless it reads like a door number. */
+export function siteOf(q) {
+  if (q.site != null) return { name: q.site, addr: q.addr || "" };
+  const l = String(q.addr || "").split("\n").map((t) => t.trim()).filter(Boolean);
+  if (l.length < 2 || /^(\d|#|no\b|door\b|plot\b|flat\b|old\b|new\s*no\b)/i.test(l[0])) return { name: "", addr: q.addr || "" };
+  return { name: l[0].replace(/\s*,\s*$/, ""), addr: l.slice(1).join("\n") };
+}
+export const addrText = (q) => { const s = siteOf(q); return [s.name, s.addr].filter(Boolean).join("\n"); };
+export const contactText = (q) => [q.phone && "Phone " + q.phone, q.email].filter(Boolean).join("  ·  ");
+/** Moves item b of section a so that it stands before item k of section to (k = its length: at the end). Returns its new index. */
+export function moveItem(sections, a, b, to, k) {
+  const [x] = sections[a].items.splice(b, 1); if (!x) return -1;
+  const at = Math.min(sections[to].items.length, a == to && k > b ? k - 1 : k);
+  sections[to].items.splice(at, 0, x); return at;
+}
+export function moveSection(sections, a, to) { const [s] = sections.splice(a, 1); sections.splice(to, 0, s); }
 export const feeLabel = (q) => "Site Management & Handling Fee " + (+q.fee || 0) + "%";
 export const sumRows = (q, T) => [["Sub Total", m(T.sub)], ...(T.fee ? [[feeLabel(q), m(T.fee)]] : []), ...(T.d ? [["Discount", "-" + m(T.d)]] : []), ...(!q.noTax ? [["Taxable Value", m(r2(T.sub + T.fee - T.d))]] : []), ...T.tax.map((x) => [x[0] + " on " + m(x[2]), m(x[1])]), ["Grand Total", m(T.t)]];
 export const sectionTotal = (s) => s.items.reduce((v, x) => v + r2(x.qty * x.rate), 0);
@@ -196,7 +225,7 @@ export const inInvoice = (j, x) => !!j.inv && ((j.inv.src || "") == x || j.inv.s
 export const invoiceFrom = (i, x = "") => {
   const j = db.jobs[i];
   // A copy of the approved option only: the other price options, the payment phases in the terms and the quotation's own status stay behind.
-  const { tier, alt, nos, okTier, sentTier, id, st, opt, shown, ...q } = snap(okDoc(x ? j.more.find((k) => k.id == x) : j.q));
+  const { tier, alt, altTerms, nos, okTier, sentTier, id, st, opt, shown, ...q } = snap(okDoc(x ? j.more.find((k) => k.id == x) : j.q));
   return { ...q, ...(x && { src: x }), terms: noPhases(q.terms), subject: String(q.subject || "").replace(/proposed estimated quote/i, "Invoice"), no: "LS-INV-DRAFT-" + (i + 1), rev: 0, date: today(), expiry: today(7), notes: "Thank you for your business. Please quote the invoice number with your payment.", bank: "", received: paid(j) };
 };
 export function freeze(i) { const j = db.jobs[i]; if (j && j.stage >= 4 && j.got == null) j.got = paid(j); }
