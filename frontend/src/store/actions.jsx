@@ -6,7 +6,7 @@ import { toast, party } from "../lib/fx.js";
 import { openForm, confirmDelete, ask } from "../components/Sheet.jsx";
 import { offerUndo } from "../lib/undo.js";
 import { Inp, Opt, Assignee } from "../components/formFields.jsx";
-import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, totals, paid, r2, payments, jobSplit, splitName, rs, okDoc, rivalOf, creditOf, dueIn, gstOK, hasWork, tierDoc, titleOf, PAY_MODES, quotesOf, inInvoice, snap, setDocSplit } from "../lib/core.js";
+import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, totals, paid, r2, payments, jobSplit, splitName, rs, okDoc, rivalOf, quoteGroups, creditOf, dueIn, gstOK, hasWork, tierDoc, titleOf, PAY_MODES, quotesOf, inInvoice, snap, setDocSplit } from "../lib/core.js";
 import { lockd, lockMsg, log, syncPaid, newId, COSTS, yv, longDay, overPaid } from "../lib/biz.js";
 import { autoPlan, payPlan, phaseOf, schView, schSource, schOpt } from "../lib/schedule.js";
 
@@ -32,6 +32,22 @@ export function addQuote(i, from) {
   if (from != null) q.title = (q.title || titleOf(j)) + " copy";
   (j.more ||= []).push({ ...q, id, st: "Draft", no: freeNo(i), rev: 0, date: today(), expiry: today(5), history: [] });
   if (from != null) { commit(); toast("Duplicate created"); } else openQuote(i, id);
+}
+/** A new name for one card of quotations. xs: every quotation on that card, renamed together because the name is what holds its High, Mid and Low on one card. */
+export function renameQuote(i, xs) {
+  const id = db.jobs[i].id, at = () => db.jobs.find((j) => j.id == id), list = (j) => xs.map((x) => quoteAt(j, x)).filter(Boolean);
+  const cards = (j) => quoteGroups(j).map((g) => g.l.map((r) => r.x).join()).sort().join("|");
+  // The project may take its name from its main quotation: it keeps the one it has.
+  const put = (j, v) => { if (!j.title && xs.includes("")) j.title = titleOf(j); list(j).forEach((q) => { q.title = v; }); };
+  const j = at(), first = list(j)[0]; if (!first) return;
+  openForm("Rename quotation", <><Inp n="title" l="Quotation name" def={first.title || titleOf(j)} maxLength={120} autoComplete="off" />{xs.length > 1 && <p className="m">All the price options on this card get the new name.</p>}</>,
+    (d) => { const n = at(); if (!n) return; put(n, d.title.trim()); toast("Name changed"); },
+    (d) => {
+      const n = at(), v = d.title.trim(); if (!v) return "Type a name.";
+      if (!n || !list(n).length) return "This quotation was deleted.";
+      const test = JSON.parse(JSON.stringify(n)); put(test, v);
+      return cards(test) == cards(n) ? "" : "Another quotation on this project has that name, and the two would mix on one card. Type a different name.";
+    });
 }
 export function dropQuote(i, x, after) {
   const j = db.jobs[i];
