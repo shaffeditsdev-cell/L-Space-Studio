@@ -7,9 +7,9 @@ import { request } from "../lib/auth.js";
 import { go } from "../lib/nav.js";
 import { toast, party } from "../lib/fx.js";
 import { H2, Ico, Ring, In, DateFld } from "../components/ui.jsx";
-import { K, rs, r2, dmy, short, totals, paid, live, todo, pct, dueIn, today, info, sum, calc, okDoc, titleOf, creditOf, payments, invTag, TIERS, tierWork, hasWork, quotesOf, quoteTag, inInvoice, isProject, freeze } from "../lib/core.js";
+import { K, rs, r2, dmy, short, totals, paid, live, todo, pct, dueIn, today, info, sum, calc, okDoc, titleOf, creditOf, payments, invTag, TIERS, tierWork, hasWork, tierDoc, tierNo, quotesOf, quoteGroups, quoteTag, inInvoice, isProject, freeze } from "../lib/core.js";
 import { key, clientOf, clientName } from "../lib/clients.js";
-import { dropBill, newTask, newBill, openSch, deleteJob, newProject, newDeck, costForm, newRefund, openI, openQuote, addQuote, dropQuote, invoiceQuote, cancelInvoice, stageBack } from "../store/actions.jsx";
+import { dropBill, newTask, newBill, openSch, deleteJob, newProject, newDeck, costForm, newRefund, openI, openQuote, addQuote, dropQuote, invoiceQuote, changeOk, changeQuote, cancelInvoice, stageBack } from "../store/actions.jsx";
 import { COSTS, profit, count, handover, longDay, neg, yv, billDay, whyOut, countedBills, expText, nextPay, overPaid, log, newId } from "../lib/biz.js";
 import { ask, openSheet, closeSheet, DeleteButton } from "../components/Sheet.jsx";
 import { Breakup, openList } from "../components/kit.jsx";
@@ -173,27 +173,41 @@ const Sched = ({ i }) => <><p className="m">No schedule yet.</p><button classNam
 
 /* ---------- Billing ---------- */
 const pill = (t) => <span className={"tag " + (t == "Approved" || t == "Paid" ? "Approved" : t == "Sent" || t == "Part paid" ? "Sent" : "")}>{t}</span>;
+/** One quotation with its High, Mid and Low, also when the three are saved as separate quotations. Every button is about the option on show. */
+function QuoteCard({ j, i, g, first, look }) {
+  const [sel, setSel] = useState(null);
+  useEffect(() => setSel(null), [look]);
+  const won = g.l.find((r) => r.st == "Approved"), okT = won ? okDoc(won.q).tier || "High" : "", lead = first || won || g.l[0];
+  const start = lead == won ? okT : g.slots[lead.q.tier || "High"] == lead ? lead.q.tier || "High" : okDoc(lead.q).tier || "High";
+  const cur = sel && (g.slots[sel.k] || !sel.had) ? sel.k : start, r = g.slots[cur], own = r || lead, d = tierDoc(own.q, cur);
+  const show = (k) => { const o = g.slots[k]; setSel({ k, had: !!o }); if (o && (o.q.tier || "High") != k) { showTier(j, o.q, o.x, k); commit(); } };
+  const open = () => { if ((own.q.tier || "High") != cur) showTier(j, own.q, own.x, cur); openQuote(i, own.x); };
+  const many = g.l.length > 1, billed = g.l.some((o) => inInvoice(j, o.x)), swap = won && r && cur != okT && !j.inv && (r == won || !won.x);
+  const tag = won && cur != okT && r == won ? "Not chosen" : own.st;
+  return <div className="pj-bill">
+    <div className="pj-ends"><b>{own.q.title || titleOf(j)}</b>{pill(tag)}</div>
+    <div className="pj-seg in" role="group" aria-label="Price options">{TIERS.map((k) => <button key={k} aria-pressed={k == cur} onClick={() => show(k)}>{k}{okT == k ? " ✓" : ""}</button>)}</div>
+    <button className="pj-opn" onClick={open}>{r ? <span><b>{rs(calc(d).t)}</b><small>{d.no}{r.q.rev ? " R" + r.q.rev : ""} · {cur} · {dmy(r.q.date)}</small></span> : <span><b>{cur} is empty</b><small>Open it to add work and prices</small></span>}<span>Open →</span></button>
+    {r && <div className="pj-do">{swap ? <button onClick={() => (r == won ? changeOk(i, r.x, cur) : changeQuote(i, r.x))}>✓ Make {cur} the approved option</button> : <button onClick={() => (billed ? openI(i, true) : invoiceQuote(i, r.x))}>{billed ? "View invoice" : j.inv ? "Add to invoice" : "Convert to invoice"}</button>}<button onClick={() => addQuote(i, r.x)}>Create a duplicate</button><DeleteButton small onClick={() => dropQuote(i, r.x)}>{many ? "Delete " + TIERS.filter((k) => g.slots[k] == r).join(", ") : "Delete"}</DeleteButton></div>}
+    {!r && !Object.keys(g.slots).length && <div className="pj-do"><DeleteButton small onClick={() => dropQuote(i, own.x)}>Delete</DeleteButton></div>}
+  </div>;
+}
 function Billing({ j, i }) {
   const [t, setT] = useState("Quotations"), [f, setF] = useState("All"), [s, setS] = useState("");
   const hit = (...a) => a.join(" ").toLowerCase().includes(s.trim().toLowerCase()), titles = (q) => TIERS.flatMap((k) => tierWork(q, k)).flatMap((x) => x.items || []).map((x) => x.title);
-  const quotes = quotesOf(j).map(({ q, x }) => ({ q, x, st: quoteTag(j, x), key: x || "main" }));
+  const quotes = quoteGroups(j).map((g) => ({ ...g, key: g.l[0].x || "main" }));
   const invs = [...(j.inv ? [{ q: j.inv, st: invTag(j), key: "inv", live: true }] : []), ...(j.voids || []).map((v, k) => ({ q: v, st: "Cancelled", key: "v" + k }))];
   const all = t == "Quotations" ? quotes : invs, chips = ["All", ...(t == "Quotations" ? ["Draft", "Sent", "Approved"] : ["Unpaid", "Part paid", "Paid", ...(j.voids?.length ? ["Cancelled"] : [])])];
-  const shown = all.filter((x) => (f == "All" || x.st == f) && hit(x.q.no, x.q.title, ...titles(x.q))), extra = overPaid(j), pays = payments(j);
+  const match = (x) => (f == "All" || x.st == f) && hit(x.q.no, x.q.title, ...TIERS.map((k) => tierNo(x.q, k)), ...titles(x.q)), shown = all.filter((x) => (x.l || [x]).some(match)), extra = overPaid(j), pays = payments(j);
   const tab = (n) => { setT(n); setF("All"); setS(""); };
   return <>
     <div className="pj-seg" role="group" aria-label="Billing">{["Quotations", "Invoices", "Payments"].map((n) => <button key={n} aria-pressed={n == t} onClick={() => tab(n)}>{n}</button>)}</div>
     <div className="row pj-bhead"><h2>{t}</h2>{t == "Quotations" ? <button className="p" onClick={() => addQuote(i)}>+ New quotation</button> : t == "Payments" && <button className="p" onClick={() => newPayment(i)}>+ Record payment</button>}</div>
     {t == "Quotations" && <p><button onClick={() => openSheet(() => <ItemPicker a={null} />, "Item library")}><Ico n="books" /> Item library and import</button></p>}
     {t != "Payments" && <><input type="search" autoComplete="off" aria-label={"Search " + t.toLowerCase()} placeholder={t == "Quotations" ? "Search quote number or item" : "Search invoice number or item"} value={s} onChange={(e) => setS(e.target.value)} style={{ width: "100%" }} />
-      <div className="chips">{chips.map((n) => <button key={n} className={f == n ? "on" : ""} aria-pressed={f == n} onClick={() => setF(n)}>{n} {n == "All" ? all.length : all.filter((x) => x.st == n).length}</button>)}</div>
+      <div className="chips">{chips.map((n) => <button key={n} className={f == n ? "on" : ""} aria-pressed={f == n} onClick={() => setF(n)}>{n} {n == "All" ? all.length : all.filter((x) => (x.l || [x]).some((y) => y.st == n)).length}</button>)}</div>
       <div className="pj-who"><i aria-hidden="true">{(short(j.name)[0] || "?").toUpperCase()}</i><b>{short(j.name)}</b><span>{count(all.length, t == "Quotations" ? "quotation" : "invoice")}</span></div></>}
-    {t == "Quotations" && (shown.map(({ q, x, st, key }) => { const cur = q.tier || "High"; return <div key={key} className="pj-bill">
-      <div className="pj-ends"><b>{q.title || titleOf(j)}</b>{pill(st)}</div>
-      <div className="pj-seg in" role="group" aria-label="Price options">{TIERS.map((k) => <button key={k} aria-pressed={k == cur} disabled={k != cur && !hasWork(q, k)} title={hasWork(q, k) ? undefined : "Nothing in this option yet. Open the quotation to add it."} onClick={() => { showTier(j, q, x, k); commit(); }}>{k}{q.okTier == k ? " ✓" : ""}</button>)}</div>
-      <button className="pj-opn" onClick={() => openQuote(i, x)}><span><b>{rs(calc(q).t)}</b><small>{q.no}{q.rev ? " R" + q.rev : ""} · {cur} · {dmy(q.date)}</small>{!hasWork(q, cur) && hasWork(q, okDoc(q).tier) && <small>{cur} is empty. The prices are in {okDoc(q).tier}: {rs(calc(okDoc(q)).t)}</small>}</span><span>Open →</span></button>
-      <div className="pj-do"><button onClick={() => invoiceQuote(i, x)}>{!j.inv ? "Convert to invoice" : inInvoice(j, x) ? "View invoice" : "Add to invoice"}</button><button onClick={() => addQuote(i, x)}>Create a duplicate</button><DeleteButton small onClick={() => dropQuote(i, x)}>Delete</DeleteButton></div>
-    </div>; }))}
+    {t == "Quotations" && shown.map((g) => <QuoteCard key={g.key} j={j} i={i} g={g} first={(f != "All" || s.trim()) && g.l.find(match)} look={f + s} />)}
     {t == "Invoices" && shown.map(({ q, st, key, live: on }) => { const T = calc(q).t; return <div key={key} className="pj-bill">
       <div className="pj-ends"><b>{q.title || titleOf(j)}</b>{pill(st)}</div>
       {on ? <button className="pj-opn" onClick={() => openI(i, true)}><span><b>{rs(T)}</b><small>{q.no} · {dmy(q.date)}</small>{creditOf(j) > 0 && <small>{rs(creditOf(j))} taken off by credit notes and write-offs</small>}{paid(j) > 0 && dueIn(j) > 0 && <small>{rs(paid(j))} received, {rs(dueIn(j))} left</small>}{dueIn(j) > 0 && <small className={nextPay(j) && nextPay(j) < today() ? "bad" : ""}>{expText(nextPay(j))}</small>}</span><span>Open →</span></button>

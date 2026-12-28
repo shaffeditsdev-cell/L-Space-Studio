@@ -8,9 +8,9 @@ import { ask, openSheet, closeSheet, DeleteButton } from "../components/Sheet.js
 import { BillingTabs, newPayment } from "./Payments.jsx";
 import { ItemPicker } from "./ItemLibrary.jsx";
 import { makeDoc } from "../lib/pdfQuote.js";
-import { calc, m, r2, rs, dmy, words, sumRows, sectionTotal, termBlocks, snap, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, HSN, splitOf, payments, splitNames, splitNote, TIERS, tierWork, hasWork, tierDoc, okDoc, creditOf, dueIn, planRows, gstOK, titleOf, quotesOf, quoteTag, inInvoice, ADDRESS, points, optOf, setDocSplit, setTerms, siteOf, contactText, moveSection } from "../lib/core.js";
+import { calc, m, r2, rs, dmy, words, sumRows, sectionTotal, termBlocks, snap, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, HSN, splitOf, payments, splitNames, splitNote, TIERS, tierWork, hasWork, tierDoc, okDoc, creditOf, dueIn, planRows, gstOK, titleOf, quotesOf, quoteTag, inInvoice, ADDRESS, points, optOf, setDocSplit, setTerms, siteOf, contactText, moveSection, groupOf } from "../lib/core.js";
 import { phases, schSource, schView } from "../lib/schedule.js";
-import { getDoc, openQ, openI, toInvoice, approve, markSent, newQuoteForm, cancelInvoice, newRefund, newCredit, voidCredit, openQuote, addQuote, dropQuote, markQuote, invoiceQuote, quoteAt, changeOk, unapprove } from "../store/actions.jsx";
+import { getDoc, openQ, openI, toInvoice, approve, markSent, newQuoteForm, cancelInvoice, newRefund, newCredit, voidCredit, openQuote, addQuote, dropQuote, markQuote, invoiceQuote, quoteAt, changeOk, changeQuote, unapprove } from "../store/actions.jsx";
 import { expText, nextPay } from "../lib/biz.js";
 import { clientName, clientOf, key } from "../lib/clients.js";
 import { openArrange, MoveRow } from "../components/Arrange.jsx";
@@ -89,13 +89,16 @@ export function pickTier(q, t) {
 }
 /** High, Mid and Low: three prices for the same job. Only the approved one becomes the invoice. */
 function Options({ q, j, i, x }) {
-  const approved = quoteTag(j, x) == "Approved", okT = approved ? okDoc(q).tier || "High" : "";
+  // The same work may be saved as one quotation per option: those open from here too, as if it were one quotation.
+  const g = groupOf(j, x), peer = (t) => { const r = !hasWork(q, t) && g?.slots[t]; return r && r.x != x ? r : null; }, won = g?.l.find((r) => r.st == "Approved");
+  const approved = quoteTag(j, x) == "Approved", okT = won ? okDoc(won.q).tier || "High" : "", main = !!won && !won.x && !approved && !j.inv;
   const cur = q.tier || "High", others = TIERS.filter((t) => t != cur && hasWork(q, t)), empty = !q.sections.some((s) => s.items.length);
-  const pick = (t) => { if (t != cur) showTier(j, q, x, t); ui.open = ""; ui.shown = calc(q).t; commit(); };
+  const pick = (t) => { const r = peer(t); if (r) { if ((r.q.tier || "High") != t) showTier(j, r.q, r.x, t); openQuote(i, r.x, false); return; } if (t != cur) showTier(j, q, x, t); ui.open = ""; ui.shown = calc(q).t; commit(); };
   return <>
-    <div className="k-opts" role="group" aria-label="Price options">{TIERS.map((t) => <button key={t} aria-pressed={t == cur} onClick={() => pick(t)}>{okT == t ? "✓ " : ""}{t}<small>{hasWork(q, t) ? rs(calc(tierDoc(q, t)).t) : "Empty"}</small></button>)}</div>
+    <div className="k-opts" role="group" aria-label="Price options">{TIERS.map((t) => <button key={t} aria-pressed={t == cur} onClick={() => pick(t)}>{okT == t ? "✓ " : ""}{t}<small>{hasWork(q, t) || peer(t) ? rs(calc(tierDoc(peer(t)?.q || q, t)).t) : "Empty"}</small></button>)}</div>
     {okT && okT != cur && <p className="warn">The client approved the {okT} option. You are looking at {cur}.</p>}
-    {okT && <p className="row k-btns">{okT != cur && hasWork(q, cur) && <button className="p" onClick={() => changeOk(i, x, cur)}>✓ Make {cur} the approved option</button>}<button onClick={() => unapprove(i, x)}>Remove the tick (not approved)</button></p>}
+    {main && hasWork(q, cur) && <p className="row k-btns"><button className="p" onClick={() => changeQuote(i, x, () => openQuote(i, "", false))}>✓ Make {cur} the approved option</button></p>}
+    {approved && <p className="row k-btns">{okT != cur && hasWork(q, cur) && <button className="p" onClick={() => changeOk(i, x, cur)}>✓ Make {cur} the approved option</button>}<button onClick={() => unapprove(i, x)}>Remove the tick (not approved)</button></p>}
     {empty && others.length > 0 && <p className="row k-btns">{others.map((t) => <button key={t} onClick={() => { q.sections = JSON.parse(JSON.stringify(tierWork(q, t))); commit(); toast("Items copied. Change the rates for " + cur); }}>Copy items from {t}</button>)}</p>}
   </>;
 }

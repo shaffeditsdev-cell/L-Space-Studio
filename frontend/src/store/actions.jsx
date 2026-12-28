@@ -6,7 +6,7 @@ import { toast, party } from "../lib/fx.js";
 import { openForm, confirmDelete, ask } from "../components/Sheet.jsx";
 import { offerUndo } from "../lib/undo.js";
 import { Inp, Opt, Assignee } from "../components/formFields.jsx";
-import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, totals, paid, r2, payments, jobSplit, splitName, rs, okDoc, creditOf, dueIn, gstOK, hasWork, tierDoc, titleOf, PAY_MODES, quotesOf, inInvoice, snap, setDocSplit } from "../lib/core.js";
+import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, totals, paid, r2, payments, jobSplit, splitName, rs, okDoc, rivalOf, creditOf, dueIn, gstOK, hasWork, tierDoc, titleOf, PAY_MODES, quotesOf, inInvoice, snap, setDocSplit } from "../lib/core.js";
 import { lockd, lockMsg, log, syncPaid, newId, COSTS, yv, longDay, overPaid } from "../lib/biz.js";
 import { autoPlan, payPlan, phaseOf, schView, schSource, schOpt } from "../lib/schedule.js";
 
@@ -48,9 +48,30 @@ function makeMain(j, x) {
   if (old) j.more[k] = { ...old, id, st: j.stage >= 3 ? "Sent" : "Draft" }; else j.more.splice(k, 1);
   j.q = next;
 }
+/** High, Mid and Low saved as separate quotations: the client changed their mind, so x takes the approved one's place as the main quotation. */
+export function changeQuote(i, x, after) {
+  const j = db.jobs[i], q = quoteAt(j, x), r = rivalOf(j, x), d = okDoc(q), t = d.tier || "High";
+  if (!r || r.x || j.inv) return;
+  const was = okDoc(r.q).tier || "High";
+  const { stop, warn } = checkQuote(d);
+  if (stop.length) { ready(d, "Approve", () => {}); return; }
+  ask({ title: `Change the approved option to ${t}?`, yes: `Yes, ${t} is approved`,
+    text: [`${was} was ${rs(calc(okDoc(r.q)).t)}. ${t} is ${rs(calc(d).t)}.`, "The project value and the amount to collect follow the new option.", "If this is extra work and not another option, press Cancel and give this quotation its own name first.", "If the client can see these quotations, press Share update on each one afterwards.", ...warn],
+    onYes: () => {
+      freeze(i);
+      const back = moneySnap(j), typed = j.setValue;
+      makeMain(j, x); j.q.okTier = t; delete j.more.find((k) => k.id == x).okTier; delete j.setValue;
+      if (j.stage < 7) { stepBack(j); advance(j); }
+      const un = log("Changed", "approved option to " + d.no, { p: titleOf(j), x: `${was} to ${t}, ${rs(calc(d).t)}` });
+      commit(); after?.(); offerUndo(`${t} is approved now`, () => { back(); if (typed) j.setValue = typed; un(); });
+    } });
+}
+/** Must another option give way before x can be approved or invoiced? */
+const mustSwap = (j, x) => { const r = x && !j.inv && rivalOf(j, x); return !!r && !r.x; };
 export function markQuote(i, x, st) {
   if (!x) { st == "Approved" ? approve(i) : markSent(i); return; }
   const j = db.jobs[i], q = quoteAt(j, x);
+  if (st == "Approved" && mustSwap(j, x)) { changeQuote(i, x, () => openQuote(i, "", false)); return; }
   if (st == "Approved" && j.stage < 4 && !j.inv) { ready(q, "Approve", () => { makeMain(j, x); openQuote(i, "", false); win(j); }); return; }
   ready(q, st == "Approved" ? "Approve" : "Mark as sent", () => { q.st = st; if (st == "Approved") { q.okTier = q.tier || "High"; log("Approved", "quotation " + q.no, { p: titleOf(j), x: rs(calc(q).t) }); } commit(); toast(st == "Approved" ? "Approved" : "Marked as sent"); });
 }
@@ -60,10 +81,11 @@ export function invoiceQuote(i, x) {
   if (inInvoice(j, x)) { openI(i, true); return; }
   if (!x && !j.inv) { toInvoice(i); return; }
   if (!(calc(q).t > 0)) { toast("Add items first"); return; }
+  if (mustSwap(j, x)) { changeQuote(i, x); return; }
   const won = () => { if (j.stage < 4) { j.stage = 4; j.lost = false; info(j).next = ""; } if (x) { const k = quoteAt(j, x); k.st = "Approved"; k.okTier ||= k.tier || "High"; } };
   if (!j.inv) { ready(q, "Convert", () => { won(); j.inv = invoiceFrom(i, x); syncPaid(j); log("Converted", `quotation ${q.no} to an invoice`, { p: titleOf(j), x: rs(calc(j.inv).t) }); commit(); openI(i, true); toast("Invoice created"); }); return; }
   const add = q.sections.filter((s) => s.items.length).map((s) => ({ ...JSON.parse(JSON.stringify(s)), name: (q.title ? q.title + ": " : "") + s.name, addon: true, from: x || "main" })), was = calc(j.inv).t, now = calc({ ...j.inv, sections: [...j.inv.sections, ...add] }).t;
-  ready(q, "Add", () => ask({ title: `Add ${q.no} to ${j.inv.no}?`, text: [`The project has one invoice. Its total goes from ${rs(was)} to ${rs(now)}.`, "The invoice's own GST, discount and handling fee settings apply to the added work."], yes: "Yes, add it",
+  ready(q, "Add", () => ask({ title: `Add ${q.no} to ${j.inv.no}?`, text: [...(rivalOf(j, x) ? [`Careful: another option of this quotation, ${rivalOf(j, x).q.no}, is already approved. This adds to the bill and does not replace it.`] : []), `The project has one invoice. Its total goes from ${rs(was)} to ${rs(now)}.`, "The invoice's own GST, discount and handling fee settings apply to the added work."], yes: "Yes, add it",
     onYes: () => { won(); j.inv.sections.push(...add); syncPaid(j); log("Added", `quotation ${q.no} to ${j.inv.no}`, { p: titleOf(j), x: rs(now) }); commit(); openI(i, true); toast("Added to the invoice"); } }));
 }
 export function openP(i) { freeze(i); commit(); go("/projects/" + i); }
