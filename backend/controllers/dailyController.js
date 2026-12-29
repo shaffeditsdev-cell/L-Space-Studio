@@ -1,6 +1,6 @@
 // Daily work: photos and videos from site. Staff only (routes/daily.js); lib/daily.js decides who sees which file.
 import { pipeline } from "node:stream";
-import { listDaily, findDaily, mayDelete, beginUpload, addPiece, finishUpload, cancelUpload, readThumb, streamDaily, removeDaily, downloadName } from "../lib/daily.js";
+import { listDaily, findDaily, mayDelete, beginUpload, addPiece, finishUpload, cancelUpload, readThumb, streamDaily, removeDaily, clearOld, downloadName } from "../lib/daily.js";
 
 const notFound = (res) => res.status(404).json({ error: "Not found", code: "not_found" });
 
@@ -16,10 +16,12 @@ export async function remove(req, res, next) {
     const d = findDaily(req.user, req.params.id);
     if (!d) return notFound(res);
     if (!mayDelete(req.user, d)) return res.status(403).json({ error: "Only the person who uploaded it, or an admin, can delete it", code: "forbidden" });
-    await removeDaily(d);
-    res.json({ ok: true });
+    res.json({ ok: true, freed: await removeDaily(d) });
   } catch (e) { next(e); }
 }
+
+/** POST /api/daily/clear { months } (admin) */
+export async function clear(req, res, next) { try { res.json(await clearOld(req.body?.months)); } catch (e) { next(e); } }
 
 export async function thumb(req, res, next) {
   try {

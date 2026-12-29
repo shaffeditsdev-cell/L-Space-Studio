@@ -29,3 +29,4 @@
 .dw-tile figcaption{padding:6px 2px 0}.dw-tile figcaption b{display:block;font-size:14px;line-height:19px;overflow-wrap:anywhere}.dw-tile figcaption small{display:block;font-size:12.5px;overflow-wrap:anywhere}
 #view .dw-del{min-height:40px;padding:0;border:0;background:none;box-shadow:none;color:var(--mute);font-size:13px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
 #view .dw-form .datebtn{width:100%;min-height:46px;border:1px solid var(--line);background:var(--bg);box-shadow:none;text-align:left}
+#view .dw-space h2{margin-bottom:0}.dw-space .dw-hint{margin-top:4px}.dw-clear{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-top:10px}.dw-clear label{flex:1 1 180px;max-width:320px;margin:0}.dw-clear select{width:100%;min-height:46px}#view .dw-clear button{min-height:46px;background:var(--bg)}

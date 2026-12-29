@@ -3,8 +3,9 @@
 import { useSyncExternalStore } from "react";
 import { request } from "./auth.js";
 import { shrink } from "./fx.js";
+import { shrinkVideo } from "./shrinkVideo.js";
 
-const PIECE = 3 * 1024 * 1024, MAX_VIDEO = 300 * 1024 * 1024;
+const PIECE = 3 * 1024 * 1024, MAX_VIDEO = 300 * 1024 * 1024, MAX_PICKED = 2048 * 1024 * 1024; // a video may be this big before it is made smaller
 let queue = [], running = false, n = 0;
 const subs = new Set(), doneSubs = new Set();
 const emit = () => { queue = [...queue]; subs.forEach((f) => f()); };
@@ -50,7 +51,16 @@ async function send(x) {
   if (x.kind == "photo") {
     try { body = await shrink(x.file); const b = await createImageBitmap(body); thumb = await small(b, b.width, b.height); }
     catch { throw new Error("This photo cannot be read on this device. Save it as JPG and try again."); }
-  } else ({ thumb, secs } = await look(x.file));
+  } else {
+    x.look ||= await look(x.file); ({ thumb, secs } = x.look);
+    if (!x.small) { // kept for "Try again"
+      const how = shrinkVideo(x.file, (p) => { x.step = "Making it smaller"; x.pct = Math.min(99, Math.round(p * 100)); emit(); });
+      x.halt = how.stop; x.small = (await how.done) || x.file; x.halt = null; x.step = ""; x.pct = 0; emit();
+      if (x.stop) throw new Error("Stopped");
+    }
+    body = x.small;
+    if (body.size > MAX_VIDEO) { x.big = true; throw new Error("This video is over 300 MB. Record a shorter one or trim it."); }
+  }
   const { id } = await steady(() => request("POST", "/api/daily/uploads", { job: x.job, date: x.date, note: x.note, kind: x.kind, size: body.size, secs }));
   let at = 0;
   while (at < body.size) {
@@ -68,8 +78,8 @@ async function run() {
   let awake = null; try { awake = await navigator.wakeLock?.request("screen"); } catch { /* not allowed: fine */ }
   for (let x; (x = queue.find((y) => y.st == "wait"));) {
     x.st = "send"; emit();
-    try { await send(x); x.st = "done"; x.pct = 100; x.file = null; doneSubs.forEach((f) => f(x)); }
-    catch (e) { x.st = "bad"; x.err = e.message; }
+    try { await send(x); x.st = "done"; x.pct = 100; x.file = x.small = null; doneSubs.forEach((f) => f(x)); }
+    catch (e) { x.st = "bad"; x.err = e.message; x.step = ""; }
     if (x.stop) queue = queue.filter((y) => y != x);
     emit();
   }
@@ -82,10 +92,10 @@ export function addFiles(files, where) {
   queue = queue.filter((x) => x.st != "done");
   for (const file of files) {
     const kind = isVideo(file) ? "video" : "photo", x = { id: ++n, file, name: file.name, kind, ...where, pct: 0, st: "wait", err: "" };
-    if (kind == "video" && file.size > MAX_VIDEO) { x.st = "bad"; x.big = true; x.err = "This video is over 300 MB. Record a shorter one or trim it."; }
+    if (kind == "video" && file.size > MAX_PICKED) { x.st = "bad"; x.big = true; x.err = "This video is over 2 GB. Record a shorter one or trim it."; }
     queue.push(x);
   }
   emit(); run();
 }
 export const retry = (x) => { x.st = "wait"; x.err = ""; x.pct = 0; emit(); run(); };
-export const dismiss = (x) => { if (x.st == "send") { x.stop = true; x.err = "Stopping"; } else queue = queue.filter((y) => y != x); emit(); };
+export const dismiss = (x) => { if (x.st == "send") { x.stop = true; x.halt?.(); } else queue = queue.filter((y) => y != x); emit(); };

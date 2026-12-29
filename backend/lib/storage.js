@@ -19,7 +19,7 @@ import crypto from "node:crypto";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
-import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, HeadBucketCommand } from "@aws-sdk/client-s3";
+import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, ListObjectVersionsCommand, HeadBucketCommand } from "@aws-sdk/client-s3";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(here, "..", "data"));
@@ -173,6 +173,25 @@ export async function blobRemove(bucket, name) {
   }
   const { error } = await sb.storage.from(bucket).remove([safe(name)]);
   if (error) throw new Error(error.message);
+}
+
+/** Deletes a file and every older version the bucket keeps of it, so its space is really free. Only for daily work:
+ *  the versions of docs/ are the backups of the business data and must stay. Returns false when only the plain delete worked. */
+export async function blobPurge(bucket, name) {
+  if (bucket !== "daily") throw new Error("Only daily work files can be purged");
+  if (mode !== "s3") { await blobRemove(bucket, name); return true; }
+  const Key = `${bucket}/${safe(name)}`;
+  try {
+    const l = await s3.send(new ListObjectVersionsCommand({ Bucket: S3_BUCKET, Prefix: Key }));
+    const all = [...(l.Versions || []), ...(l.DeleteMarkers || [])].filter((v) => v.Key === Key && v.VersionId); // Prefix also finds longer names
+    if (!all.length) throw new Error("no versions listed");
+    for (const v of all) await s3.send(new DeleteObjectCommand({ Bucket: S3_BUCKET, Key, VersionId: v.VersionId }));
+    return true;
+  } catch (e) {
+    console.error(`Could not delete every version of ${Key}:`, e.name || "", e.message);
+    await blobRemove(bucket, name);
+    return false;
+  }
 }
 
 /* ---------- start-up ---------- */

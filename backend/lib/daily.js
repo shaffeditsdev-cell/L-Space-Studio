@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { jsonFile, DATA_DIR } from "./jsonFile.js";
-import { blobPut, blobGet, blobPutFile, blobStream, blobRemove } from "./storage.js";
+import { blobPut, blobGet, blobPutFile, blobStream, blobPurge } from "./storage.js";
 import { getState, newId, teamCanSee } from "./studio.js";
 
 const store = jsonFile("daily.json", () => ({ items: [] }));
@@ -143,8 +143,21 @@ export const readThumb = (d) => (d.thumb ? blobGet("daily", thumbName(d)) : null
 export const streamDaily = (d, range) => blobStream("daily", fileName(d), range);
 export const downloadName = (d) => `${d.client} ${d.date} ${d.kind} ${crypto.createHash("sha1").update(d.id).digest("hex").slice(0, 4)}.${EXT[d.mime]}`.replace(/[^\w .()-]/g, "").trim();
 
+/** Deletes the files first, then the record, so one that fails stays on the page and can be tried again. true: its space is free. */
 export async function removeDaily(d) {
+  const freed = await blobPurge("daily", fileName(d));
+  if (d.thumb) await blobPurge("daily", thumbName(d));
   store.set({ items: store.get().items.filter((x) => x.id !== d.id) });
-  await blobRemove("daily", fileName(d));
-  if (d.thumb) await blobRemove("daily", thumbName(d));
+  return freed;
+}
+
+export const CLEAR_MONTHS = [1, 3, 6, 12];
+/** Deletes everything uploaded more than this many months (of 30 days) ago. The day of upload counts, not the date of the work. */
+export async function clearOld(months) {
+  if (!CLEAR_MONTHS.includes(months)) throw fail("Choose how old the files must be");
+  const cut = new Date(Date.now() - months * 30 * 864e5).toISOString(), old = store.get().items.filter((d) => d.at < cut);
+  let n = 0, freed = true, failed = 0;
+  const next = async () => { for (let d; (d = old.pop());) { try { freed = (await removeDaily(d)) && freed; n++; } catch (e) { failed++; console.error("Could not delete", d.id, e.message); } } };
+  await Promise.all([next(), next(), next(), next()]);
+  return { n, freed, failed };
 }

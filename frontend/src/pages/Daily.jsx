@@ -21,6 +21,22 @@ const mins = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 const gb = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.ceil(n / 1e6) + " MB");
 const url = (x, what) => `/api/daily/${encodeURIComponent(x.id)}/${what}`;
 
+const KEPT = "Deleted here, but the storage still keeps a hidden copy";
+
+/** Admins: how much space daily work takes, and clearing what is old. Nothing is ever deleted by itself. */
+function Space({ data, load }) {
+  const [m, setM] = useState("6"), [busy, setBusy] = useState(false), cut = new Date(Date.now() - m * 30 * 864e5).toISOString(), old = data.items.filter((x) => x.at < cut), size = old.reduce((a, x) => a + x.size, 0), age = m == 1 ? "1 month" : m + " months";
+  const clear = () => confirmDelete({ title: "Delete old files?", text: `${counts(old)} uploaded more than ${age} ago, for every client. This frees ${gb(size)}. Download anything you want to keep first.`, yes: `Delete ${old.length}`, onYes: async () => {
+    setBusy(true);
+    try { const r = await request("POST", "/api/daily/clear", { months: +m }); toast(r.failed ? `${r.n} deleted, ${r.failed} could not be. Try again.` : r.freed ? `${r.n} deleted` : KEPT); } catch (e) { toast(e.message); }
+    setBusy(false); load();
+  } });
+  return <section className="dw-box dw-space"><h2>Storage</h2><p className="dw-hint">Daily work uses {gb(data.used)}.</p>
+    <div className="dw-clear"><label>Clear old files<select value={m} onChange={(e) => setM(e.target.value)}>{[1, 3, 6, 12].map((k) => <option key={k} value={k}>Older than {k == 1 ? "1 month" : k + " months"}</option>)}</select></label>
+      <button type="button" disabled={!old.length || busy} onClick={clear}>{busy ? "Deleting…" : old.length ? `Delete ${old.length}, ${gb(size)}` : "Nothing this old"}</button></div>
+  </section>;
+}
+
 function Upload({ jobs, cid }) {
   const here = jobs.filter((j) => j.cid == cid), saved = localStorage.getItem(LAST);
   const [job, setJob] = useState(""), [date, setDate] = useState(today()), [note, setNote] = useState(""), pick = useRef();
@@ -38,7 +54,7 @@ function Upload({ jobs, cid }) {
       </div>
       <input ref={pick} type="file" accept="image/*,video/*" multiple hidden onChange={add} />
       <button type="button" className="p dw-add" onClick={choose}><Ico n="camera" />Add photos or videos</button>
-      <p className="dw-hint">Videos can be up to 300 MB each.</p>
+      <p className="dw-hint">Photos and videos are made smaller on this device before they are sent.</p>
     </> : <p className="dw-hint">There is no running project to upload to yet.</p>}
   </section>;
 }
@@ -49,7 +65,7 @@ function Queue() {
   return <section className="dw-box dw-queue">
     <p role="status"><b>{left ? `Uploading, ${left} left` : ok ? `${ok} uploaded` : "Not uploaded"}</b>{left > 0 && <small> Keep the app open until this is done.</small>}</p>
     {l.filter((x) => x.st != "done").map((x) => <div key={x.id} className="dw-up">
-      <span><b>{x.name}</b><small className={x.st == "bad" ? "bad" : ""}>{x.st == "bad" ? x.err : x.st == "wait" ? "Waiting" : x.pct ? x.pct + "%" : "Starting…"}</small>{x.st == "send" && <i style={{ "--w": x.pct + "%" }} />}</span>
+      <span><b>{x.name}</b><small className={x.st == "bad" ? "bad" : ""}>{x.st == "bad" ? x.err : x.st == "wait" ? "Waiting" : x.stop ? "Stopping…" : x.step ? `${x.step}, ${x.pct}%` : x.pct ? `Uploading, ${x.pct}%` : "Starting…"}</small>{x.st == "send" && <i style={{ "--w": x.pct + "%" }} />}</span>
       {x.st == "bad" && !x.big && <button type="button" onClick={() => retry(x)}>Try again</button>}
       <button type="button" onClick={() => dismiss(x)}>{x.st == "bad" ? "Remove" : "Cancel"}</button>
     </div>)}
@@ -59,7 +75,7 @@ function Queue() {
 function Tile({ x, onGone }) {
   const [bare, setBare] = useState(!x.thumb), video = x.kind == "video", title = `${x.client}, ${dayName(x.date)}`;
   const open = () => openViewer({ title, name: `${x.client} ${x.date}${video ? "" : ".jpg"}`, ...(video ? { video: url(x, "file") } : { load: () => url(x, "file") }) });
-  const del = () => confirmDelete({ title: `Delete this ${x.kind}?`, text: `Uploaded by ${x.by} for ${x.client}.`, onYes: () => request("DELETE", "/api/daily/" + encodeURIComponent(x.id)).then(() => { toast("Deleted"); onGone(); }, (e) => toast(e.message)) });
+  const del = () => confirmDelete({ title: `Delete this ${x.kind}?`, text: `Uploaded by ${x.by} for ${x.client}.`, onYes: () => request("DELETE", "/api/daily/" + encodeURIComponent(x.id)).then((r) => { toast(r.freed ? "Deleted" : KEPT); onGone(); }, (e) => toast(e.message)) });
   return <figure className="dw-tile">
     <button type="button" className="dw-pic" onClick={open} aria-label={`Open ${x.kind} by ${x.by}${x.note ? ": " + x.note : ""}`}>
       {bare ? <span className="dw-bare"><Ico n="camera" /></span> : <img src={url(x, "thumb")} alt="" loading="lazy" onError={() => setBare(true)} />}
@@ -96,6 +112,6 @@ export default function Daily() {
     <Queue />
     {body}
     {cid && <Upload jobs={data.jobs} cid={cid} />}
-    {!cid && data.used > 0 && <p className="dw-hint">Daily work uses {gb(data.used)} of storage.</p>}
+    {!cid && data.used > 0 && <Space data={data} load={load} />}
   </div>;
 }
