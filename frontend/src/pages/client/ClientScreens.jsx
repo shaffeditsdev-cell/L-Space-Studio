@@ -1,5 +1,5 @@
 // The client portal's screens. Used by the client app and by the owner's "View as client", so both always look the same.
-// d: what the server sent. root: address of these screens. preview: opened by the owner (nothing is marked as seen).
+// start: the project to open first. d: what the server sent. root: address of these screens. preview: opened by the owner (nothing is marked as seen).
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { signOut } from "../../lib/auth.js";
@@ -164,9 +164,9 @@ function Profile({ d, preview }) {
     {!preview && <p className="row k-btns"><button onClick={signOut}>Sign out</button></p>}</>;
 }
 
-export function ClientScreens({ d, root, home, fileUrl, preview }) {
+export function ClientScreens({ d, root, home, fileUrl, preview, start = "" }) {
   const navigate = useNavigate(), { pathname } = useLocation(), dark = useDark();
-  const seenKey = "ls-seen:" + d.email, [seen, setSeen] = useState(() => { try { return JSON.parse(localStorage.getItem(seenKey)) || {}; } catch { return {}; } }), [pid, setPid] = useState("");
+  const seenKey = "ls-seen:" + d.email, [seen, setSeen] = useState(() => { try { return JSON.parse(localStorage.getItem(seenKey)) || {}; } catch { return {}; } }), [pid, setPid] = useState(start);
   const j = d.jobs.find((x) => x.id === pid) || d.jobs[0];
   let at = pathname.slice(root.length + 1).split("/")[0];
   if (at == "billing") at = "invoices"; // older links

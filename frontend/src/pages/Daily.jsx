@@ -3,7 +3,7 @@
 // so it reads only /api/daily and never the studio's own data.
 // Admins share single photos and videos with the client, who sees them on the first page of the client portal.
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import { request } from "../lib/auth.js";
 import { today } from "../lib/core.js";
 import { toast } from "../lib/fx.js";
@@ -97,6 +97,12 @@ function Tile({ x, onGone, canShare }) {
 const Row = ({ t, s, src, onClick }) => <button type="button" className="dw-row" onClick={onClick}>{src ? <img src={src} alt="" loading="lazy" /> : <span className="dw-bare"><Ico n="camera" /></span>}<span><b>{t}</b><small>{s}</small></span><em aria-hidden="true">›</em></button>;
 const cover = (l) => { const x = l.find((y) => y.thumb); return x && url(x, "thumb"); };
 
+/** Admins: opens the client's own first page, one button per project. Back returns here. */
+function ClientView({ l }) {
+  const navigate = useNavigate(), at = useLocation(), jobs = new Map(l.filter((x) => x.job).map((x) => [x.job, x.project]));
+  return jobs.size > 0 && <div className="dw-eyes">{[...jobs].map(([id, name]) => <button key={id} type="button" onClick={() => navigate("/view-as-client/" + encodeURIComponent(id), { state: { from: at.pathname + at.search } })}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z" /><circle cx="12" cy="12" r="3" /></svg>View as client{jobs.size > 1 ? ": " + name : ""}</button>)}</div>;
+}
+
 export default function Daily() {
   const [data, setData] = useState(null), [err, setErr] = useState(""), [q, setQ] = useSearchParams();
   const load = () => request("GET", "/api/daily").then((r) => { setData(r); setErr(""); }, (e) => { if (e.status !== 401) setErr(e.message); });
@@ -109,9 +115,9 @@ export default function Daily() {
   const name = ofClient[0]?.client || data.jobs.find((j) => j.cid == cid)?.client || "Client";
   const Back = ({ to, children }) => <button type="button" className="dw-back" onClick={() => setQ(to)}><Ico n="back" />{children}</button>;
   let body;
-  if (cid && day) body = <><Back to={{ client: cid }}>{name}</Back><h2 className="dw-h">{dayName(day)}</h2><p className="dw-hint">{name}</p>
+  if (cid && day) body = <><Back to={{ client: cid }}>{name}</Back><h2 className="dw-h">{dayName(day)}</h2><p className="dw-hint">{name}</p>{data.share && <ClientView l={ofDay} />}
     {[["Photos", "photo"], ["Videos", "video"]].map(([t, k]) => { const l = ofDay.filter((x) => x.kind == k); return <section key={k} className="dw-box" aria-label={t}><h2>{t} <small>{l.length}</small></h2>{l.length ? <div className="dw-grid">{l.map((x) => <Tile key={x.id} x={x} onGone={load} canShare={data.share} />)}</div> : <p className="dw-hint">No {t.toLowerCase()} for this day.</p>}</section>; })}</>;
-  else if (cid) body = <><Back to={{}}>All clients</Back><h2 className="dw-h">{name}</h2>
+  else if (cid) body = <><Back to={{}}>All clients</Back><h2 className="dw-h">{name}</h2>{data.share && <ClientView l={ofClient} />}
     <section className="dw-box"><h2>Dates</h2>{ofClient.length ? group(ofClient, (x) => x.date).map(([d, l]) => <Row key={d} t={dayName(d)} s={counts(l)} src={cover(l)} onClick={() => setQ({ client: cid, date: d })} />) : <p className="dw-hint">Nothing uploaded for this client yet.</p>}</section></>;
   else body = <section className="dw-box"><h2>Clients</h2>{newest.length ? group(newest, (x) => x.cid).sort((a, b) => a[1][0].client.localeCompare(b[1][0].client, "en", { sensitivity: "base" })).map(([k, l]) => <Row key={k} t={l[0].client} s={`${counts(l)}. Last: ${dayName(l[0].date)}`} src={cover(l)} onClick={() => setQ({ client: k })} />) : <p className="dw-hint">Nothing uploaded yet. Photos and videos appear here under each client, then by date.</p>}</section>;
   return <div className="dw">

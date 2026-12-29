@@ -31,3 +31,4 @@
 #view .dw-form .datebtn{width:100%;min-height:46px;border:1px solid var(--line);background:var(--bg);box-shadow:none;text-align:left}
 #view .dw-space h2{margin-bottom:0}.dw-space .dw-hint{margin-top:4px}.dw-clear{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-top:10px}.dw-clear label{flex:1 1 180px;max-width:320px;margin:0}.dw-clear select{width:100%;min-height:46px}#view .dw-clear button{min-height:46px;background:var(--bg)}
 #view .dw-share{width:100%;min-height:44px;margin-top:6px;padding:0 8px;font-size:13.5px}#view .dw-share:not(.p){border:1px solid var(--line);background:var(--bg)}.dw-on{display:block;margin-top:6px;font-size:13px;font-weight:600}
+.dw-eyes{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 14px}#view .dw-eyes button{display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:0 16px;text-align:left}.dw-eyes svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.800}

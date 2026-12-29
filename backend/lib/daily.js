@@ -59,7 +59,7 @@ export const findDaily = (u, id) => { const d = store.get().items.find((x) => x.
 export function listDaily(u) {
   const items = store.get().items.filter((d) => maySee(u, d)).map((d) => {
     const j = jobById(d.jobId), l = j ? labelOf(j) : { cid: d.cid, client: d.client, project: d.project }; // a removed project keeps the name it had
-    return { id: d.id, kind: d.kind, date: d.date, note: d.note, by: d.by, size: d.size, secs: d.secs, thumb: d.thumb, at: d.at, mine: d.uid === u.id, del: mayDelete(u, d), shared: d.shared || "", ...l };
+    return { id: d.id, kind: d.kind, date: d.date, note: d.note, by: d.by, size: d.size, secs: d.secs, thumb: d.thumb, at: d.at, mine: d.uid === u.id, del: mayDelete(u, d), shared: d.shared || "", job: j ? j.id : "", ...l };
   });
   return { jobs: openJobs(), items, ...(u.role === "admin" ? { share: true, used: store.get().items.reduce((a, d) => a + d.size, 0) } : {}) };
 }
