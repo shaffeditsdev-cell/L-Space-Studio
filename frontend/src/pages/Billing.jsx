@@ -8,7 +8,7 @@ import { ask, openSheet, closeSheet, DeleteButton } from "../components/Sheet.js
 import { BillingTabs, newPayment } from "./Payments.jsx";
 import { ItemPicker } from "./ItemLibrary.jsx";
 import { makeDoc } from "../lib/pdfQuote.js";
-import { calc, m, r2, rs, dmy, words, sumRows, sectionTotal, termBlocks, snap, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, HSN, splitOf, payments, splitNames, splitNote, TIERS, tierWork, hasWork, tierDoc, okDoc, creditOf, dueIn, planRows, gstOK, titleOf, quotesOf, quoteTag, inInvoice, invView, invViews, mergedIn, ADDRESS, points, optOf, setDocSplit, setTerms, isProject, siteOf, contactText, moveSection, groupOf } from "../lib/core.js";
+import { calc, m, r2, rs, dmy, words, sumRows, sectionTotal, termBlocks, snap, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, HSN, splitOf, payments, splitNames, splitNote, TIERS, tierName, tierWork, hasWork, tierDoc, okDoc, creditOf, dueIn, planRows, gstOK, titleOf, quotesOf, quoteTag, inInvoice, invView, invViews, mergedIn, ADDRESS, points, optOf, setDocSplit, setTerms, isProject, siteOf, contactText, moveSection, groupOf } from "../lib/core.js";
 import { phases, schSource, schView } from "../lib/schedule.js";
 import { getDoc, openQ, openI, toInvoice, approve, markSent, newQuoteForm, cancelInvoice, newRefund, newCredit, voidCredit, openQuote, addQuote, dropQuote, markQuote, invoiceQuote, quoteAt, changeOk, changeQuote, unapprove, splitInvoice } from "../store/actions.jsx";
 import { expText, nextPay } from "../lib/biz.js";
@@ -40,8 +40,8 @@ export function QuotationList() {
     <div className="chips">{["All", "Draft", "Sent", "Approved"].map((f) => <Chip key={f} on={ui.qf == f} onClick={() => { ui.qf = f; commit(); }}>{f} {f == "All" ? all.length : all.filter((x) => x.st == f).length}</Chip>)}</div>
     {groups.length ? groups.map(({ j, i, l }) => { const rows = l.flatMap(optionRows); return <section key={j.id || i} className="card qp" aria-label={titleOf(j)}>
       <div className="qp-head"><div><JobTitle>{titleOf(j)}</JobTitle><small>{[clientName(j), j.place].filter((t, k, a) => t && t != titleOf(j) && a.indexOf(t) == k).join(" · ")}{j.lost && j.stage < 4 ? " · Lost lead" : ""}</small></div><small>{l.length} quotation{l.length == 1 ? "" : "s"}</small></div>
-      {TIERS.map((t) => { const mine = rows.filter((r) => r.t == t); return <div key={t} className="qp-tier"><b className="qp-t">{t}</b><div>
-        {mine.map((r) => <button key={r.x || "main"} className="qp-row" onClick={() => open(r)} aria-label={`Open ${t} quotation ${r.d.no}`}>
+      {TIERS.map((t) => { const mine = rows.filter((r) => r.t == t); return <div key={t} className="qp-tier"><b className="qp-t">{tierName(t)}</b><div>
+        {mine.map((r) => <button key={r.x || "main"} className="qp-row" onClick={() => open(r)} aria-label={`Open ${tierName(t)} quotation ${r.d.no}`}>
           <span><strong>₹{m(calc(r.d).t)}</strong><small>{r.d.no}{r.q.rev ? " R" + r.q.rev : ""} · {dmy(r.q.date)}</small>{l.length > 1 && r.q.title && r.q.title != titleOf(j) && <small>{r.q.title}</small>}</span><span className={`tag ${r.tag}`}>{r.tag}</span></button>)}
         {!mine.length && <small className="qp-none">{ui.qf == "All" ? "No quotation" : `None ${ui.qf.toLowerCase()}`}</small>}
       </div></div>; })}
@@ -80,10 +80,10 @@ export const showTier = (j, q, x, t) => { if (quoteTag(j, x) == "Approved" && !q
 export function pickTier(q, t) {
   const cur = q.tier || "High"; if (t == cur) return;
   q.alt ||= {}; q.nos ||= {};
-  const main = cur == "High" ? q.no : q.nos.High || q.no.replace(/-[ML]$/, "");
+  const main = cur == "High" ? q.no : q.nos.High || q.no.replace(/-[MLS]$/, "");
   q.alt[cur] = q.sections; q.nos[cur] = q.no;
   q.sections = q.alt[t] || [{ name: "Carpentry work", items: [] }];
-  q.no = q.nos[t] || (t == "High" ? main : main + "-" + t[0]);
+  q.no = q.nos[t] || (t == "High" ? main : main + "-" + tierName(t)[0]);
   delete q.alt[t]; delete q.nos[t];
   const terms = q.altTerms?.[t] ?? q.terms; (q.altTerms ||= {})[cur] = q.terms; q.terms = terms; delete q.altTerms[t];
   q.tier = t;
@@ -96,11 +96,11 @@ function Options({ q, j, i, x }) {
   const cur = q.tier || "High", others = TIERS.filter((t) => t != cur && hasWork(q, t)), empty = !q.sections.some((s) => s.items.length);
   const pick = (t) => { const r = peer(t); if (r) { if ((r.q.tier || "High") != t) showTier(j, r.q, r.x, t); openQuote(i, r.x, false); return; } if (t != cur) showTier(j, q, x, t); ui.open = ""; ui.shown = calc(q).t; commit(); };
   return <>
-    <div className="k-opts" role="group" aria-label="Price options">{TIERS.map((t) => <button key={t} aria-pressed={t == cur} onClick={() => pick(t)}>{okT == t ? "✓ " : ""}{t}<small>{hasWork(q, t) || peer(t) ? rs(calc(tierDoc(peer(t)?.q || q, t)).t) : "Empty"}</small></button>)}</div>
-    {okT && okT != cur && <p className="warn">The client approved the {okT} option. You are looking at {cur}.</p>}
-    {main && hasWork(q, cur) && <p className="row k-btns"><button className="p" onClick={() => changeQuote(i, x, () => openQuote(i, "", false))}>✓ Make {cur} the approved option</button></p>}
-    {approved && <p className="row k-btns">{okT != cur && hasWork(q, cur) && <button className="p" onClick={() => changeOk(i, x, cur)}>✓ Make {cur} the approved option</button>}<button onClick={() => unapprove(i, x)}>Remove the tick (not approved)</button></p>}
-    {empty && others.length > 0 && <p className="row k-btns">{others.map((t) => <button key={t} onClick={() => { q.sections = JSON.parse(JSON.stringify(tierWork(q, t))); commit(); toast("Items copied. Change the rates for " + cur); }}>Copy items from {t}</button>)}</p>}
+    <div className="k-opts" role="group" aria-label="Price options">{TIERS.map((t) => <button key={t} aria-pressed={t == cur} onClick={() => pick(t)}>{okT == t ? "✓ " : ""}{tierName(t)}<small>{hasWork(q, t) || peer(t) ? rs(calc(tierDoc(peer(t)?.q || q, t)).t) : "Empty"}</small></button>)}</div>
+    {okT && okT != cur && <p className="warn">The client approved the {tierName(okT)} option. You are looking at {tierName(cur)}.</p>}
+    {main && hasWork(q, cur) && <p className="row k-btns"><button className="p" onClick={() => changeQuote(i, x, () => openQuote(i, "", false))}>✓ Make {tierName(cur)} the approved option</button></p>}
+    {approved && <p className="row k-btns">{okT != cur && hasWork(q, cur) && <button className="p" onClick={() => changeOk(i, x, cur)}>✓ Make {tierName(cur)} the approved option</button>}<button onClick={() => unapprove(i, x)}>Remove the tick (not approved)</button></p>}
+    {empty && others.length > 0 && <p className="row k-btns">{others.map((t) => <button key={t} onClick={() => { q.sections = JSON.parse(JSON.stringify(tierWork(q, t))); commit(); toast("Items copied. Change the rates for " + tierName(cur)); }}>Copy items from {tierName(t)}</button>)}</p>}
   </>;
 }
 
@@ -130,7 +130,7 @@ function Preview({ q, T, inv, got, less = 0 }) {
     <div className="meta">
       <div><i>{inv ? "Invoice no" : "Quote no"}</i>{q.no}{q.rev ? " R" + q.rev : ""}</div><div><i>Date</i>{dmy(q.date)}</div>
       <div><i>{inv ? "Due date" : "Valid till"}</i>{dmy(q.expiry)}</div><div><i>Place of supply</i>{q.state == "33" ? "Tamil Nadu (33)" : "Outside Tamil Nadu"}</div>
-      {!inv && optOf(q) && <div><i>Options</i>{optOf(q)}</div>}
+      {!inv && optOf(q) && <div><i>Options</i>{tierName(optOf(q))}</div>}
     </div>
     <div className="bill big"><div><i>{inv ? "Billed to" : "Prepared for"}</i><b>{q.client}</b><br />{siteOf(q).name && <strong className="site">{siteOf(q).name}</strong>}<span style={{ whiteSpace: "pre-line" }}>{siteOf(q).addr}</span>{q.gstin && !q.hideGstin && <><br />GSTIN {q.gstin}</>}{contactText(q) && <strong className="contact">{contactText(q)}</strong>}</div></div>
     <p>{q.subject}</p>
@@ -182,7 +182,7 @@ export function DocEditor({ inv }) {
     } catch (e) { setMsg("The PDF was not saved. Try again."); }
   };
   const copyMsg = () => {
-    const t = `Hello ${q.client}, here is our ${inv ? "invoice" : "quotation"} ${q.no}${!inv && optOf(q) ? ` (${optOf(q)})` : ""} for ${q.title || titleOf(j)}. Grand total Rs. ${m(calc(q).t)}, ${inv ? "due on" : "valid till"} ${dmy(q.expiry)}. - LSPACE`;
+    const t = `Hello ${q.client}, here is our ${inv ? "invoice" : "quotation"} ${q.no}${!inv && optOf(q) ? ` (${tierName(optOf(q))})` : ""} for ${q.title || titleOf(j)}. Grand total Rs. ${m(calc(q).t)}, ${inv ? "due on" : "valid till"} ${dmy(q.expiry)}. - LSPACE`;
     try { navigator.clipboard.writeText(t).then(() => toast("Message copied"), () => setMsg(t)); } catch (e) { setMsg(t); }
   };
   const items = (a) => q.sections[a].items;
@@ -349,8 +349,8 @@ export function DocEditor({ inv }) {
       <summary><strong>Notes and terms</strong></summary>
       {area("Notes", "notes", q.notes, 3)}
       {inv ? area("Terms and conditions", "terms", q.terms, 14) : <>
-        <AreaFld key={q.tier || "High"} label={`Terms and conditions for ${q.tier || "High"}`} rows={14} value={q.terms} onCommit={(v) => { setTerms(q, v); commit(); }} />
-        <p className="m">These terms are for {q.tier || "High"} only. The other options keep their own.</p>
+        <AreaFld key={q.tier || "High"} label={`Terms and conditions for ${tierName(q.tier || "High")}`} rows={14} value={q.terms} onCommit={(v) => { setTerms(q, v); commit(); }} />
+        <p className="m">These terms are for {tierName(q.tier || "High")} only. The other options keep their own.</p>
         {TIERS.some((t) => t != (q.tier || "High") && hasWork(q, t)) && <p><button onClick={() => ask({ title: "Use these terms for every option?", text: "The terms of the other options are replaced with the ones on screen.", yes: "Yes, use them for all", onYes: () => { q.altTerms = Object.fromEntries(TIERS.filter((t) => t != (q.tier || "High")).map((t) => [t, q.terms])); commit(); toast("Same terms on every option"); } })}>Use these terms for every option</button></p>}</>}
     </details>
     <Actions />

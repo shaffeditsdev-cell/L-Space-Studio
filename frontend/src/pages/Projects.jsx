@@ -7,7 +7,7 @@ import { request } from "../lib/auth.js";
 import { go } from "../lib/nav.js";
 import { toast, party } from "../lib/fx.js";
 import { H2, Ico, Ring, In, DateFld } from "../components/ui.jsx";
-import { K, rs, r2, dmy, short, totals, paid, live, todo, pct, dueIn, today, info, sum, calc, okDoc, titleOf, creditOf, payments, invTag, TIERS, tierWork, hasWork, tierDoc, tierNo, quotesOf, quoteGroups, quoteTag, inInvoice, invoiceOf, invViews, isProject, freeze } from "../lib/core.js";
+import { K, rs, r2, dmy, short, totals, paid, live, todo, pct, dueIn, today, info, sum, calc, okDoc, titleOf, creditOf, payments, invTag, TIERS, tierWork, hasWork, tierDoc, tierNo, quotesOf, quoteGroups, quoteTag, inInvoice, invoiceOf, invViews, isProject, freeze, tierName } from "../lib/core.js";
 import { key, clientOf, clientName } from "../lib/clients.js";
 import { dropBill, newTask, newBill, openSch, deleteJob, newProject, newDeck, costForm, newRefund, openI, openQuote, addQuote, renameQuote, dropQuote, invoiceQuote, changeOk, changeQuote, cancelInvoice, stageBack } from "../store/actions.jsx";
 import { COSTS, profit, count, handover, longDay, neg, yv, billDay, whyOut, countedBills, expText, nextPay, overPaid, log, newId } from "../lib/biz.js";
@@ -195,9 +195,9 @@ function QuoteCard({ j, i, g, first, look }) {
   const tag = won && cur != okT && r == won ? "Not chosen" : own.st;
   return <div className="pj-bill">
     <div className="pj-ends"><button className="pj-name" aria-label={"Rename " + (own.q.title || titleOf(j))} onClick={() => renameQuote(i, g.l.map((o) => o.x))}><b>{own.q.title || titleOf(j)}</b><svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19zM13.500 6.500l4 4" /></svg></button>{pill(tag)}</div>
-    <div className="pj-seg in" role="group" aria-label="Price options">{TIERS.map((k) => <button key={k} aria-pressed={k == cur} onClick={() => show(k)}>{k}{okT == k ? " ✓" : ""}</button>)}</div>
-    <button className="pj-opn" onClick={open}>{r ? <span><b>{rs(calc(d).t)}</b><small>{d.no}{r.q.rev ? " R" + r.q.rev : ""} · {cur} · {dmy(r.q.date)}</small></span> : <span><b>{cur} is empty</b><small>Open it to add work and prices</small></span>}<span>Open →</span></button>
-    {r && <div className="pj-do">{swap ? <button onClick={() => (r == won ? changeOk(i, r.x, cur) : changeQuote(i, r.x))}>✓ Make {cur} the approved option</button> : <button onClick={() => (billed ? openI(i, true, invoiceOf(j, (inInvoice(j, r.x) ? r : g.l.find((o) => inInvoice(j, o.x))).x)) : invoiceQuote(i, r.x))}>{billed ? "View invoice" : "Convert to invoice"}</button>}<button onClick={() => addQuote(i, r.x)}>Create a duplicate</button><DeleteButton small onClick={() => dropQuote(i, r.x)}>{many ? "Delete " + TIERS.filter((k) => g.slots[k] == r).join(", ") : "Delete"}</DeleteButton></div>}
+    <div className="pj-seg in" role="group" aria-label="Price options">{TIERS.map((k) => <button key={k} aria-pressed={k == cur} onClick={() => show(k)}>{tierName(k)}{okT == k ? " ✓" : ""}</button>)}</div>
+    <button className="pj-opn" onClick={open}>{r ? <span><b>{rs(calc(d).t)}</b><small>{d.no}{r.q.rev ? " R" + r.q.rev : ""} · {tierName(cur)} · {dmy(r.q.date)}</small></span> : <span><b>{tierName(cur)} is empty</b><small>Open it to add work and prices</small></span>}<span>Open →</span></button>
+    {r && <div className="pj-do">{swap ? <button onClick={() => (r == won ? changeOk(i, r.x, cur) : changeQuote(i, r.x))}>✓ Make {tierName(cur)} the approved option</button> : <button onClick={() => (billed ? openI(i, true, invoiceOf(j, (inInvoice(j, r.x) ? r : g.l.find((o) => inInvoice(j, o.x))).x)) : invoiceQuote(i, r.x))}>{billed ? "View invoice" : "Convert to invoice"}</button>}<button onClick={() => addQuote(i, r.x)}>Create a duplicate</button><DeleteButton small onClick={() => dropQuote(i, r.x)}>{many ? "Delete " + TIERS.filter((k) => g.slots[k] == r).map(tierName).join(", ") : "Delete"}</DeleteButton></div>}
     {!r && !Object.keys(g.slots).length && <div className="pj-do"><DeleteButton small onClick={() => dropQuote(i, own.x)}>Delete</DeleteButton></div>}
   </div>;
 }

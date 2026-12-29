@@ -2,7 +2,7 @@
 // Drawn on a 595 x 842 point page and scaled up, so the screen, the image and the PDF are always the same picture.
 import { ICON, schIcons } from "./icons.js";
 import { logoImg } from "./fx.js";
-import { today, m } from "./core.js";
+import { today, m, tierName } from "./core.js";
 import { dnum, dstr, dshort, overall, finished, normalise, phases, payPlan } from "./schedule.js";
 
 export const PAGE = [595, 842];
@@ -27,7 +27,7 @@ export function drawSch(j, k = 3) {
 
   // Header
   B(INK, 0, 0, 595, 82);
-  T(L0, 24, 8, 0, "#c9cbcb", "Your project timeline" + (j.schLabel ? " · " + j.schLabel + " option" : ""));
+  T(L0, 24, 8, 0, "#c9cbcb", "Your project timeline" + (j.schLabel ? " · " + tierName(j.schLabel) + " option" : ""));
   { const t = String(j.name || "").replace("Sample: ", ""); let z = 20; while (z > 12 && wide(t, z, 1) > 278) z -= 0.25; T(L0, 46, z, 1, "#ffffff", cut(t, z, 1, 278)); }
   wrap(j.place || "", 7.2, 290).slice(0, 2).forEach((l, i, all) => T(L0, 60 + i * 9.5, 7.2, 0, "#c9cbcb", i && all.length > 1 ? cut(l, 7.2, 0, 280) : l));
   [[324, "We start", full(a)], [414, "Handover", full(e)], [507, "Total", days == 1 ? "1 day" : days + " days"]].forEach(([px, l, v]) => { T(px, 34, 7.5, 0, "#c9cbcb", l); T(px, 49, 11, 1, "#ffffff", v); });

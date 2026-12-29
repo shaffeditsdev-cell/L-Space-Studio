@@ -1,0 +1,31 @@
+/* Daily work (pages/Daily.jsx). Uses the app's own tokens, so it follows both themes, in the studio and the team workspace. */
+.dw-box{margin:0 0 14px;padding:17px 16px;border-radius:16px;background:var(--card);box-shadow:0 0 0 1px var(--line)}
+#view .dw-box h2{margin:0 0 10px;font-size:18px}.dw-box h2 small{font-weight:400}
+#view .dw-h{margin:6px 0 2px;font-size:26px;line-height:1.2;overflow-wrap:anywhere}
+.dw-hint{margin:8px 0 0;color:var(--mute);font-size:13.5px}#view .dw-h+.dw-box,.dw-h+.dw-hint+.dw-box{margin-top:14px}
+.dw-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px 12px}.dw-form label{min-width:0}
+.dw-form select,.dw-form input{width:100%;min-height:46px}
+#view .dw-add,#view .dw-go{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:50px;margin-top:12px;font-size:16px}
+#view .dw-add .ic,#view .dw-go .ic{width:22px;height:22px;margin:0;fill:none;stroke:#ffffff}
+@media(min-width:768px){#view .dw-add{width:auto;padding:0 24px}}
+.dw-queue{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.dw-queue p{margin:0}
+.dw-up{display:flex;align-items:center;gap:8px;padding:10px 0 0}.dw-up>span{flex:1;min-width:0}
+.dw-up b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}.dw-up small{display:block}.dw-up .bad{color:var(--ink);font-weight:600}
+.dw-up i{display:block;height:6px;margin-top:5px;border-radius:6px;background:linear-gradient(#ee3482,#ee3482) 0/var(--w) 100% no-repeat var(--line)}
+#view .dw-up button{min-height:44px;padding:0 12px;font-size:13px}
+#view .dw-back{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;box-shadow:none;color:var(--mute);font-weight:500}
+#view .dw-back .ic{width:18px;height:18px;margin-right:4px;fill:none;stroke:currentColor}
+#view .dw-row{display:flex;align-items:center;gap:12px;width:100%;min-height:68px;padding:8px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none;color:var(--ink);text-align:left;font-weight:400}
+#view h2+.dw-row{border-top:0}
+.dw-row>img,.dw-row>.dw-bare{flex:none;width:52px;height:52px;border-radius:10px;object-fit:cover}
+.dw-row>span:not(.dw-bare){flex:1;min-width:0}.dw-row b{display:block;font-size:16px;overflow-wrap:anywhere}.dw-row small{display:block;margin-top:2px;font-size:13px}.dw-row em{color:var(--mute);font-size:22px;font-style:normal}
+.dw-bare{display:grid;place-items:center;background:var(--line)}.dw-bare .ic{width:24px;height:24px;margin:0}
+.dw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(46%,190px),1fr));gap:14px 10px}
+.dw-tile{min-width:0;margin:0}
+#view .dw-pic{position:relative;display:block;width:100%;aspect-ratio:1;padding:0;overflow:hidden;border:0;border-radius:12px;background:var(--line);box-shadow:none}
+.dw-pic img,.dw-pic .dw-bare{display:grid;width:100%;height:100%;object-fit:cover}
+.dw-play{position:absolute;inset:0;display:grid;place-items:center}.dw-play svg{width:46px;height:46px;padding:11px;border-radius:50%;background:rgb(0 0 0/.65);fill:#ffffff}
+.dw-pic em{position:absolute;right:7px;bottom:7px;padding:1px 7px;border-radius:7px;background:rgb(0 0 0/.7);color:#ffffff;font-size:12px;font-style:normal;font-weight:600}
+.dw-tile figcaption{padding:6px 2px 0}.dw-tile figcaption b{display:block;font-size:14px;line-height:19px;overflow-wrap:anywhere}.dw-tile figcaption small{display:block;font-size:12.5px;overflow-wrap:anywhere}
+#view .dw-del{min-height:40px;padding:0;border:0;background:none;box-shadow:none;color:var(--mute);font-size:13px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
+#view .dw-form .datebtn{width:100%;min-height:46px;border:1px solid var(--line);background:var(--bg);box-shadow:none;text-align:left}

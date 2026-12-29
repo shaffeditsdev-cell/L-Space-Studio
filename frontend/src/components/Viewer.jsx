@@ -1,4 +1,5 @@
 // Full-screen preview for anything with pages: PDFs made here, uploaded PDFs, shared designs, charts and photos.
+// openViewer({ title, name, video }): plays a video from its address instead.
 // openViewer({ title, name, load }): load() gives a pdf-lib document, a Blob, bytes or an address.
 // It sits outside the app's own tree, so the studio and the client portal both use it as it is.
 import { useEffect, useRef, useState } from "react";
@@ -18,12 +19,13 @@ export async function toBlob(v) {
   return new Blob([v.save ? await v.save() : v], { type: "application/pdf" });
 }
 
-function Viewer({ title, name, load }) {
+function Viewer({ title, name, load, video }) {
   const [pages, setPages] = useState([]), [msg, setMsg] = useState("Preparing the preview…"), [file, setFile] = useState(null), [zoom, setZoom] = useState(1), box = useRef(), top = useRef();
   useEffect(() => {
     let gone = false; const urls = [], add = (b) => { const u = URL.createObjectURL(b); urls.push(u); setPages((l) => [...l, u]); }, back = document.activeElement;
     top.current.focus();
-    (async () => {
+    if (video) setMsg("");
+    else (async () => {
       let b;
       try { b = await toBlob(await load()); if (gone) return; setFile(b); } catch { if (!gone) setMsg("This could not be opened. Check your connection and try again."); return; }
       try {
@@ -40,9 +42,10 @@ function Viewer({ title, name, load }) {
   const save = async () => { try { const how = await saveFile(file, name); toast(how == "saved" ? "Saved" : "Downloaded"); } catch { toast("Not saved. Try again"); } };
   return <div className="vw" role="dialog" aria-modal="true" aria-label={"Preview of " + title}>
     <div className="vw-bar"><button ref={top} className="vw-b" onClick={leave} aria-label="Close preview">{X}</button><b>{title}</b>
-      <span className="vw-z"><button className="vw-b" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z - 0.5))}>−</button><button className="vw-b" aria-label="Zoom in" disabled={zoom >= 3} onClick={() => setZoom((z) => Math.min(3, z + 0.5))}>+</button></span>
-      <button className="vw-dl" disabled={!file} onClick={save}>Download</button></div>
+      {!video && <span className="vw-z"><button className="vw-b" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z - 0.5))}>−</button><button className="vw-b" aria-label="Zoom in" disabled={zoom >= 3} onClick={() => setZoom((z) => Math.min(3, z + 0.5))}>+</button></span>}
+      {video ? <a className="vw-dl" href={video + "?download=1"} download={name}>Download</a> : <button className="vw-dl" disabled={!file} onClick={save}>Download</button>}</div>
     <div className="vw-body" ref={box} onClick={(e) => { if (e.target === e.currentTarget) leave(); }}>
+      {video && <video src={video} controls autoPlay playsInline onError={() => setMsg("This video cannot be played here. Press Download to watch it.")} />}
       {pages.map((u, i) => <img key={u} src={u} alt={`Page ${i + 1}`} style={{ width: zoom * 100 + "%", maxWidth: zoom > 1 ? "none" : undefined }} />)}
       {msg && <p role="status">{msg}</p>}
     </div>

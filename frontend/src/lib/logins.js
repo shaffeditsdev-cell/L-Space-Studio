@@ -2,7 +2,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { request } from "./auth.js";
 
-let state = { users: null, maxTeam: 3, err: "" };
+let state = { users: null, maxTeam: 60, err: "" };
 const subs = new Set();
 const set = (s) => { state = { ...state, ...s }; subs.forEach((f) => f()); };
 

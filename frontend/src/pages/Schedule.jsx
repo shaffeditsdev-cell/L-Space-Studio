@@ -5,7 +5,7 @@ import { go } from "../lib/nav.js";
 import { toast, saveFile, logoImg } from "../lib/fx.js";
 import { H2, Ico, In, DateIn } from "../components/ui.jsx";
 import { confirmDelete, openForm, DeleteButton } from "../components/Sheet.jsx";
-import { dmy, today, short, inRs, calc, isProject, titleOf, jobSplit, quotesOf, planRows } from "../lib/core.js";
+import { dmy, today, short, inRs, calc, isProject, titleOf, jobSplit, quotesOf, planRows, tierName } from "../lib/core.js";
 import { OPTS, dnum, dstr, dshort, overall, finished, okDate, normalise, phases, phaseOf, payPlan, schOpt, schFor, schView, schQuote, copyOption } from "../lib/schedule.js";
 import { drawSch, schPdfDoc } from "../lib/chart.js";
 import { openViewer } from "../components/Viewer.jsx";
@@ -26,7 +26,7 @@ export function ScheduleList() {
     <div className="row"><H2 style={{ margin: 0 }}>Work schedules</H2><button className="p" onClick={() => newSch()}>+ New schedule</button></div>
     <p className="m">Set the start and handover dates, adjust the works, then share one page with the client.</p>
     {l.length ? l.map((g) => <ClientGroup key={g.id} g={g} note={projectsNote(g.items.length)}>{g.items.map(({ j, i }) => !j.sch ? <NotStarted key={j.id} title={titleOf(j)} sub="No work schedule yet" action="+ Make schedule" onClick={() => newSch(i)} /> : <button key={j.id} className="card job" onClick={() => openSch(i)}>
-      <strong>{titleOf(j)}</strong>{schOpt(j) && OPTS.filter((o) => o === schOpt(j) || (j.schAlts || []).some((s) => s.opt === o)).map((o) => <Fragment key={o}> <span className={"tag " + (o === schOpt(j) ? "Sent" : "")}>{o}</span></Fragment>)}<small style={{ display: "block" }}>{j.place ? j.place + " · " : ""}{dmy(j.sch.start)} to {dmy(j.sch.end)}</small><small style={{ display: "block" }}>{overall(j.sch)}% complete</small>
+      <strong>{titleOf(j)}</strong>{schOpt(j) && OPTS.filter((o) => o === schOpt(j) || (j.schAlts || []).some((s) => s.opt === o)).map((o) => <Fragment key={o}> <span className={"tag " + (o === schOpt(j) ? "Sent" : "")}>{tierName(o)}</span></Fragment>)}<small style={{ display: "block" }}>{j.place ? j.place + " · " : ""}{dmy(j.sch.start)} to {dmy(j.sch.end)}</small><small style={{ display: "block" }}>{overall(j.sch)}% complete</small>
     </button>)}</ClientGroup>) : <div className="card">No schedules yet.</div>}
   </>;
 }
@@ -123,7 +123,7 @@ function PayCard({ j, job, sj }) {
   const row = (a, b) => <div className="row"><span>{a}</span><strong>{b}</strong></div>;
   return <div className="card">
     <small>Phase payments (shown on the chart)</small>
-    {s.value != null ? <p><small>You typed this value yourself.{q && calc(q).t > 0 ? ` ${q.no} says ${inRs(calc(q).t)}, and the project uses that. Clear this box to use it here too.` : " The project uses it until there is a quotation."}</small></p> : q ? <p><small>Value from {q.no}{!job.inv && j.schLabel ? ` (${j.schLabel})` : ""}: {inRs(calc(q).t)}</small></p> : j.schLabel ? <p><small>There is no {j.schLabel} quotation for this project yet. Type the value, or make that quotation and it fills in here.</small></p> : null}
+    {s.value != null ? <p><small>You typed this value yourself.{q && calc(q).t > 0 ? ` ${q.no} says ${inRs(calc(q).t)}, and the project uses that. Clear this box to use it here too.` : " The project uses it until there is a quotation."}</small></p> : q ? <p><small>Value from {q.no}{!job.inv && j.schLabel ? ` (${tierName(j.schLabel)})` : ""}: {inRs(calc(q).t)}</small></p> : j.schLabel ? <p><small>There is no {tierName(j.schLabel)} quotation for this project yet. Type the value, or make that quotation and it fills in here.</small></p> : null}
     <label>Project value ₹ (incl. GST)<In type="number" min="0" step="any" value={P.total || ""} placeholder="Type the agreed amount" onCommit={(v) => setPay("value", 0, v)} /></label>
     {l.map((p, i) => <div key={i}>
       {i > 0 && <hr />}
@@ -175,28 +175,28 @@ function OptionCard({ job, s, show }) {
   const now = schOpt(job), alts = job.schAlts || [], at = s === job.sch ? now : s.opt;
   const pick = (o) => {
     if (o === at) return;
-    if (!now) { job.sch.opt = o; commit(); toast("This is now the " + o + " schedule"); offerUndo("Marked as " + o, () => { if (!job.schAlts?.length) delete job.sch.opt; }); return; }
+    if (!now) { job.sch.opt = o; commit(); toast("This is now the " + tierName(o) + " schedule"); offerUndo("Marked as " + tierName(o), () => { if (!job.schAlts?.length) delete job.sch.opt; }); return; }
     if (o === now || alts.some((x) => x.opt === o)) { show(o); return; }
-    openForm(`Add a ${o} schedule?`, <p>It starts with the works, dates and payment shares of the {at} schedule, at 0% progress. Then change what is different. The {at} schedule stays as it is.</p>, () => {
+    openForm(`Add a ${tierName(o)} schedule?`, <p>It starts with the works, dates and payment shares of the {tierName(at)} schedule, at 0% progress. Then change what is different. The {tierName(at)} schedule stays as it is.</p>, () => {
       job.sch.opt = now; // from here on it no longer follows the quotation's option
       const c = copyOption(s, o);
-      (job.schAlts ||= []).push(c); show(o); toast(o + " schedule added");
+      (job.schAlts ||= []).push(c); show(o); toast(tierName(o) + " schedule added");
     });
   };
-  const use = () => openForm(`Use the ${at} schedule?`, <p>The project will follow the {at} schedule. The client keeps seeing the shared one until you press Share update. The {now} schedule is kept. Money already received stays with the project.</p>, () => {
+  const use = () => openForm(`Use the ${tierName(at)} schedule?`, <p>The project will follow the {tierName(at)} schedule. The client keeps seeing the shared one until you press Share update. The {tierName(now)} schedule is kept. Money already received stays with the project.</p>, () => {
     const old = job.sch, k = alts.indexOf(s);
     if (k < 0) return;
-    alts[k] = old; job.sch = s; show(at); toast(at + " is now the project's schedule");
+    alts[k] = old; job.sch = s; show(at); toast(tierName(at) + " is now the project's schedule");
   });
   return <div className="card opt-row" id="schopt">
-    <div className="row"><b>Options</b><div className="pill-list">{OPTS.map((o) => { const there = o === now || alts.some((x) => x.opt === o); return <button key={o} type="button" className={o === at ? "on" : ""} aria-pressed={o === at} onClick={() => pick(o)}>{now && !there ? "+ " : ""}{o}</button>; })}</div></div>
+    <div className="row"><b>Options</b><div className="pill-list">{OPTS.map((o) => { const there = o === now || alts.some((x) => x.opt === o); return <button key={o} type="button" className={o === at ? "on" : ""} aria-pressed={o === at} onClick={() => pick(o)}>{now && !there ? "+ " : ""}{tierName(o)}</button>; })}</div></div>
     {!now ? <p><small>Choose which option this schedule is for. Then you can add the others.</small></p>
       : s === job.sch ? <p><small>In use for this project{alts.length ? "" : ". Tap another option to add its schedule"}.</small></p>
-        : <p className="row"><small>Not in use. The project follows the {now} schedule.</small><button type="button" onClick={use}>Use {at} for the project</button></p>}
+        : <p className="row"><small>Not in use. The project follows the {tierName(now)} schedule.</small><button type="button" onClick={use}>Use {tierName(at)} for the project</button></p>}
   </div>;
 }
 
-const schName = (j) => (j.name.replace("Sample: ", "") + " work schedule" + (j.schLabel ? " " + j.schLabel : "")).replace(/[^\w -]/g, "");
+const schName = (j) => (j.name.replace("Sample: ", "") + " work schedule" + (j.schLabel ? " " + tierName(j.schLabel) : "")).replace(/[^\w -]/g, "");
 const previewSch = (j) => { if (!j.sch.tasks.length) { toast("Add at least one work first"); return; } openViewer({ title: "Work schedule", name: schName(j) + ".pdf", load: () => schPdfDoc(j) }); };
 async function exportSch(j, kind) {
   if (!j.sch.tasks.length) { toast("Add at least one work first"); return; }
@@ -269,10 +269,10 @@ export function ScheduleDetail() {
     setTimeout(() => list.current?.querySelectorAll(".grip")[k]?.focus());
   };
   const remove = () => {
-    const alts = job.schAlts || [], main = s === job.sch, name = alts.length ? j.schLabel + " schedule" : "schedule", next = main && alts[0];
+    const alts = job.schAlts || [], main = s === job.sch, name = alts.length ? tierName(j.schLabel) + " schedule" : "schedule", next = main && alts[0];
     confirmDelete({
       title: `Delete ${alts.length ? name : "work schedule"}?`,
-      text: `The ${name} for ${short(j.name)} (${s.tasks.length} works) will be removed. ${next ? `The ${next.opt} schedule is then used for the project.` : "The project stays."}`,
+      text: `The ${name} for ${short(j.name)} (${s.tasks.length} works) will be removed. ${next ? `The ${tierName(next.opt)} schedule is then used for the project.` : "The project stays."}`,
       yes: "Delete schedule",
       onYes: () => {
         const put = (sch, list) => { job.sch = sch; if (list.length) job.schAlts = list; else delete job.schAlts; };
@@ -331,6 +331,6 @@ export function ScheduleDetail() {
     <button onClick={() => { s.tasks.push({ name: "New work", from: s.end, to: s.end, done: 0 }); applySch(s, "Work added at the bottom"); }}>+ Add work</button> <button className="p" onClick={() => applySch(s)}>Update chart</button>
     </Fragment>
     {j.id && <Docs section="schedule" jobId={j.id} title="Meeting and activity documents" cats={["Meeting", ...new Set(s.tasks.map((t) => t.name).filter(Boolean))]} hint="Pick the meeting or work the PDF belongs to, then upload. Minutes, approvals, method statements…" />}
-    <p className="delrow"><DeleteButton onClick={remove}>Delete this {job.schAlts?.length ? j.schLabel + " " : ""}schedule</DeleteButton></p>
+    <p className="delrow"><DeleteButton onClick={remove}>Delete this {job.schAlts?.length ? tierName(j.schLabel) + " " : ""}schedule</DeleteButton></p>
   </>;
 }

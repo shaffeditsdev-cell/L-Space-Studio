@@ -1,4 +1,4 @@
-// People > Logins (admin): who can sign in. Up to three team logins, and client logins linked to their projects.
+// People > Logins (admin): who can sign in. Team logins (employees and subcontractors), and client logins linked to their projects.
 import { useState } from "react";
 import { db, commit } from "../store/db.js";
 import { toast } from "../lib/fx.js";
@@ -108,7 +108,7 @@ async function forgetPerson(u) {
 function newTeam() {
   openSheet(function TeamLogin() {
     return <Sheet title="New team login" onSave={(d) => saveLogin(null, { role: "team", ...d }).then((u) => () => showSaved(u, d.password))}>
-      <label>Team member (their tasks are matched by this name)<select name="member" required onChange={(e) => { e.target.form.name.value = short(e.target.value); }}>{db.team.map((p) => <option key={p.n} value={p.n}>{short(p.n)} · {p.r}</option>)}</select></label>
+      <label>Team member (their tasks are matched by this name)<select name="member" onChange={(e) => { if (e.target.value) e.target.form.name.value = short(e.target.value); }}>{db.team.map((p) => <option key={p.n} value={p.n}>{short(p.n)}{p.r ? " · " + p.r : ""}</option>)}<option value="">Not on the team list</option></select></label>
       <label>Name<input name="name" required defaultValue={short(db.team[0]?.n || "")} /></label>
       <label>Email<input name="email" type="email" required autoComplete="off" /></label>
       <PasswordField />
@@ -170,12 +170,12 @@ export default function Logins() {
   const team = users.filter((u) => u.role === "team"), clients = users.filter((u) => u.role === "client").sort((a, b) => (a.jobIds.length ? 1 : 0) - (b.jobIds.length ? 1 : 0)), admins = users.filter((u) => u.role === "admin");
   return <>
     <p className="m">Everyone signs in at <b>{location.host}/login</b>. Staff use their email and password, clients only their email. Add a client with an email in Clients and they can sign in.</p>
-    <div className="row"><H2 style={{ margin: "16px 0 0" }} text="Team">Team logins <small>{team.length} of {maxTeam}</small></H2>{team.length < maxTeam && <button className="p" onClick={newTeam}>+ Team login</button>}</div>
+    <div className="row"><H2 style={{ margin: "16px 0 0" }} text="Team">Team logins <small>{team.length}</small></H2>{team.length < maxTeam && <button className="p" onClick={newTeam}>+ Team login</button>}</div>
     <div className="card">
       {admins.map((admin) => <div key={admin.id} className="line"><span className="row" style={{ flexWrap: "nowrap" }}><span className="av">{admin.name[0]}</span><span>{admin.name} <span className="tag Sent">Admin</span>{admin.mustChange && <span className="tag Off">Must choose own password</span>}<small style={{ display: "block" }}>{admin.email}</small></span></span>
         <span className="acct">{admin.id === me?.id ? <small>You: use Password at the bottom of the menu</small> : <button onClick={() => resetPassword(admin)}>Reset password</button>}</span></div>)}
       {team.map((u) => <Row key={u.id} u={u} sub={"tasks for " + short(u.member)} />)}
-      {!team.length && <p className="m">No team logins yet.</p>}
+      {!team.length && <p className="m">No team logins yet. Give each employee and subcontractor their own, so they can upload daily work.</p>}
     </div>
     <div className="row"><H2 style={{ margin: "16px 0 0" }} text="Clients">Client logins</H2><button className="p" onClick={() => newClient()}>+ Client login</button></div>
     <div className="card">

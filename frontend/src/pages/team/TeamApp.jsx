@@ -11,6 +11,7 @@ import { Toast } from "../../components/Toast.jsx";
 import { Account } from "../../components/Account.jsx";
 import { H2, JobTitle, Ring, Ico } from "../../components/ui.jsx";
 import NotFound from "../NotFound.jsx";
+import Daily from "../Daily.jsx";
 
 /* ---------- data ---------- */
 let data = null, err = "";
@@ -52,6 +53,7 @@ function TeamHome() {
   const mine = data.jobs.flatMap((job) => job.tasks.filter((t) => t.mine && !t.done).map((t) => ({ job, t }))).sort((a, b) => (a.t.due || "9").localeCompare(b.t.due || "9"));
   return <>
     <div className="hello"><div><h2>{h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}, {data.member}</h2><small>{mine.length ? `${mine.length} open task${mine.length > 1 ? "s" : ""} for you` : "All clear. Nice work."}</small></div></div>
+    <button className="p dw-go" onClick={() => navigate("/daily")}><Ico n="camera" />Upload today's photos and videos</button>
     <H2>My tasks</H2>
     <div className="card">{mine.length ? mine.map(({ job, t }) => <TaskRow key={job.id + t.k} job={job} t={t} showJob />) : <p className="m">Nothing pending.</p>}</div>
     <H2>My projects</H2>
@@ -99,13 +101,13 @@ function TeamProject() {
 }
 
 /* ---------- frame ---------- */
-const NAV = [["Home", "/", "home"], ["Projects", "/work", "projects"]];
+const NAV = [["Home", "/", "home"], ["Projects", "/work", "projects"], ["Daily", "/daily", "camera"]];
 
 export default function TeamApp() {
   const { data: d, err: e } = useTeam(), navigate = useNavigate(), { pathname } = useLocation();
   useEffect(() => { document.title = "LSPACE Studio"; startVoiceBar(); load(); const t = setInterval(load, 30000); addEventListener("focus", load); return () => { clearInterval(t); removeEventListener("focus", load); }; }, []);
   useEffect(() => { scrollTo(0, 0); }, [pathname]);
-  const at = pathname.startsWith("/work") ? "Projects" : "Home";
+  const at = pathname.startsWith("/work") ? "Projects" : pathname.startsWith("/daily") ? "Daily" : "Home";
   return <>
     <main>
       <header><img src={logoUrl} alt="L-Space" width="52" height="52" /><div><h1>LSPACE Studio</h1><small>Team workspace</small></div><Account /></header>
@@ -115,6 +117,7 @@ export default function TeamApp() {
             <Route index element={<TeamHome />} />
             <Route path="work" element={<TeamProjects />} />
             <Route path="work/:id" element={<TeamProject />} />
+            <Route path="daily" element={<Daily />} />
             <Route path="*" element={<NotFound inline />} />
           </Routes>}
       </div>

@@ -27,3 +27,6 @@
 .thumbs .th-b{display:block;width:100%;padding:0;border:0;border-radius:10px;background:none;box-shadow:none;cursor:zoom-in}
 .vw-on #toast{z-index:70}
 #cl .cl-file{flex-wrap:wrap;gap:12px;align-items:center}#cl .cl-file>span:not(.acct){flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
+
+.vw-bar a.vw-dl{display:grid;place-items:center;min-height:44px;border-radius:12px;color:#ffffff;font-weight:600;text-decoration:none}
+.vw-body video{display:block;width:100%;max-width:1000px;max-height:100%;margin:0 auto;background:#000000;border-radius:8px}

@@ -5,7 +5,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { signOut } from "../../lib/auth.js";
 import { useDark, flipTheme } from "../../lib/theme.jsx";
 import { logoUrl, toast, saveFile, logoImg } from "../../lib/fx.js";
-import { rs, dmy, today, calc, sumRows, sectionTotal, m, TIERS } from "../../lib/core.js";
+import { rs, dmy, today, calc, sumRows, sectionTotal, m, TIERS, tierName } from "../../lib/core.js";
 import { overall } from "../../lib/schedule.js";
 import { drawSch, schPdfDoc } from "../../lib/chart.js";
 import { openViewer, PdfThumb } from "../../components/Viewer.jsx";
@@ -88,7 +88,7 @@ function Quotation({ x, tag }) {
   const [t, setT] = useState(x.okTier || x.tier), l = TIERS.filter((k) => x.opts[k]), pick = l.includes(t) ? t : l[0], o = x.opts[pick], ok = o.status == "Approved", doc = { ...x, ...o, tier: pick, opt: x.opt || l.length > 1 ? pick : "" };
   return <>
     <h1>{x.title}{tag(x.key, x)}</h1><p className="sub">{o.no}, {ok ? "approved" : "valid till " + longDay(o.expiry)}</p>
-    {l.length > 1 && <div className="k-opts" role="group" aria-label="Price options" style={{ gridTemplateColumns: `repeat(${l.length},1fr)` }}>{l.map((k) => <button key={k} aria-pressed={k == pick} onClick={() => setT(k)}>{k}{x.okTier == k ? " ✓" : ""}<small>{rs(x.opts[k].total)}</small></button>)}</div>}
+    {l.length > 1 && <div className="k-opts" role="group" aria-label="Price options" style={{ gridTemplateColumns: `repeat(${l.length},1fr)` }}>{l.map((k) => <button key={k} aria-pressed={k == pick} onClick={() => setT(k)}>{tierName(k)}{x.okTier == k ? " ✓" : ""}<small>{rs(x.opts[k].total)}</small></button>)}</div>}
     <b className="k-big" style={{ display: "block" }}>{rs(o.total)}</b><p className="m">{ok ? "Approved" : "To review"}</p><Shared on={o.on} />
     <PdfButton pdf={docPdf(doc, false)} /><Doc q={doc} />
   </>;

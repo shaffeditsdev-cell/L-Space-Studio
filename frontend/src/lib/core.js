@@ -143,6 +143,8 @@ export const invViews = (j) => (j.invs?.length ? ["", ...j.invs.map((v) => v.id)
 export function totals(j) { if (j.invs?.length) return { ...totals(invView(j)), t: r2(sum(invViews(j), (v) => totals(v).t)) }; const d = j.inv || okDoc(j.q), T = d ? calc(d) : { t: 0 }; return !j.inv && +j.setValue > 0 ? { ...T, t: +j.setValue } : T.t > 0 ? T : { ...T, t: +j.sch?.value || 0 }; }
 /* ---------- price options, payment plan (same code in frontend/src/lib/core.js and backend/lib/quoteMath.js) ---------- */
 export const TIERS = ["High", "Mid", "Low"];
+/** The name people see. "Low" is shown as Standard everywhere; saved data keeps the word Low, so older quotations and shared copies still match. */
+export const tierName = (t) => (t === "Low" ? "Standard" : t);
 /** Work sections of one price option. The option on screen lives in q.sections, the others in q.alt. */
 export const tierWork = (q, t) => (t == (q.tier || "High") ? q.sections : (q.alt && q.alt[t]) || []) || [];
 export const tierNo = (q, t) => (t == (q.tier || "High") ? q.no : (q.nos && q.nos[t]) || q.no);

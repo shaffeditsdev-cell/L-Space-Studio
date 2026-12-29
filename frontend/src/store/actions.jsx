@@ -6,7 +6,7 @@ import { toast, party } from "../lib/fx.js";
 import { openForm, confirmDelete, ask } from "../components/Sheet.jsx";
 import { offerUndo } from "../lib/undo.js";
 import { Inp, Opt, Assignee } from "../components/formFields.jsx";
-import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, totals, paid, r2, payments, jobSplit, splitName, rs, okDoc, rivalOf, quoteGroups, creditOf, dueIn, gstOK, hasWork, tierDoc, titleOf, PAY_MODES, quotesOf, inInvoice, invoiceOf, invView, payFor, snap, setDocSplit } from "../lib/core.js";
+import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, totals, paid, r2, payments, jobSplit, splitName, rs, okDoc, rivalOf, quoteGroups, creditOf, dueIn, gstOK, hasWork, tierDoc, titleOf, PAY_MODES, quotesOf, inInvoice, invoiceOf, invView, payFor, snap, setDocSplit, tierName } from "../lib/core.js";
 import { lockd, lockMsg, log, syncPaid, newId, COSTS, yv, longDay, overPaid } from "../lib/biz.js";
 import { autoPlan, payPlan, phaseOf, schView, schSource, schOpt } from "../lib/schedule.js";
 
@@ -72,15 +72,15 @@ export function changeQuote(i, x, after) {
   const was = okDoc(r.q).tier || "High";
   const { stop, warn } = checkQuote(d);
   if (stop.length) { ready(d, "Approve", () => {}); return; }
-  ask({ title: `Change the approved option to ${t}?`, yes: `Yes, ${t} is approved`,
-    text: [`${was} was ${rs(calc(okDoc(r.q)).t)}. ${t} is ${rs(calc(d).t)}.`, "The project value and the amount to collect follow the new option.", "If this is extra work and not another option, press Cancel and give this quotation its own name first.", "If the client can see these quotations, open Client view afterwards and check which options are shared.", ...warn],
+  ask({ title: `Change the approved option to ${tierName(t)}?`, yes: `Yes, ${tierName(t)} is approved`,
+    text: [`${tierName(was)} was ${rs(calc(okDoc(r.q)).t)}. ${tierName(t)} is ${rs(calc(d).t)}.`, "The project value and the amount to collect follow the new option.", "If this is extra work and not another option, press Cancel and give this quotation its own name first.", "If the client can see these quotations, open Client view afterwards and check which options are shared.", ...warn],
     onYes: () => {
       freeze(i);
       const back = moneySnap(j), typed = j.setValue;
       makeMain(j, x); j.q.okTier = t; delete j.more.find((k) => k.id == x).okTier; delete j.setValue;
       if (j.stage < 7) { stepBack(j); advance(j); }
-      const un = log("Changed", "approved option to " + d.no, { p: titleOf(j), x: `${was} to ${t}, ${rs(calc(d).t)}` });
-      commit(); after?.(); offerUndo(`${t} is approved now`, () => { back(); if (typed) j.setValue = typed; un(); });
+      const un = log("Changed", "approved option to " + d.no, { p: titleOf(j), x: `${tierName(was)} to ${tierName(t)}, ${rs(calc(d).t)}` });
+      commit(); after?.(); offerUndo(`${tierName(t)} is approved now`, () => { back(); if (typed) j.setValue = typed; un(); });
     } });
 }
 /** Must another option give way before x can be approved or invoiced? */
@@ -220,7 +220,7 @@ export function approve(i) {
   ready(j.q, "Approve", () => win(j));
 }
 function win(j) {
-  const q = j.q; q.okTier = q.tier || "High"; j.stage = 4; j.lost = false; info(j).next = ""; log("Approved", "quotation " + q.no, { p: titleOf(j), x: `${q.alt ? q.okTier + " option, " : ""}${rs(calc(q).t)}` }); party(); toast("Approved. Project is on!"); commit();
+  const q = j.q; q.okTier = q.tier || "High"; j.stage = 4; j.lost = false; info(j).next = ""; log("Approved", "quotation " + q.no, { p: titleOf(j), x: `${q.alt ? tierName(q.okTier) + " option, " : ""}${rs(calc(q).t)}` }); party(); toast("Approved. Project is on!"); commit();
 }
 export function markSent(i) { const j = db.jobs[i]; ready(j.q, "Mark as sent", () => { j.stage = 3; j.q.sentTier = j.q.tier || "High"; toast("Marked as sent"); commit(); }); }
 /** Next receipt number across all projects: LS-RC-0001, LS-RC-0002… */
@@ -325,15 +325,15 @@ export function stageBack(i) {
 export function changeOk(i, x, t) {
   const j = db.jobs[i], q = quoteAt(j, x), was = okDoc(q).tier || "High", a = calc(okDoc(q)).t, b = calc(tierDoc(q, t)).t;
   if (t == was || !hasWork(q, t)) return;
-  ask({ title: `Change the approved option to ${t}?`, yes: `Yes, ${t} is approved`,
-    text: [`${was} was ${rs(a)}. ${t} is ${rs(b)}.`, ...(inInvoice(j, x) ? ["The invoice stays as it is. To change it too, open the invoice and press Reload items from quotation."] : !x ? ["The project value and the amount to collect follow the new option."] : []), "If the client can see this quotation, press Share update afterwards."],
+  ask({ title: `Change the approved option to ${tierName(t)}?`, yes: `Yes, ${tierName(t)} is approved`,
+    text: [`${tierName(was)} was ${rs(a)}. ${tierName(t)} is ${rs(b)}.`, ...(inInvoice(j, x) ? ["The invoice stays as it is. To change it too, open the invoice and press Reload items from quotation."] : !x ? ["The project value and the amount to collect follow the new option."] : []), "If the client can see this quotation, press Share update afterwards."],
     onYes: () => {
       if (!x) freeze(i);
       const back = moneySnap(j), raw = q.okTier, typed = j.setValue;
       q.okTier = t;
       if (!x && !j.inv) { delete j.setValue; if (j.stage < 7) { stepBack(j); advance(j); } }
-      const un = log("Changed", "approved option of " + q.no, { p: titleOf(j), x: `${was} to ${t}, ${rs(b)}` });
-      commit(); offerUndo(`${t} is approved now`, () => { back(); if (raw) q.okTier = raw; else delete q.okTier; if (typed) j.setValue = typed; un(); });
+      const un = log("Changed", "approved option of " + q.no, { p: titleOf(j), x: `${tierName(was)} to ${tierName(t)}, ${rs(b)}` });
+      commit(); offerUndo(`${tierName(t)} is approved now`, () => { back(); if (raw) q.okTier = raw; else delete q.okTier; if (typed) j.setValue = typed; un(); });
     } });
 }
 /** Takes the tick away again: a further quotation goes back to Sent, the main one one step back (see stageBack). */
@@ -364,7 +364,7 @@ export function toInvoice(i) {
   const q = okDoc(j.q), t = q.tier || "High";
   ready(q, "Convert", () => {
     if (j.stage >= 4) { convert(i); return; }
-    ask({ title: `Make the final invoice for ${rs(calc(q).t)}?`, text: `This marks the ${j.q.alt ? t + " option" : "quotation"} as approved by the client and the lead as won. You can still edit the invoice and put in add-ons later.`, yes: "Yes, make the invoice",
+    ask({ title: `Make the final invoice for ${rs(calc(q).t)}?`, text: `This marks the ${j.q.alt ? tierName(t) + " option" : "quotation"} as approved by the client and the lead as won. You can still edit the invoice and put in add-ons later.`, yes: "Yes, make the invoice",
       onYes: () => { j.stage = 4; j.lost = false; j.q.okTier = t; info(j).next = ""; convert(i); } });
   });
 }

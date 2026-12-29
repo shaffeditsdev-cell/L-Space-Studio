@@ -7,7 +7,7 @@ import { hashPassword, passwordProblem } from "./passwords.js";
 
 export const ROLES = ["admin", "team", "client"];
 export const STAFF = ["admin", "team"];
-export const MAX_TEAM = Math.max(0, Number(process.env.MAX_TEAM ?? 3));
+export const MAX_TEAM = Math.max(0, Number(process.env.MAX_TEAM ?? 60));
 
 const store = jsonFile("users.json", () => ({ users: [] }));
 

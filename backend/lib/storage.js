@@ -15,6 +15,8 @@
 // The table has row-level security on and no policies: only the secret key (server side) can reach it.
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
+import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, HeadBucketCommand } from "@aws-sdk/client-s3";
@@ -24,7 +26,8 @@ export const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(here, "..
 export const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || path.join(here, "..", "uploads"));
 const TABLE = "lspace_documents";
 // documents: PDFs the admin attaches to leads, projects, designs, schedules, billing, money and people (lib/documents.js).
-const BUCKETS = { shared: path.join(DATA_DIR, "shared"), uploads: UPLOAD_DIR, documents: path.join(DATA_DIR, "documents") };
+const BUCKETS = { shared: path.join(DATA_DIR, "shared"), uploads: UPLOAD_DIR, documents: path.join(DATA_DIR, "documents"), daily: path.join(DATA_DIR, "daily") };
+// daily: photos and videos of the day's work (lib/daily.js).
 
 const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
@@ -105,6 +108,42 @@ export async function blobPut(bucket, name, buf, mime) {
   }
   const { error } = await sb.storage.from(bucket).upload(safe(name), buf, { contentType: mime, upsert: true });
   if (error) throw new Error("Could not store the file: " + error.message);
+}
+
+/** Stores a file that is already on this machine's disk, without reading it all into memory (long videos). */
+export async function blobPutFile(bucket, name, from, mime, size) {
+  if (mode === "local") return fs.promises.copyFile(from, path.join(BUCKETS[bucket], safe(name)));
+  if (mode === "s3") {
+    if (!BUCKETS[bucket]) throw new Error("Unknown bucket");
+    const hash = crypto.createHash("sha256");
+    for await (const c of fs.createReadStream(from)) hash.update(c);
+    const ChecksumSHA256 = hash.digest("base64"); // S3 refuses the file if anything changed on the way
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await s3.send(new PutObjectCommand({ Bucket: S3_BUCKET, Key: `${bucket}/${safe(name)}`, Body: fs.createReadStream(from), ContentLength: size, ContentType: mime, ChecksumSHA256 }));
+        return;
+      } catch (e) {
+        if (attempt >= 3) throw e;
+        await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+      }
+    }
+  }
+  return blobPut(bucket, name, await fs.promises.readFile(from), mime);
+}
+
+/** A readable stream of the file, or of one part of it ({ start, end }, both included). null if it does not exist. */
+export async function blobStream(bucket, name, range) {
+  if (mode === "local") {
+    const f = path.join(BUCKETS[bucket], safe(name));
+    return fs.existsSync(f) ? fs.createReadStream(f, range || {}) : null;
+  }
+  if (mode === "s3") {
+    if (!BUCKETS[bucket]) throw new Error("Unknown bucket");
+    try { return (await s3.send(new GetObjectCommand({ Bucket: S3_BUCKET, Key: `${bucket}/${safe(name)}`, ...(range ? { Range: `bytes=${range.start}-${range.end}` } : {}) }))).Body; }
+    catch (e) { if (isMissing(e)) return null; throw e; }
+  }
+  const buf = await blobGet(bucket, name);
+  return buf && Readable.from([range ? buf.subarray(range.start, range.end + 1) : buf]);
 }
 
 /** The file's bytes, or null if it does not exist. */
@@ -192,7 +231,7 @@ async function migrateLocal() {
     if (!fs.existsSync(dir)) continue;
     for (const f of fs.readdirSync(dir)) {
       if (f.startsWith(".")) continue;
-      const ext = f.split(".").pop(), mime = { pdf: "application/pdf", jpg: "image/jpeg", png: "image/png", webp: "image/webp" }[ext];
+      const ext = f.split(".").pop(), mime = { pdf: "application/pdf", jpg: "image/jpeg", png: "image/png", webp: "image/webp", mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm", "3gp": "video/3gpp" }[ext];
       if (!mime) continue;
       try { await blobPut(bucket, f, fs.readFileSync(path.join(dir, f)), mime); files++; } catch (e) { console.error(`Could not copy ${f}:`, e.message); }
     }

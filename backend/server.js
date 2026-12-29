@@ -6,6 +6,7 @@
 // - /api/admin/*   team and client logins, design sharing (admin only)
 // - /api/ai/*      AI reading of bills and old quotations, and spelling fixes (staff only, key kept server-side)
 // - /api/uploads   stores bill photos and serves them from /uploads (staff only)
+// - /api/daily     daily work photos and videos from site (every staff login)
 // In production it also serves the built React app from ../frontend/dist.
 import "dotenv/config";
 import express from "express";
@@ -19,6 +20,7 @@ import authRoutes from "./routes/auth.js";
 import clientRoutes from "./routes/client.js";
 import adminRoutes from "./routes/admin.js";
 import docRoutes from "./routes/documents.js";
+import dailyRoutes from "./routes/daily.js";
 import { studio, team } from "./routes/studio.js";
 import { notFound, errorHandler } from "./middleware/errorHandler.js";
 import { authenticate, requireRole, hideUnless, sameOrigin, localNoLogin } from "./middleware/auth.js";
@@ -52,6 +54,7 @@ app.use("/api/team", team);
 app.use("/api/client", clientRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/docs", docRoutes);
+app.use("/api/daily", dailyRoutes);
 app.use("/api/ai", requireRole(...STAFF), aiRoutes);
 app.use("/api/uploads", requireRole(...STAFF), uploadRoutes);
 app.get("/uploads/:name", hideUnless(...STAFF), getImage);
