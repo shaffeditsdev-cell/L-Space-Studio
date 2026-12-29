@@ -142,7 +142,8 @@ export function deleteQuote(i, after) {
     text: `${j.q.no} for ${j.q.client || j.name} will be removed${j.stage >= 4 ? ". The project stays, but its payment amounts came from this quotation" : ""}.`,
     also: j.stage < 4 ? `Also delete the lead "${j.name}" (notes and documents list)` : null,
     yes: "Delete quotation",
-    onYes: (all) => later(after, () => {
+    // With the lead gone, its number belongs to the next project, so never stay on (or go to) a page that uses it.
+    onYes: (all) => later(all && (after || location.pathname.startsWith("/projects/")) ? () => go("/projects") : after, () => {
       if (all) offerUndo("Quotation and lead deleted", removeJob(i));
       else { const q = j.q, st = j.stage; delete j.q; if (j.stage == 3) j.stage = 2; offerUndo("Quotation deleted", () => { j.q = q; j.stage = st; }); }
     }),
