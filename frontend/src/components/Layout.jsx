@@ -17,11 +17,12 @@ import "../styles/overview.css";
 import "../styles/kit.css";
 
 // Menu: [label, path, icon]. Vendors, Logins and Sharing are tabs beside the team.
-const NAV = [["Overview", "/", "home"], ["Business", "/money", "business"], ["Leads", "/leads", "leads"], ["Clients", "/clients", "clients"], ["Projects", "/projects", "projects"], ["Designs", "/designs", "designs"], ["Schedule", "/schedule", "schedule"], ["Billing", "/quotations", "billing"], ["Team", "/people", "people"]];
+// Designs, schedules and billing are opened inside a project; the lists across all projects are linked at the foot of Projects.
+const NAV = [["Overview", "/", "home"], ["Business", "/money", "business"], ["Leads", "/leads", "leads"], ["Clients", "/clients", "clients"], ["Projects", "/projects", "projects"], ["Team", "/people", "people"]];
 // Phones: these stay in the bottom bar, the rest is in the Menu.
 const DOCK = ["Overview", "Leads", "Clients", "Projects"];
 const activeTab = (path) => {
-  if (path.startsWith("/quotations") || path.startsWith("/invoices") || path.startsWith("/payments")) return "Billing";
+  if (/^\/(designs|schedule|quotations|invoices|payments)(\/|$)/.test(path)) return "Projects";
   const hit = NAV.find(([, p]) => p != "/" && path.startsWith(p));
   return hit ? hit[0] : "Overview";
 };

@@ -8,7 +8,7 @@ import { ask, openSheet, closeSheet, DeleteButton } from "../components/Sheet.js
 import { BillingTabs, newPayment } from "./Payments.jsx";
 import { ItemPicker } from "./ItemLibrary.jsx";
 import { makeDoc } from "../lib/pdfQuote.js";
-import { calc, m, r2, rs, dmy, words, sumRows, sectionTotal, termBlocks, snap, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, HSN, splitOf, payments, splitNames, splitNote, TIERS, tierWork, hasWork, tierDoc, okDoc, creditOf, dueIn, planRows, gstOK, titleOf, quotesOf, quoteTag, inInvoice, ADDRESS, points, optOf, setDocSplit, setTerms, siteOf, contactText, moveSection, groupOf } from "../lib/core.js";
+import { calc, m, r2, rs, dmy, words, sumRows, sectionTotal, termBlocks, snap, invTag, paid, measure, planBoxes, invoiceFrom, UNITS, SPLIT, HSN, splitOf, payments, splitNames, splitNote, TIERS, tierWork, hasWork, tierDoc, okDoc, creditOf, dueIn, planRows, gstOK, titleOf, quotesOf, quoteTag, inInvoice, ADDRESS, points, optOf, setDocSplit, setTerms, isProject, siteOf, contactText, moveSection, groupOf } from "../lib/core.js";
 import { phases, schSource, schView } from "../lib/schedule.js";
 import { getDoc, openQ, openI, toInvoice, approve, markSent, newQuoteForm, cancelInvoice, newRefund, newCredit, voidCredit, openQuote, addQuote, dropQuote, markQuote, invoiceQuote, quoteAt, changeOk, changeQuote, unapprove } from "../store/actions.jsx";
 import { expText, nextPay } from "../lib/biz.js";
@@ -155,7 +155,7 @@ function Preview({ q, T, inv, got, less = 0 }) {
 
 export function DocEditor({ inv }) {
   const { jobs } = useStore();
-  const i = +useParams().id, j = jobs[i], [sp] = useSearchParams(), x = inv ? "" : sp.get("x") || "", fromP = !!x || sp.has("p");
+  const i = +useParams().id, j = jobs[i], [sp] = useSearchParams(), x = inv ? "" : sp.get("x") || "", fromP = !!x || sp.has("p") || (!!j && isProject(j));
   const [msg, setMsg] = useState("");
   if (!j || (inv && !j.inv)) return <Navigate to={inv ? "/invoices" : "/quotations"} replace />;
   if (x && !quoteAt(j, x)) return <Navigate to={`/projects/${i}?tab=Billing`} replace />;

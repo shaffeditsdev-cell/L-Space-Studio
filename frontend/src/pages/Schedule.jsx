@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef } from "react";
-import { useParams, useSearchParams, Navigate } from "react-router-dom";
+import { useParams, Navigate } from "react-router-dom";
 import { db, ui, useStore, commit, refresh } from "../store/db.js";
 import { go } from "../lib/nav.js";
 import { toast, saveFile, logoImg } from "../lib/fx.js";
@@ -12,7 +12,7 @@ import { openViewer } from "../components/Viewer.jsx";
 import { schIcons, ICON_NAMES } from "../lib/icons.js";
 import { newSch, openSch, later, setPhaseMoney, syncShares } from "../store/actions.jsx";
 import { byClient } from "../lib/clients.js";
-import { ClientGroup, NotStarted, projectsNote } from "../components/ClientGroup.jsx";
+import { ClientGroup, NotStarted, ToProjects, projectsNote } from "../components/ClientGroup.jsx";
 import { ShareBox } from "../components/Share.jsx";
 import { GROUPS, typeOf, whoOf } from "../lib/biz.js";
 import { offerUndo } from "../lib/undo.js";
@@ -22,6 +22,7 @@ export function ScheduleList() {
   const { jobs } = useStore();
   const l = byClient(jobs.map((j, i) => ({ j, i })).filter(({ j }) => j.sch || isProject(j)));
   return <>
+    <ToProjects />
     <div className="row"><H2 style={{ margin: 0 }}>Work schedules</H2><button className="p" onClick={() => newSch()}>+ New schedule</button></div>
     <p className="m">Set the start and handover dates, adjust the works, then share one page with the client.</p>
     {l.length ? l.map((g) => <ClientGroup key={g.id} g={g} note={projectsNote(g.items.length)}>{g.items.map(({ j, i }) => !j.sch ? <NotStarted key={j.id} title={titleOf(j)} sub="No work schedule yet" action="+ Make schedule" onClick={() => newSch(i)} /> : <button key={j.id} className="card job" onClick={() => openSch(i)}>
@@ -241,7 +242,7 @@ function dragWork(ev, s) {
 
 export function ScheduleDetail() {
   const { jobs } = useStore();
-  const sj = +useParams().id, fromP = useSearchParams()[0].has("p"), job = jobs[sj], home = fromP ? "/projects/" + sj : "/schedule";
+  const sj = +useParams().id, job = jobs[sj], fromP = !!job && isProject(job), home = fromP ? "/projects/" + sj : "/schedule";
   const list = useRef();
   useEffect(() => { if (!(logoImg.complete && logoImg.naturalWidth)) { const f = () => refresh(); logoImg.addEventListener("load", f); return () => logoImg.removeEventListener("load", f); } }, []);
   if (!job?.sch) return <Navigate to="/schedule" replace />;

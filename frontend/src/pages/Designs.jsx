@@ -5,7 +5,7 @@ import { saveNow } from "../store/sync.js";
 import { request } from "../lib/auth.js";
 import { short, dmy, isProject, titleOf } from "../lib/core.js";
 import { byClient } from "../lib/clients.js";
-import { ClientGroup, NotStarted } from "../components/ClientGroup.jsx";
+import { ClientGroup, NotStarted, ToProjects } from "../components/ClientGroup.jsx";
 import { go } from "../lib/nav.js";
 import { toast, party, saveFile, toJpeg, pdfToJpegs } from "../lib/fx.js";
 import { H2, H3, In, Area } from "../components/ui.jsx";
@@ -38,6 +38,7 @@ export function DeckList() {
     {f ? <img className="dk-pic" src={imgSrc(f)} alt="" loading="lazy" /> : <span className="dk-pic dk-none">No pictures yet</span>}<span className="dk-tx"><strong>{d.title}</strong><small style={{ display: "block" }}>{jobs[d.job] && titleOf(jobs[d.job]) !== d.place ? titleOf(jobs[d.job]) + " · " : ""}{d.place || d.client}</small><small style={{ display: "block" }}>{d.rooms.length} rooms · {allFiles(d).length} images</small></span></button>
     <div className="dk-do"><button className="p" disabled={!allFiles(d).length} onClick={() => previewDeck(d)}>Preview</button><button onClick={() => open(i)}>Edit</button></div></div>; };
   return <>
+    <ToProjects />
     <div className="row"><H2 style={{ margin: 0 }}>Designs</H2><button className="p" onClick={newDeck}>+ New presentation</button></div>
     <p className="m">Upload 3D views and 2D drawings. The presentation PDF is laid out for you.</p>
     {byClient(of).map((g) => <ClientGroup key={g.id} g={g} note={(n => `${n} presentation${n == 1 ? "" : "s"}`)(g.items.reduce((a, x) => a + x.l.length, 0))}>{g.items.map((x) => <div key={x.j.id}>{x.l.length ? x.l.map(card) : <NotStarted title={titleOf(x.j)} sub="No design presentation yet" action="+ Presentation" onClick={() => newDeck(x.i)} />}</div>)}</ClientGroup>)}
@@ -148,6 +149,7 @@ export function DeckDetail() {
     });
   }, [dk]);
   if (!d) return <Navigate to="/designs" replace />;
+  const inP = !!jobs[d.job] && isProject(jobs[d.job]), home = inP ? "/projects/" + d.job : "/designs";
   const set = (path, v) => { const p = path.split("."), k = p.pop(); p.reduce((o, x) => o[x], d)[k] = v; commit(); };
   const f = (l, k) => <label>{l}<In value={d[k]} onCommit={(v) => set(k, v)} /></label>;
   const a = (l, path, v, n = 3) => <label>{l}<Area rows={n} value={v} onCommit={(x) => set(path, x)} /></label>;
@@ -162,7 +164,7 @@ export function DeckDetail() {
   };
 
   return <>
-    <button onClick={() => go("/designs")}>← All presentations</button>
+    <button onClick={() => go(home)}>← {inP ? titleOf(jobs[d.job]) : "All presentations"}</button>
     <div className="hero banner"><div><small>{d.client}</small><b className="n">{d.title}</b><small>{allFiles(d).length} images · {d.rooms.length} rooms</small></div><button onClick={() => previewDeck(d)}>Preview</button></div>
     <H2>1. Add rooms</H2>
     <div className="chips" style={{ flexWrap: "wrap", padding: 0 }}>{ROOMS.map((n) => <button key={n} onClick={() => { d.rooms.push(room(n)); commit(); }}>+ {n}</button>)}</div>
@@ -183,6 +185,6 @@ export function DeckDetail() {
     <p id="dmsg" className="m" role="status">{msg}</p>
     <Shared d={d} />
     {d.id && <Docs section="designs" refId={d.id} jobId={jobs[d.job]?.id || ""} title="Design PDFs for this presentation" cats={["Design proposal", "Presentation", "Proof", "Other"]} />}
-    <p className="delrow"><DeleteButton onClick={() => confirmDelete({ title: "Delete design presentation?", text: `"${d.title || "Untitled"}" for ${d.client || "this client"} and its pictures will be removed.`, yes: "Delete presentation", onYes: () => later(() => go("/designs"), () => removeAt(db.decks, dk, "Presentation deleted")) })}>Delete this presentation</DeleteButton></p>
+    <p className="delrow"><DeleteButton onClick={() => confirmDelete({ title: "Delete design presentation?", text: `"${d.title || "Untitled"}" for ${d.client || "this client"} and its pictures will be removed.`, yes: "Delete presentation", onYes: () => later(() => go(home), () => removeAt(db.decks, dk, "Presentation deleted")) })}>Delete this presentation</DeleteButton></p>
   </>;
 }

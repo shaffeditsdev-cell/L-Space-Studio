@@ -231,5 +231,8 @@ html:root[data-mode="dark"]:has(#cl){--wash:#000000;--g:#1e2424;--g2:#1e2424;--s
 .ar-none{margin:8px 0 8px 50px}
 .paper .site{display:block;font-size:18px;line-height:1.25;margin:6px 0 2px}
 .paper .contact{display:block;margin-top:4px}
-/* iPhones zoom into any box with text under 16px and stay zoomed, which cuts off the right edge of the page. */
-@media(pointer:coarse){input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color]),select,textarea{font-size:16px!important}}
+/* Projects: links to the lists that cover every project */
+.pj-every{margin-top:30px;padding-top:6px;border-top:1px solid var(--line)}.pj-every h3{font-size:14px;color:var(--mute)}.pj-every div{display:flex;flex-wrap:wrap;gap:8px}#view .pj-every button{min-height:44px;font-size:14px}
+/* A long word or link breaks onto the next line, so it can never make the page wider than the phone */
+#cl,#view{overflow-wrap:break-word}.cl-item summary>.row>span:first-child{min-width:0;overflow-wrap:anywhere}.cl-item summary>.row>span:last-child{flex:none}
+#view .wk>.row input{min-width:0}

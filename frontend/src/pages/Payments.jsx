@@ -5,12 +5,13 @@ import { go } from "../lib/nav.js";
 import { openViewer } from "../components/Viewer.jsx";
 import { H2, Chip, JobTitle } from "../components/ui.jsx";
 import { openForm, DeleteButton } from "../components/Sheet.jsx";
+import { ToProjects } from "../components/ClientGroup.jsx";
 import { Inp, Opt } from "../components/formFields.jsx";
 import { m, r2, rs, K, dmy, short, today, payments, jobSplit, splitNames, paid, totals, creditOf, okDoc, planRows, dueIn, titleOf, PAY_MODES } from "../lib/core.js";
 import { yv, nextPay, expText } from "../lib/biz.js";
 import { addPayment, removePayment, newRefund, dateStop, openQ, openI } from "../store/actions.jsx";
 
-export const BillingTabs = ({ at }) => <div className="seg">{[["/quotations", "Quotations"], ["/invoices", "Invoices"], ["/payments", "Payments"]].map(([p, t]) => <button key={p} className={at == p ? "on" : ""} onClick={() => go(p)}>{t}</button>)}</div>;
+export const BillingTabs = ({ at }) => <><ToProjects /><div className="seg">{[["/quotations", "Quotations"], ["/invoices", "Invoices"], ["/payments", "Payments"]].map(([p, t]) => <button key={p} className={at == p ? "on" : ""} onClick={() => go(p)}>{t}</button>)}</div></>;
 
 const docOf = (j) => j.inv || okDoc(j.q);
 /** What the client has to pay in all: the invoice (or approved quotation) less credit notes and write-offs. */

@@ -155,3 +155,10 @@ html:root[data-mode="dark"]{--wash:#000000;--g:#1e2424;--g2:#1e2424;--sheen:line
 .qcard .seg{margin:10px 0}.qcard .row:last-child{margin-top:10px}
 main button.qopen:not(.p):not(.on){display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;background:none;box-shadow:none;border:0;padding:12px 14px;margin:10px 0}.qopen b{display:block;font-size:20px}.qopen span small{display:block;font-weight:400}
 .line .linkish{background:none!important;border:0;box-shadow:none!important;color:#ee3482;font-weight:600;padding:4px 0;text-decoration:underline;font-size:12px;text-align:left}
+
+/* ---------- the page keeps still, like an installed app ----------
+ * This file loads first, so the rules also hold on the sign-in page: iPhones zoom into any box with text under 16px
+ * and stay zoomed, also after signing in. That pushed the bottom bar off the screen and let the page slide sideways. */
+@media(pointer:coarse){input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color]),select,textarea{font-size:16px!important}}
+/* No pinch zoom or sideways pull. Previews have their own + and - buttons (components/Viewer.jsx). */
+html{touch-action:pan-x pan-y;overscroll-behavior-x:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}

@@ -497,6 +497,6 @@ export function newSch(pre) {
 }
 
 export function openSch(i) {
-  if (!db.jobs[i].sch) { go("/schedule"); newSch(i); return; }
+  if (!db.jobs[i].sch) { newSch(i); return; }
   ui.sday = ui.schOpt = null; go("/schedule/" + i);
 }

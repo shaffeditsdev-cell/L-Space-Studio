@@ -64,6 +64,8 @@ export function ProjectCard({ j, i }) {
   </button>;
 }
 
+/** The lists over every project. Not in the menu, but some records (lost leads, deleted projects, cancelled invoices) are only here. */
+const EVERY = [["Designs", "/designs"], ["Schedules", "/schedule"], ["Quotations", "/quotations"], ["Invoices", "/invoices"], ["Payments", "/payments"]];
 export function ProjectList() {
   const { jobs } = useStore();
   const all = jobs.map((j, i) => ({ j, i })).filter((x) => isProject(x.j)), open = all.filter((x) => !x.j.closed), closed = all.filter((x) => x.j.closed);
@@ -73,6 +75,7 @@ export function ProjectList() {
     <div className="pj-list">{open.map((x) => <ProjectCard key={x.j.id || x.i} {...x} />)}</div>
     {!all.length && <div className="card"><p className="m">No projects yet. Quotations, schedules, bills and money all live inside a project.</p><button className="p" onClick={() => newProject()}>Add project</button></div>}
     {closed.length > 0 && <details className="k-more"><summary>Closed projects ({closed.length})</summary><div className="pj-list">{closed.map((x) => <ProjectCard key={x.j.id || x.i} {...x} />)}</div></details>}
+    <section className="pj-every" aria-label="Across all projects"><h3>Across all projects</h3><div>{EVERY.map(([t, p]) => <button key={p} onClick={() => go(p)}>{t}</button>)}</div></section>
   </>;
 }
 
