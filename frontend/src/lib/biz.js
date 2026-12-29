@@ -1,7 +1,7 @@
 // Business rules on top of core.js: works on site, team, costs, profit, closed months and history.
 // Every field used here is optional on old data, so studios that never fill them in see the same totals as before.
 import { db } from "../store/db.js";
-import { today, r2, sum, calc, okDoc, paid, payments, totals, dueIn, live, todo, isOpen as openLead, info, short, titleOf, spentOn, dmy, rs, planRows, creditOf, status } from "./core.js";
+import { today, r2, sum, calc, okDoc, paid, payments, totals, dueIn, live, todo, isOpen as openLead, info, short, titleOf, spentOn, dmy, rs, planRows, creditOf, status, invViews } from "./core.js";
 import { overall, phases, dstr } from "./schedule.js";
 
 export const newId = (p = "x") => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -51,7 +51,7 @@ export function restoreIt(h) {
 /** After money moves: keep the received totals in step and pin the amount of every part that is now fully paid. */
 export function syncPaid(j) {
   const got = paid(j); j.got = got;
-  if (j.inv) { j.inv.received = got; j.inv.fix = planRows(j).map((r) => (r.state == "Paid" ? r.amt : null)); }
+  if (j.inv) invViews(j).forEach((v) => { v.inv.received = paid(v); v.inv.fix = planRows(v).map((r) => (r.state == "Paid" ? r.amt : null)); });
 }
 
 /* ---------- works, tasks and calls: everything somebody has to do ---------- */
@@ -118,9 +118,9 @@ export function setRec(s, { kind, who = "", n, amt, gst = 0, from }) {
 /** Profit. i: one project, or null for the whole business. mode "now": money received so far; "full": the full agreed amounts. */
 export function profit(i, mode = "now", r) {
   const L = [], ids = (i == null ? db.jobs.map((_, k) => k) : [i]).filter((k) => db.jobs[k].stage >= 4), full = mode == "full";
-  const jobs = ids.map((k) => db.jobs[k]);
-  const gross = r2(full ? sum(jobs, (j) => totals(j).t - creditOf(j)) : sum(jobs, (j) => sum(paysOf(j).filter((p) => inR(p.date, r)), yv)));
-  const gst = r2(full ? sum(jobs, (j) => (totals(j).t - creditOf(j)) * gstShare(j)) : sum(jobs, (j) => sum(paysOf(j).filter((p) => inR(p.date, r)), yv) * gstShare(j)));
+  const jobs = ids.map((k) => db.jobs[k]), bills1 = jobs.flatMap(invViews); // each invoice with its own payments and GST
+  const gross = r2(full ? sum(bills1, (j) => totals(j).t - creditOf(j)) : sum(bills1, (j) => sum(paysOf(j).filter((p) => inR(p.date, r)), yv)));
+  const gst = r2(full ? sum(bills1, (j) => (totals(j).t - creditOf(j)) * gstShare(j)) : sum(bills1, (j) => sum(paysOf(j).filter((p) => inR(p.date, r)), yv) * gstShare(j)));
   const net = r2(gross - gst); let cost = 0;
   L.push([full ? "Agreed with clients" : "Received from clients", gross]);
   if (gst) L.push(["GST in it", -gst]);
@@ -143,9 +143,9 @@ export function profit(i, mode = "now", r) {
 export const neg = (v) => (Math.round(v) < 0 ? "− " + rs(-v) : rs(v));
 
 /** When the next payment is expected: the date the owner set, else the invoice's due date. */
-export const nextPay = (j) => (j.inv ? j.inv.next || j.inv.expiry || "" : "");
+export const nextPay = (j) => (j.invs?.length ? invViews(j).filter((v) => dueIn(v) > 0.5).map(nextPay).filter(Boolean).sort()[0] || "" : j.inv ? j.inv.next || j.inv.expiry || "" : "");
 export const expText = (d) => (!d ? "Payment date not set" : d < today() ? "Was expected " + shortDay(d) : d == today() ? "Expected today" : "Expected " + shortDay(d));
-export const overPaid = (j) => (j.stage >= 4 && (j.inv || j.q) ? r2(Math.max(0, paid(j) - (totals(j).t - creditOf(j)))) : 0);
+export const overPaid = (j) => (j.invs?.length ? r2(sum(invViews(j), overPaid)) : j.stage >= 4 && (j.inv || j.q) ? r2(Math.max(0, paid(j) - (totals(j).t - creditOf(j)))) : 0);
 export const handover = (j) => j.hand || j.sch?.end || "";
 
 /** What needs the owner, most urgent first: [title, text, path]. */
@@ -159,10 +159,11 @@ export function attention() {
     const out = r2(spentOn(i) - paid(j));
     if (out > 0 && j.stage < 7) add(1, `${n} has spent more than it received`, `${rs(out)} short so far`, "/projects/" + i + "?tab=Money");
     if (overPaid(j) > 0.5) add(2, `${who} has paid ${rs(overPaid(j))} extra`, `${n}. Give it back, or use it for new work`, "/projects/" + i + "?tab=Billing");
-    const due = dueIn(j), nx = nextPay(j);
-    if (due > 0.5) {
-      const row = j.sch && planRows(j).find((x) => x.left > 0.5), ph = row && phases(j.sch)[row.i];
-      if (nx && nx < t) add(1, `${rs(due)} is late from ${who}`, `${n}. ${expText(nx)}`, "/invoices/" + i);
+    for (const v of invViews(j)) {
+      const due = dueIn(v), nx = nextPay(v), at = v !== j && v.inv !== j.inv ? "?v=" + v.inv.id : "";
+      if (!(due > 0.5)) continue;
+      const row = v.sch && planRows(v).find((x) => x.left > 0.5), ph = row && phases(j.sch)[row.i];
+      if (nx && nx < t) add(1, `${rs(due)} is late from ${who}`, `${n}. ${expText(nx)}`, "/invoices/" + i + at);
       else if (ph && dstr(ph.f) <= t) add(2, `Collect ${rs(row.left)} from ${who}`, `Phase ${row.i + 1} has started at ${n}. ${rs(due)} is left in all`, "/projects/" + i + "?tab=Billing");
       else add(3, `Collect ${rs(due)} from ${who}`, n, "/projects/" + i + "?tab=Billing");
     }

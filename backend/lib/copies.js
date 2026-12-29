@@ -6,12 +6,13 @@
 import { jsonFile } from "./jsonFile.js";
 import { getState } from "./studio.js";
 import { allUsers } from "./users.js";
-import { r2, calc, paid, creditOf, planRows, overall, hasWork, okDoc, tierDoc, TIERS } from "./quoteMath.js";
+import { r2, calc, paid, creditOf, planRows, overall, hasWork, okDoc, tierDoc, invView, TIERS } from "./quoteMath.js";
 
 const store = jsonFile("copies.json", () => ({ made: false, jobs: {} }));
 export const KINDS = ["quotation", "invoice", "schedule"];
-/** "quotation:<id>" is one of the project's further quotations (job.more), each shared on its own. */
-const MORE = /^quotation:[\w-]{1,40}$/;
+/** "quotation:<id>" is one of the project's further quotations (job.more), "invoice:<id>" one of its further invoices
+ *  (job.invs), each shared on its own. An invoice keeps its id, and so its copy, when it becomes the project's first one. */
+const MORE = /^(quotation|invoice):[\w-]{1,40}$/;
 export const isKind = (k) => typeof k === "string" && (KINDS.includes(k) || MORE.test(k));
 const extra = (j, k) => (Array.isArray(j.more) ? j.more : []).find((q) => q && "quotation:" + q.id === k) || null;
 
@@ -30,8 +31,9 @@ export const makeCopy = {
     const d = tierDoc(q, t), won = q.okTier || okDoc(q).tier || "High";
     return { ...pick(d, [...DOC, "split", "opt"]), title: q.title || jobTitle(j), status: ok && t === won ? "Approved" : "Sent", tier: t, sections: work(d.sections) };
   },
+  /** One invoice with its own payments. j: the project seen through that invoice. */
   invoice(j) {
-    const v = j.inv; if (!v) return null;
+    const v = j?.inv; if (!v) return null;
     return {
       ...pick(v, [...DOC, "bank"]), title: v.title || jobTitle(j), sections: work(v.sections), less: creditOf(j), next: v.next || v.expiry || "", received: r2(paid(j)),
       pays: (Array.isArray(j.pay) ? j.pay : []).filter((p) => +p.amount).map((p) => ({ date: p.date || "", amt: r2((+p.amount || 0) + (+p.tds || 0)), mode: p.refund ? "Refund to you" : +p.tds ? (p.mode || "Payment") + ", with TDS" : p.mode || "" })),
@@ -45,8 +47,12 @@ export const makeCopy = {
 };
 
 const isQuo = (kind) => kind.split(":")[0] === "quotation";
+const isInv = (kind) => kind.split(":")[0] === "invoice";
+/** The key an invoice is shared under: "invoice", or "invoice:<id>" when it has an id. */
+export const invKind = (v) => (v?.id ? "invoice:" + v.id : "invoice");
+const invAt = (j, kind) => { const v = [j.inv, ...(Array.isArray(j.invs) ? j.invs : [])].find((x) => x && invKind(x) === kind); return v ? invView(j, v === j.inv ? "" : v.id) : null; };
 const quoOf = (j, kind) => (kind === "quotation" ? j.q : extra(j, kind)) || null;
-const build = (j, kind, t) => (isQuo(kind) ? makeCopy.quotation(j, quoOf(j, kind), kind === "quotation" ? j.stage >= 4 : quoOf(j, kind)?.st === "Approved", t) : makeCopy[kind](j));
+const build = (j, kind, t) => (isQuo(kind) ? makeCopy.quotation(j, quoOf(j, kind), kind === "quotation" ? j.stage >= 4 : quoOf(j, kind)?.st === "Approved", t) : isInv(kind) ? makeCopy.invoice(invAt(j, kind)) : makeCopy[kind](j));
 
 /* A shared quotation holds one complete piece per shared option in data.opts, each with its own date and version.
  * Older copies kept the common fields once, outside opts: pieces() reads both. */
@@ -83,6 +89,7 @@ function all() {
 /** t: the price option of a quotation. Only that one is shared; options shared before stay as they were. */
 export function shareCopy(jobId, kind, t) {
   const j = live(jobId); if (!j || !isKind(kind)) return null;
+  if (kind === "invoice" && j.inv) kind = invKind(j.inv);
   if (isQuo(kind) && !t) t = quoOf(j, kind)?.tier || "High";
   const data = build(j, kind, t);
   if (!data) return null;
@@ -109,7 +116,7 @@ const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(JSON.pa
 /** For the owner: is each item not shared (off), shared, changed since, or removed on the studio's side? */
 export function copyStates(jobId) {
   const j = live(jobId), rec = copiesOf(jobId), out = {};
-  const more = (Array.isArray(j?.more) ? j.more : []).map((q) => "quotation:" + q.id);
+  const more = (Array.isArray(j?.more) ? j.more : []).map((q) => "quotation:" + q.id).concat([j?.inv, ...(Array.isArray(j?.invs) ? j.invs : [])].filter((v) => v?.id).map(invKind));
   for (const k of new Set([...KINDS, ...more, ...Object.keys(rec).filter((x) => MORE.test(x))])) {
     const c = rec[k], stateOf = (now, x) => (x ? { state: !now ? "gone" : same(x.data, now) ? "shared" : "changed", on: x.on, ver: x.ver, title: x.data.title || "", no: x.data.no || "" } : { state: now ? "off" : "none" });
     if (!isQuo(k)) { out[k] = stateOf(j && build(j, k), c); continue; }

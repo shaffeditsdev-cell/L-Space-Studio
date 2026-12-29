@@ -1,5 +1,5 @@
 // Work schedule maths, ported from the original. The chart is drawn in chart.js.
-import { calc, today, SPLIT, TIERS, inRs, quotesOf, okDoc, optOf, hasWork, tierDoc, payments, paid, splitNames } from "./core.js";
+import { calc, today, SPLIT, TIERS, inRs, quotesOf, okDoc, optOf, hasWork, tierDoc, payments, paid, splitNames, invView } from "./core.js";
 
 export const DAY=864e5,dnum=s=>Math.round(Date.parse(s+"T00:00:00Z")/DAY),dstr=n=>new Date(n*DAY).toISOString().slice(0,10),MON="Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" "),dshort=n=>{const d=new Date(n*DAY);return d.getUTCDate()+" "+MON[d.getUTCMonth()]};
 export const TRADES=[["Site preparation and marking",0,.08],["Civil work",.05,.25],["Electrical wiring",.12,.35],["Plumbing",.15,.32],["False ceiling",.28,.48],["Carpentry work",.35,.75],["Laminates and finishes",.6,.82],["Painting",.68,.9],["Electrical fittings and lights",.82,.93],["Deep cleaning and handover",.92,1]];
@@ -37,6 +37,7 @@ export const phaseOf = (p, np) => { const k = p.ph != null ? +p.ph : splitNames(
  *  s.rec and s.paid are amounts typed here before that, still shown until the project has a payment.
  *  Payments that name no phase fill the phases in order. */
 function received(j, np, due) {
+  j = invView(j); // the schedule follows the project's first invoice; the others have their own payments
   const P = (v) => Math.round((+v || 0) * 100), rec = Array(np).fill(0), l = payments(j).map((p) => ({ ...p, amount: (+p.amount || 0) + (+p.tds || 0) })).filter((p) => p.amount), s = j.sch;
   if (j.schAlt) return rec;
   let loose = 0;

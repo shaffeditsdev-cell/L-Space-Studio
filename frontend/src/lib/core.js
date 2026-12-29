@@ -128,8 +128,19 @@ export function calc(q) {
   if (fee && !(FEE_GST in by)) { const h = r2((fee * FEE_GST) / 200); tax.push(...(q.state == "33" ? [["CGST " + FEE_GST / 2 + "%", h, fee], ["SGST " + FEE_GST / 2 + "%", h, fee]] : [["IGST " + FEE_GST + "%", r2((fee * FEE_GST) / 100), fee]])); }
   return { sub, fee, d, tax, t: r2(sub + fee - d + tax.reduce((a, x) => a + x[1], 0)) };
 }
-/** The project's value: its invoice, the value typed on Edit project (setValue), its quotation, or else the value typed on its work schedule. */
-export function totals(j) { const d = j.inv || okDoc(j.q), T = d ? calc(d) : { t: 0 }; return !j.inv && +j.setValue > 0 ? { ...T, t: +j.setValue } : T.t > 0 ? T : { ...T, t: +j.sch?.value || 0 }; }
+/* A project can have several invoices: j.inv is the first, j.invs holds the others, each with its own id. A payment with
+ * p.inv belongs to that further invoice; every other payment belongs to the first. (Same code in frontend/src/lib/core.js and backend/lib/quoteMath.js.) */
+export const payFor = (j, p) => (p.inv && (j.invs || []).some((v) => v.id == p.inv) ? p.inv : "");
+/** The project as if n ("" is the first) were its only invoice, for reading only. With one invoice it is the project itself. */
+export function invView(j, n = "") {
+  if (!j.invs?.length) return j;
+  const v = n ? j.invs.find((x) => x.id == n) : j.inv; if (!v) return invView(j);
+  const list = Array.isArray(j.pay) ? j.pay : [];
+  return { ...j, inv: v, invs: undefined, pay: list.filter((p) => payFor(j, p) == n), only: list.length > 0, ...(n && { sch: undefined, got: 0 }) };
+}
+export const invViews = (j) => (j.invs?.length ? ["", ...j.invs.map((v) => v.id)].map((n) => invView(j, n)) : [j]);
+/** The project's value: its invoices together, the value typed on Edit project (setValue), its quotation, or else the value typed on its work schedule. */
+export function totals(j) { if (j.invs?.length) return { ...totals(invView(j)), t: r2(sum(invViews(j), (v) => totals(v).t)) }; const d = j.inv || okDoc(j.q), T = d ? calc(d) : { t: 0 }; return !j.inv && +j.setValue > 0 ? { ...T, t: +j.setValue } : T.t > 0 ? T : { ...T, t: +j.sch?.value || 0 }; }
 /* ---------- price options, payment plan (same code in frontend/src/lib/core.js and backend/lib/quoteMath.js) ---------- */
 export const TIERS = ["High", "Mid", "Low"];
 /** Work sections of one price option. The option on screen lives in q.sections, the others in q.alt. */
@@ -143,10 +154,11 @@ export const tierDoc = (q, t) => ({ ...q, tier: t, no: tierNo(q, t), sections: t
  *  With none approved, an empty option left open never hides the prices of the others. */
 export const okDoc = (q) => { if (!q) return q; const cur = q.tier || "High", t = q.okTier || (hasWork(q, cur) ? cur : TIERS.find((x) => hasWork(q, x)) || cur); return t != cur ? tierDoc(q, t) : q; };
 /** Credit notes and write-offs that reduce what is left to pay on the invoice. */
-export const creditOf = (j) => r2(((j.inv && j.inv.credits) || []).reduce((a, c) => a + (c.void ? 0 : +c.amt || 0), 0));
+export const creditOf = (j) => j.invs?.length ? r2(sum(invViews(j), creditOf)) : r2(((j.inv && j.inv.credits) || []).reduce((a, c) => a + (c.void ? 0 : +c.amt || 0), 0));
 /** The payment plan. A part that was fully paid keeps its amount (inv.fix), so later changes go to the parts still open.
  *  The parts always make the exact total. Money fills them in order. */
 export function planRows(j) {
+  j = invView(j); // with several invoices each has its own plan; the project's is the first one's
   const T = Math.max(0, r2(totals(j).t - creditOf(j))), h = jobSplit(j), fix = (j.inv && j.inv.fix) || [], G = Math.max(0, r2(paid(j)));
   let cum = 0, used = 0;
   const a = h.map((_, i) => { if (fix[i] == null) return null; cum = r2(cum + fix[i]); if (G < cum) return null; const v = Math.min(fix[i], r2(Math.max(0, T - used))); used = r2(used + v); return v; });
@@ -198,6 +210,8 @@ export const sectionTotal = (s) => s.items.reduce((v, x) => v + r2(x.qty * x.rat
 export const paid = (j) => {
   const l = payments(j);
   if (l.length) return r2(l.reduce((a, p) => a + (+p.amount || 0) + (+p.tds || 0), 0)); // TDS the client kept back counts as paid
+  if (j.only) return 0; // the project's payments are all on its other invoices
+  if (j.invs?.length) return r2(sum(invViews(j), paid));
   const s = jobSplit(j);
   return j.inv && j.inv.received != null ? j.inv.received : j.got != null ? j.got : (totals(j).t * (j.stage >= 7 ? 100 : j.stage >= 6 ? s.slice(0, -1).reduce((a, b) => a + b, 0) : j.stage >= 5 ? s[0] : 0)) / 100;
 };
@@ -217,7 +231,8 @@ export const gstOK = (g) => {
   return A[(36 - (t % 36)) % 36] == g[14];
 };
 /* A project can hold further quotations in j.more, each with its own id and status (st). j.q stays the main one.
- * There is one invoice: it starts from one quotation (inv.src, empty for the main one), and others are added as sections marked "from". */
+ * Each quotation gets its own invoice (inv.src: which one it came from, empty for the main one). On older invoices, further quotations
+ * were added as sections marked "from"; splitInvoice in store/actions.jsx takes those out again. */
 export const quotesOf = (j) => [...(j.q ? [{ q: j.q, x: "" }] : []), ...(j.more || []).map((q) => ({ q, x: q.id }))];
 export const quoteTag = (j, x) => (x ? (j.more || []).find((q) => q.id == x)?.st || "Draft" : tagOf(j));
 /** Quotations of the same work saved one per price option (one High, one Mid, one Low) belong together and show as one.
@@ -236,13 +251,17 @@ export function quoteGroups(j) {
 export const groupOf = (j, x) => quoteGroups(j).find((g) => g.l.some((r) => r.x == x));
 /** The approved or invoiced quotation that x is another price option of, if any. */
 export const rivalOf = (j, x) => groupOf(j, x)?.l.find((r) => r.x != x && (r.st == "Approved" || inInvoice(j, r.x)));
-/** Is this quotation already in the invoice? */
-export const inInvoice = (j, x) => !!j.inv && ((j.inv.src || "") == x || j.inv.sections.some((s) => s.from == (x || "main")));
+/** The invoice quotation x is on: "" is the first, else its id. null: not invoiced yet. */
+export const invoiceOf = (j, x) => { const on = (v) => (v.src || "") == x || v.sections.some((s) => s.from == (x || "main")); return j.inv && on(j.inv) ? "" : (j.invs || []).find(on)?.id ?? null; };
+export const inInvoice = (j, x) => invoiceOf(j, x) != null;
+/** Quotations that were added to invoice v, which could each have their own: "main" or an id. */
+export const mergedIn = (v) => [...new Set((v?.sections || []).map((s) => s.from).filter(Boolean))].filter((f) => (f == "main" ? "" : f) != (v.src || ""));
+const invNo = (i) => { const j = db.jobs[i], used = new Set([j.inv, ...(j.invs || []), ...(j.voids || [])].filter(Boolean).map((v) => v.no)), base = "LS-INV-DRAFT-" + (i + 1); let n = 2; if (!used.has(base)) return base; while (used.has(base + "-" + n)) n++; return base + "-" + n; };
 export const invoiceFrom = (i, x = "") => {
   const j = db.jobs[i];
   // A copy of the approved option only: the other price options, the payment phases in the terms and the quotation's own status stay behind.
   const { tier, alt, altTerms, nos, okTier, sentTier, id, st, opt, shown, ...q } = snap(okDoc(x ? j.more.find((k) => k.id == x) : j.q));
-  return { ...q, ...(x && { src: x }), terms: noPhases(q.terms), subject: String(q.subject || "").replace(/proposed estimated quote/i, "Invoice"), no: "LS-INV-DRAFT-" + (i + 1), rev: 0, date: today(), expiry: today(7), notes: "Thank you for your business. Please quote the invoice number with your payment.", bank: "", received: paid(j) };
+  return { ...q, ...(x && { src: x }), terms: noPhases(q.terms), subject: String(q.subject || "").replace(/proposed estimated quote/i, "Invoice"), no: invNo(i), rev: 0, date: today(), expiry: today(7), notes: "Thank you for your business. Please quote the invoice number with your payment.", bank: "", received: paid(j) };
 };
 export function freeze(i) { const j = db.jobs[i]; if (j && j.stage >= 4 && j.got == null) j.got = paid(j); }
 
@@ -253,7 +272,7 @@ export const todo = (j) => { if (!j.todo) j.todo = TASKS.map(([t, r], i) => ({ t
 export const isProject = (j) => j.stage >= 4 || (!j.lost && !!(j.proj || j.clientId || j.q));
 export const live = (j) => j.stage >= 4 && j.stage < 7;
 export const pct = (j) => (j.stage >= 7 ? 100 : j.stage < 4 ? 0 : Math.round((todo(j).filter((t) => t.done).length / Math.max(1, todo(j).length)) * 100));
-export const dueIn = (j) => (j.stage >= 4 ? Math.max(0, r2(totals(j).t - creditOf(j) - paid(j))) : 0);
+export const dueIn = (j) => (j.invs?.length ? r2(sum(invViews(j), dueIn)) : j.stage >= 4 ? Math.max(0, r2(totals(j).t - creditOf(j) - paid(j))) : 0);
 export const titleOf = (j) => j.title || j.q?.title || j.place || short(j.name) || "Project";
 /** Everything spent on project i: its bills plus costs typed without a bill. A bill marked as "already entered" is not counted twice. */
 export const spentOn = (i) => r2(db.bills.filter((b) => b.job == i && !b.cid).reduce((s, b) => s + (+b.a || 0), 0) + (db.jobs[i]?.costs || []).reduce((s, c) => s + (+c.amt || 0), 0));

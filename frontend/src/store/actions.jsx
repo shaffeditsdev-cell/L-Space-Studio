@@ -6,7 +6,7 @@ import { toast, party } from "../lib/fx.js";
 import { openForm, confirmDelete, ask } from "../components/Sheet.jsx";
 import { offerUndo } from "../lib/undo.js";
 import { Inp, Opt, Assignee } from "../components/formFields.jsx";
-import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, totals, paid, r2, payments, jobSplit, splitName, rs, okDoc, rivalOf, quoteGroups, creditOf, dueIn, gstOK, hasWork, tierDoc, titleOf, PAY_MODES, quotesOf, inInvoice, snap, setDocSplit } from "../lib/core.js";
+import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, totals, paid, r2, payments, jobSplit, splitName, rs, okDoc, rivalOf, quoteGroups, creditOf, dueIn, gstOK, hasWork, tierDoc, titleOf, PAY_MODES, quotesOf, inInvoice, invoiceOf, invView, payFor, snap, setDocSplit } from "../lib/core.js";
 import { lockd, lockMsg, log, syncPaid, newId, COSTS, yv, longDay, overPaid } from "../lib/biz.js";
 import { autoPlan, payPlan, phaseOf, schView, schSource, schOpt } from "../lib/schedule.js";
 
@@ -14,7 +14,8 @@ import { autoPlan, payPlan, phaseOf, schView, schSource, schOpt } from "../lib/s
 export const getDoc = (i, inv) => { const j = db.jobs[i]; if (!j) return null; return inv ? j.inv : j.q || (j.q = newQuote(i, i == 0)); };
 
 export function openQ(i) { freeze(i); ui.mode = "Edit"; ui.open = ""; const q = getDoc(i, false); ui.shown = calc(q).t; commit(); go("/quotations/" + i); }
-export function openI(i, p) { ui.mode = "Edit"; ui.open = ""; ui.shown = calc(db.jobs[i].inv).t; go("/invoices/" + i + (p ? "?p=1" : "")); }
+/** n: which invoice of the project, "" for the first. */
+export function openI(i, p, n = "") { ui.mode = "Edit"; ui.open = ""; ui.shown = calc(invView(db.jobs[i], n).inv).t; const s = [p && "p=1", n && "v=" + n].filter(Boolean).join("&"); go("/invoices/" + i + (s && "?" + s)); }
 
 /* ---------- a project's quotations: x is "" for the main one, else the id of one in j.more. p: opened from the project page ---------- */
 export const quoteAt = (j, x) => (x ? (j.more || []).find((q) => q.id == x) : j.q);
@@ -91,18 +92,40 @@ export function markQuote(i, x, st) {
   if (st == "Approved" && j.stage < 4 && !j.inv) { ready(q, "Approve", () => { makeMain(j, x); openQuote(i, "", false); win(j); }); return; }
   ready(q, st == "Approved" ? "Approve" : "Mark as sent", () => { q.st = st; if (st == "Approved") { q.okTier = q.tier || "High"; log("Approved", "quotation " + q.no, { p: titleOf(j), x: rs(calc(q).t) }); } commit(); toast(st == "Approved" ? "Approved" : "Marked as sent"); });
 }
-/** The first quotation becomes the project's invoice. Later ones are added to that same invoice. */
+/** Every quotation gets an invoice of its own, with its own number, payments and balance. */
 export function invoiceQuote(i, x) {
   const j = db.jobs[i], q = okDoc(quoteAt(j, x));
-  if (inInvoice(j, x)) { openI(i, true); return; }
+  if (inInvoice(j, x)) { openI(i, true, invoiceOf(j, x)); return; }
   if (!x && !j.inv) { toInvoice(i); return; }
   if (!(calc(q).t > 0)) { toast("Add items first"); return; }
   if (mustSwap(j, x)) { changeQuote(i, x); return; }
-  const won = () => { if (j.stage < 4) { j.stage = 4; j.lost = false; info(j).next = ""; } if (x) { const k = quoteAt(j, x); k.st = "Approved"; k.okTier ||= k.tier || "High"; } };
+  const won = () => { if (j.stage < 4) { j.stage = 4; j.lost = false; info(j).next = ""; } const k = quoteAt(j, x); if (x) k.st = "Approved"; k.okTier ||= okDoc(k).tier || "High"; };
   if (!j.inv) { ready(q, "Convert", () => { won(); j.inv = invoiceFrom(i, x); syncPaid(j); log("Converted", `quotation ${q.no} to an invoice`, { p: titleOf(j), x: rs(calc(j.inv).t) }); commit(); openI(i, true); toast("Invoice created"); }); return; }
-  const add = q.sections.filter((s) => s.items.length).map((s) => ({ ...JSON.parse(JSON.stringify(s)), name: (q.title ? q.title + ": " : "") + s.name, addon: true, from: x || "main" })), was = calc(j.inv).t, now = calc({ ...j.inv, sections: [...j.inv.sections, ...add] }).t;
-  ready(q, "Add", () => ask({ title: `Add ${q.no} to ${j.inv.no}?`, text: [...(rivalOf(j, x) ? [`Careful: another option of this quotation, ${rivalOf(j, x).q.no}, is already approved. This adds to the bill and does not replace it.`] : []), `The project has one invoice. Its total goes from ${rs(was)} to ${rs(now)}.`, "The invoice's own GST, discount and handling fee settings apply to the added work."], yes: "Yes, add it",
-    onYes: () => { won(); j.inv.sections.push(...add); syncPaid(j); log("Added", `quotation ${q.no} to ${j.inv.no}`, { p: titleOf(j), x: rs(now) }); commit(); openI(i, true); toast("Added to the invoice"); } }));
+  const r = rivalOf(j, x), make = () => {
+    won();
+    const v = { ...invoiceFrom(i, x), id: newId("v"), received: 0 };
+    (j.invs ||= []).push(v); syncPaid(j);
+    log("Converted", `quotation ${q.no} to its own invoice, ${v.no}`, { p: titleOf(j), x: rs(calc(v).t) }); commit(); openI(i, true, v.id); toast("Separate invoice created");
+  };
+  ready(q, "Convert", () => (r ? ask({ title: "Bill both options?", text: [`Careful: another option of this quotation, ${r.q.no}, is already approved or invoiced. This makes a second invoice and does not replace the first.`], yes: "Yes, make another invoice", onYes: make }) : make()));
+}
+/** Takes a quotation that was added to invoice n out again, into an invoice of its own. from: "main" or the quotation's id. Payments stay where they are. */
+export function splitInvoice(i, n, from) {
+  const j = db.jobs[i], V = invView(j, n), v = V.inv, x = from == "main" ? "" : from, q = quoteAt(j, x), mine = v.sections.filter((s) => s.from == from), rest = v.sections.filter((s) => s.from != from);
+  if (!mine.length) return;
+  if (lockd(v.date)) { toast(lockMsg()); return; }
+  const pre = q?.title ? q.title + ": " : "", clean = JSON.parse(JSON.stringify(mine)).map(({ from: _f, addon: _a, ...s }) => ({ ...s, name: pre && s.name.startsWith(pre) ? s.name.slice(pre.length) : s.name }));
+  const { credits, fix, next, id, src, history, ...same } = snap(v), fresh = q ? invoiceFrom(i, x) : { ...same, no: v.no + "-2" };
+  const made = { ...fresh, ...(x && { src: x }), sections: clean, id: newId("v"), received: 0, date: v.date, expiry: v.expiry, bank: v.bank }, left = calc({ ...v, sections: rest }).t, got = paid(V);
+  ask({ title: "Make it a separate invoice?", yes: "Yes, separate it",
+    text: [`${v.no} goes from ${rs(calc(v).t)} to ${rs(left)}.`, `${q?.title || "The other quotation"} gets its own invoice, ${made.no}, for ${rs(calc(made).t)}.`, ...(got > 0 ? [`The ${rs(got)} received stays on ${v.no}.${got > left + 0.5 ? ` That is ${rs(got - left)} more than its new total.` : ""}`] : []), "If the client can see this invoice, press Share update afterwards."],
+    onYes: () => {
+      const was = v.sections, back = moneySnap(j), list = j.invs && [...j.invs];
+      v.sections = rest; (j.invs ||= []).push(made); syncPaid(j);
+      const un = log("Separated", `${made.no} from ${v.no}`, { p: titleOf(j), x: rs(calc(made).t) });
+      commit(); openI(i, true, made.id);
+      offerUndo("Separate invoice made", () => { go(`/projects/${i}?tab=Billing`); v.sections = was; if (list) j.invs = list; else delete j.invs; back(); un(); });
+    } });
 }
 export function openP(i) { freeze(i); commit(); go("/projects/" + i); }
 export function openL(i) { go("/leads/" + i); }
@@ -150,16 +173,20 @@ export function deleteQuote(i, after) {
   });
 }
 /** An invoice is cancelled, never erased: it stays on the project as Cancelled and its number is not used again. */
-export function cancelInvoice(i, after) {
+export function cancelInvoice(i, after, n = "") {
   const j = db.jobs[i]; if (!j?.inv) return;
-  if (payments(j).some((p) => +p.amount)) { toast("This invoice has payments, so it stays. Edit its items, or record a refund."); return; }
-  if (creditOf(j)) { toast("Undo its credit note or write-off first."); return; }
-  if (lockd(j.inv.date)) { toast(lockMsg()); return; }
-  ask({ title: `Cancel ${j.inv.no}?`, text: "It stays on the project as Cancelled, and its number is never used again. The quotation and the project stay.", yes: "Yes, cancel it", no: "No, keep it",
+  const V = invView(j, n), many = V !== j;
+  if (payments(V).some((p) => +p.amount) || (many && paid(V) > 0)) { toast("This invoice has payments, so it stays. Edit its items, or record a refund."); return; }
+  if (creditOf(V)) { toast("Undo its credit note or write-off first."); return; }
+  if (lockd(V.inv.date)) { toast(lockMsg()); return; }
+  ask({ title: `Cancel ${V.inv.no}?`, text: "It stays on the project as Cancelled, and its number is never used again. The quotation and the project stay.", yes: "Yes, cancel it", no: "No, keep it",
     onYes: () => later(after, () => {
-      const v = j.inv, un = log("Cancelled", "invoice " + v.no, { p: titleOf(j), x: rs(calc(v).t) });
-      delete j.inv; (j.voids ||= []).unshift({ ...v, void: today() });
-      offerUndo("Invoice cancelled", () => { j.voids.shift(); j.inv = v; un(); });
+      const v = V.inv, main = j.inv, list = j.invs, un = log("Cancelled", "invoice " + v.no, { p: titleOf(j), x: rs(calc(v).t) });
+      // The first invoice's place never stays empty while there are others: the next one moves up.
+      const rest = (list || []).filter((k) => k !== v); if (v === main) { if (rest.length) j.inv = rest.shift(); else delete j.inv; }
+      if (rest.length) j.invs = rest; else delete j.invs;
+      (j.voids ||= []).unshift({ ...v, void: today() });
+      offerUndo("Invoice cancelled", () => { j.voids.shift(); j.inv = main; if (list) j.invs = list; un(); });
     }) });
 }
 export function deleteJob(i, kind, after) {
@@ -211,6 +238,7 @@ export function addPayment(i, p) {
   const entry = { no: p.refund ? "" : nextReceiptNo(), date: p.date || today(), amount: r2(+p.amount || 0), mode: p.mode || "", towards: p.towards || "", ref: p.ref || "", note: p.note || "" };
   if (+p.tds) entry.tds = r2(+p.tds);
   if (p.refund) entry.refund = true;
+  if (p.inv) entry.inv = p.inv;
   j.pay.push(entry);
   syncPaid(j); advance(j);
   commit();
@@ -218,17 +246,18 @@ export function addPayment(i, p) {
 }
 /** Moves the project on when the received total covers a milestone (never to Handed over). */
 function advance(j) {
-  const t = totals(j).t, got = paid(j), s = jobSplit(j);
+  const V = invView(j), t = totals(V).t, got = paid(V), s = jobSplit(V); // the project's steps follow its first invoice
   if (t > 0 && s.length > 1) { if (j.stage == 4 && got >= (t * s[0]) / 100 - 0.5) j.stage = 5; if (j.stage == 5 && s.length > 2 && got >= (t * s.slice(0, -1).reduce((a, b) => a + b, 0)) / 100 - 0.5) j.stage = 6; }
 }
 /** Everything about a project's money and stage, to put back with Undo. */
 function moneySnap(j) {
-  const was = { pay: Array.isArray(j.pay) ? j.pay.map((p) => ({ ...p })) : null, got: j.got, received: j.inv?.received, fix: j.inv?.fix, okTier: j.q?.okTier, stage: j.stage, lost: j.lost, proj: j.proj, q: j.q, more: j.more && [...j.more], next: j.lead?.next, rec: j.sch?.rec, paid: j.sch?.paid };
+  const was = { pay: Array.isArray(j.pay) ? j.pay.map((p) => ({ ...p })) : null, got: j.got, received: j.inv?.received, fix: j.inv?.fix, okTier: j.q?.okTier, stage: j.stage, lost: j.lost, proj: j.proj, q: j.q, more: j.more && [...j.more], next: j.lead?.next, rec: j.sch?.rec, paid: j.sch?.paid, invs: (j.invs || []).map((v) => [v, v.received, v.fix]) };
   const put = (o, k, v) => { if (!o) return; if (v === undefined) delete o[k]; else o[k] = v; };
   return () => {
     if (was.pay) j.pay = was.pay; else delete j.pay;
     for (const k of ["got", "stage", "lost", "proj", "q", "more"]) put(j, k, was[k]);
     put(j.inv, "received", was.received); put(j.inv, "fix", was.fix); put(j.q, "okTier", was.okTier); put(j.lead, "next", was.next); put(j.sch, "rec", was.rec); put(j.sch, "paid", was.paid);
+    was.invs.forEach(([v, r, f]) => { put(v, "received", r); put(v, "fix", f); });
   };
 }
 /** A payment with no bank details or note of its own: made by Record or typed on the schedule, so it may be changed there. */
@@ -244,7 +273,7 @@ export function setPhaseMoney(i, k, amount) {
   const entry = (ph, amount, no, date) => ({ no, date, amount, mode: "", towards: splitName(ph, np), ref: "", note: "", ph });
   // Money known only as a total (or typed here before payments were listed) becomes one entry per phase first.
   if (!payments(j).length) j.pay = P.rec.map((v, ph) => entry(ph, v, "", "")).filter((p) => p.amount > 0);
-  const mine = j.pay.filter((p) => phaseOf(p, np) === k && plain(p));
+  const mine = j.pay.filter((p) => !payFor(j, p) && phaseOf(p, np) === k && plain(p));
   if (diff > 0) {
     if (mine.length) mine.at(-1).amount = r2(mine.at(-1).amount + diff);
     else j.pay.push(entry(k, diff, nextReceiptNo(), today()));
@@ -316,14 +345,14 @@ export function unapprove(i, x) {
 }
 /** After money is taken back: the project's stage goes back to what the received total still covers. */
 function stepBack(j) {
-  const t = totals(j).t, s = jobSplit(j), n = s.length, got = paid(j), covers = (x) => got >= (t * s.slice(0, x).reduce((a, b) => a + b, 0)) / 100 - 0.5;
+  const V = invView(j), t = totals(V).t, s = jobSplit(V), n = s.length, got = paid(V), covers = (x) => got >= (t * s.slice(0, x).reduce((a, b) => a + b, 0)) / 100 - 0.5;
   if (j.stage < 4 || !(t > 0) || covers(n)) return;
   j.stage = Math.min(j.stage, n > 2 && covers(n - 1) ? 6 : n > 1 && covers(1) ? 5 : 4);
 }
 export function removePayment(i, k) {
   const j = db.jobs[i];
   if (lockd(j.pay[k]?.date)) { toast(lockMsg()); return; }
-  const stage = j.stage, [x] = j.pay.splice(k, 1); if (!j.pay.length) { j.got = 0; if (j.inv) j.inv.received = 0; } syncPaid(j); stepBack(j);
+  const stage = j.stage, [x] = j.pay.splice(k, 1); if (!j.pay.length) { j.got = 0; [j.inv, ...(j.invs || [])].forEach((v) => { if (v) v.received = 0; }); } syncPaid(j); stepBack(j);
   const un = log("Deleted", (x.refund ? "refund " : "payment ") + rs(Math.abs(yv(x))), { p: titleOf(j), x: [longDay(x.date), x.mode, x.note].filter(Boolean).join(", "), r: { k: "pay", job: j.id, d: x } });
   commit();
   offerUndo(x.refund ? "Refund deleted" : "Payment deleted", () => { j.pay.splice(Math.min(k, j.pay.length), 0, x); syncPaid(j); j.stage = stage; un(); });
@@ -341,20 +370,20 @@ export function toInvoice(i) {
 }
 
 /* ---------- refunds, credit notes and write-offs ---------- */
-export function newRefund(i) {
-  const j = db.jobs[i], max = r2(paid(j));
+export function newRefund(i, n = "") {
+  const j = invView(db.jobs[i], n), max = r2(paid(j));
   openForm("Record a refund", <>
-    <p className="m">{titleOf(j)}, {rs(max)} received</p>
+    <p className="m">{titleOf(j)}{n || db.jobs[i].invs?.length ? ", " + j.inv.no : ""}, {rs(max)} received</p>
     <div className="grid"><Inp n="amount" l="Amount paid back (₹)" t="number" min="1" step="any" def={overPaid(j) || ""} /><Inp n="date" l="Date" t="date" def={today()} /><Opt n="mode" l="Method" list={PAY_MODES.map((x) => [x, x])} val="Bank transfer" /></div>
     <Inp n="note" l="Reason (optional)" required={false} />
     <p className="m">If the work or the price came down, edit the invoice items too. Otherwise this money shows as due again.</p>
-  </>, (d) => { addPayment(i, { ...d, amount: -d.amount, refund: true, towards: "Refund" }); log("Refunded", rs(+d.amount), { p: titleOf(j), x: d.note }); toast("Refund saved"); },
+  </>, (d) => { addPayment(i, { ...d, amount: -d.amount, refund: true, towards: "Refund", inv: n }); log("Refunded", rs(+d.amount), { p: titleOf(j), x: d.note }); toast("Refund saved"); },
   (d) => (!(+d.amount > 0) ? "Enter the amount." : +d.amount > max ? `It can be ${rs(max)} at most.` : dateStop(d.date)));
 }
-const nextCredit = () => { let n = 0; db.jobs.forEach((j) => [j.inv, ...(j.voids || [])].forEach((v) => (v?.credits || []).forEach((c) => { const k = +String(c.no || "").replace(/\D/g, ""); if (k > n) n = k; }))); return "LS-CN-" + (n + 1); };
+const nextCredit = () => { let n = 0; db.jobs.forEach((j) => [j.inv, ...(j.invs || []), ...(j.voids || [])].forEach((v) => (v?.credits || []).forEach((c) => { const k = +String(c.no || "").replace(/\D/g, ""); if (k > n) n = k; }))); return "LS-CN-" + (n + 1); };
 /** kind "credit": a numbered credit note. "off": the client will not pay this part, so it is written off as a loss. */
-export function newCredit(i, kind) {
-  const j = db.jobs[i], max = dueIn(j), off = kind == "off";
+export function newCredit(i, kind, n = "") {
+  const j = invView(db.jobs[i], n), max = dueIn(j), off = kind == "off";
   if (!max) { toast("Nothing is left to pay on this invoice"); return; }
   openForm(off ? "Write off" : "Credit note", <>
     <p className="m">{j.inv.no}, {rs(max)} left to pay</p>
@@ -363,7 +392,7 @@ export function newCredit(i, kind) {
   </>, (d) => {
     const T = calc(j.inv), g = off || !T.t ? 0 : r2((+d.amt * T.tax.reduce((a, x) => a + x[1], 0)) / T.t);
     const c = { id: newId("c"), no: off ? "" : nextCredit(), kind, date: today(), amt: r2(+d.amt), gst: g, why: d.why.trim() };
-    (j.inv.credits ||= []).unshift(c); syncPaid(j);
+    (j.inv.credits ||= []).unshift(c); syncPaid(db.jobs[i]);
     log(off ? "Wrote off" : "Made credit note " + c.no + ",", rs(c.amt), { p: titleOf(j), x: "Against " + j.inv.no + ". " + c.why });
     toast(off ? rs(c.amt) + " written off" : c.no + " made");
   }, (d) => (!(+d.amt > 0) ? "Enter the amount." : +d.amt > max ? `It can be ${rs(max)} at most.` : !d.why.trim() ? "Write the reason." : ""));

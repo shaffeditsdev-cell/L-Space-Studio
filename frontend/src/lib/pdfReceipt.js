@@ -1,7 +1,7 @@
 // Payment receipt (one payment) and payment statement (all payments of a project) as PDF,
 // in the same look as the quotation/invoice PDF (lib/pdfQuote.js).
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { addrText, ADDRESS, totals, m, r2, dmy, words, payments, okDoc, creditOf } from "./core.js";
+import { addrText, ADDRESS, totals, m, r2, dmy, words, payments, okDoc, creditOf, invViews } from "./core.js";
 import { getLogoBytes } from "./fx.js";
 import ubuntuUrl from "../assets/fonts/Ubuntu-Regular.ttf?url";
 import ubuntuBoldUrl from "../assets/fonts/Ubuntu-Bold.ttf?url";
@@ -85,10 +85,12 @@ export async function makeStatement(j) {
   const page = () => { P = D.addPage([W, H]); rect(39.6, 791.3, 566.6, 792, foot); };
   const rs = (v) => "₹ " + m(v), rs0 = (v) => "₹" + m(v);
 
-  const q = docOf(j), T = totals(j), list = payments(j).filter((p) => amtOf(p)), credits = (j.inv?.credits || []).filter((c) => !c.void);
-  const docNo = q.no ? q.no + (q.rev ? " R" + q.rev : "") : "", docDate = q.date || "";
+  const q = docOf(j), T = totals(j), list = payments(j).filter((p) => amtOf(p));
+  // One line for each invoice of the project (or the approved quotation), with its own payments and credit notes.
+  const bills = invViews(j).map((v) => { const d = docOf(v); return { q: d, t: totals(v).t, no: d.no ? d.no + (d.rev ? " R" + d.rev : "") : "", date: d.date || "", list: payments(v).filter((p) => amtOf(p)), credits: (v.inv?.credits || []).filter((c) => !c.void) }; });
+  const billFor = (p) => bills.find((b) => b.list.includes(p)) || bills[0], docDate = bills.map((b) => b.date).filter(Boolean).sort()[0] || "";
   // Transactions in date order: the invoice (or approved quotation), then each payment. Earlier entries without a date sit on the document date.
-  const tx = [{ date: docDate, kind: "doc" }, ...list.map((p) => ({ date: p.date || docDate, kind: "pay", p })), ...credits.map((c) => ({ date: c.date, kind: "credit", c }))].sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.kind == "doc" ? -1 : 1));
+  const tx = [...bills.map((b) => ({ date: b.date, kind: "doc", b })), ...list.map((p) => ({ date: p.date || billFor(p).date, kind: "pay", p, b: billFor(p) })), ...bills.flatMap((b) => b.credits.map((c) => ({ date: c.date, kind: "credit", c, b })))].sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.kind == "doc" ? -1 : 1));
   const start = tx.length ? tx[0].date || docDate : docDate, end = new Date().toLocaleDateString("en-CA");
   const got = r2(list.reduce((a, p) => a + amtOf(p), 0)), due = r2(T.t - creditOf(j) - got);
 
@@ -123,10 +125,10 @@ export async function makeStatement(j) {
   };
   row(dmy(start), "***Opening Balance***", "", 0, null);
   for (const t of tx) {
-    if (t.kind == "doc") { bal = r2(bal + T.t); row(dmy(t.date), j.inv ? "Invoice" : "Quotation", [docNo + (q.expiry ? " - due on " + dmy(q.expiry) : ""), ...(got && list.some((p) => (p.date || docDate) < docDate) ? [rs0(r2(list.filter((p) => (p.date || docDate) < docDate).reduce((a, p) => a + amtOf(p), 0))) + " from earlier payments"] : [])].join("\n"), T.t, null); }
-    else if (t.kind == "credit") { bal = r2(bal - t.c.amt); row(dmy(t.date), t.c.no ? "Credit note" : "Adjustment", [t.c.no, "against " + docNo].filter(Boolean).join("\n"), -t.c.amt, null); }
+    if (t.kind == "doc") { const early = t.b.list.filter((p) => (p.date || t.b.date) < t.b.date); bal = r2(bal + t.b.t); row(dmy(t.date), j.inv ? "Invoice" : "Quotation", [t.b.no + (t.b.q.expiry ? " - due on " + dmy(t.b.q.expiry) : ""), ...(got && early.length ? [rs0(r2(early.reduce((a, p) => a + amtOf(p), 0))) + " from earlier payments"] : [])].join("\n"), t.b.t, null); }
+    else if (t.kind == "credit") { bal = r2(bal - t.c.amt); row(dmy(t.date), t.c.no ? "Credit note" : "Adjustment", [t.c.no, "against " + t.b.no].filter(Boolean).join("\n"), -t.c.amt, null); }
     else if (t.p.refund) { bal = r2(bal - amtOf(t.p)); row(dmy(t.date), "Refund to you", "", null, amtOf(t.p)); }
-    else { const p = t.p, early = (p.date || docDate) < docDate; bal = r2(bal - amtOf(p)); row(dmy(t.date), "Payment Received", [p.no || "", rs0(+p.amount) + (+p.tds ? " + TDS " + rs0(+p.tds) : "") + (early ? " in excess payments" : " for payment of " + docNo)].filter(Boolean).join("\n"), null, amtOf(p)); }
+    else { const p = t.p, early = (p.date || t.b.date) < t.b.date; bal = r2(bal - amtOf(p)); row(dmy(t.date), "Payment Received", [p.no || "", rs0(+p.amount) + (+p.tds ? " + TDS " + rs0(+p.tds) : "") + (early ? " in excess payments" : " for payment of " + t.b.no)].filter(Boolean).join("\n"), null, amtOf(p)); }
   }
   if (y + 30 > 791.3) { page(); y = 50.4; }
   rect(COL[0], y, COL[6], y + 0.8, hair); y += 8.6;

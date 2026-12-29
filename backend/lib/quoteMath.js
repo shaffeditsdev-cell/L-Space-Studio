@@ -40,11 +40,23 @@ export const tierTerms = (q, t) => (t == (q.tier || "High") ? q.terms : q.altTer
 export const tierDoc = (q, t) => ({ ...q, tier: t, no: tierNo(q, t), sections: tierWork(q, t), terms: tierTerms(q, t) });
 /** The quotation as it counts: the option the client approved, whatever option is open on screen. */
 export const okDoc = (q) => { if (!q) return q; const cur = q.tier || "High", t = q.okTier || (hasWork(q, cur) ? cur : TIERS.find((x) => hasWork(q, x)) || cur); return t != cur ? tierDoc(q, t) : q; };
+/* A project can have several invoices: j.inv is the first, j.invs holds the others, each with its own id. A payment with
+ * p.inv belongs to that further invoice; every other payment belongs to the first. (Same code in frontend/src/lib/core.js and backend/lib/quoteMath.js.) */
+export const payFor = (j, p) => (p.inv && (j.invs || []).some((v) => v.id == p.inv) ? p.inv : "");
+/** The project as if n ("" is the first) were its only invoice, for reading only. With one invoice it is the project itself. */
+export function invView(j, n = "") {
+  if (!j.invs?.length) return j;
+  const v = n ? j.invs.find((x) => x.id == n) : j.inv; if (!v) return invView(j);
+  const list = Array.isArray(j.pay) ? j.pay : [];
+  return { ...j, inv: v, invs: undefined, pay: list.filter((p) => payFor(j, p) == n), only: list.length > 0, ...(n && { sch: undefined, got: 0 }) };
+}
+export const invViews = (j) => (j.invs?.length ? ["", ...j.invs.map((v) => v.id)].map((n) => invView(j, n)) : [j]);
 /** Credit notes and write-offs that reduce what is left to pay on the invoice. */
 export const creditOf = (j) => r2(((j.inv && j.inv.credits) || []).reduce((a, c) => a + (c.void ? 0 : +c.amt || 0), 0));
 /** The payment plan. A part that was fully paid keeps its amount (inv.fix), so later changes go to the parts still open.
  *  The parts always make the exact total. Money fills them in order. */
 export function planRows(j) {
+  j = invView(j);
   const T = Math.max(0, r2(totals(j).t - creditOf(j))), h = jobSplit(j), fix = (j.inv && j.inv.fix) || [], G = Math.max(0, r2(paid(j)));
   let cum = 0, used = 0;
   const a = h.map((_, i) => { if (fix[i] == null) return null; cum = r2(cum + fix[i]); if (G < cum) return null; const v = Math.min(fix[i], r2(Math.max(0, T - used))); used = r2(used + v); return v; });
@@ -60,6 +72,7 @@ export const totals = (j) => { const d = j.inv || okDoc(j.q), T = d ? calc(d) : 
 export const paid = (j) => {
   const l = Array.isArray(j.pay) ? j.pay : [];
   if (l.length) return r2(l.reduce((a, p) => a + (+p.amount || 0) + (+p.tds || 0), 0)); // TDS the client kept back counts as paid
+  if (j.only) return 0; // the project's payments are all on its other invoices
   const s = jobSplit(j);
   return j.inv && j.inv.received != null ? j.inv.received : j.got != null ? j.got : (totals(j).t * (j.stage >= 7 ? 100 : j.stage >= 6 ? s.slice(0, -1).reduce((a, b) => a + b, 0) : j.stage >= 5 ? s[0] : 0)) / 100;
 };

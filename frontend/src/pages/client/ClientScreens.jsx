@@ -47,12 +47,12 @@ const Doc = ({ q }) => { const T = calc(q); return <>
 
 /* ---------- screens ---------- */
 function Home({ d, j, setPid, open, tag, updates }) {
-  const v = j?.invoice, s = j?.schedule, pc = s ? overall(s) : j?.progress, h = new Date().getHours();
+  const bills = billsOf(j), v = allBills(bills), s = j?.schedule, pc = s ? overall(s) : j?.progress, h = new Date().getHours();
   const now = s ? s.tasks.filter((t) => t.done < 100 && t.from <= today() && t.to >= today()).map((t) => t.name) : [];
   const fresh = !j ? [] : [
     j.quotation && { k: "quotation", t: j.quotation.title, s: "Quotation", on: j.quotation.on, ver: j.quotation.ver, go: "quotations" },
     ...(j.more || []).map((q) => ({ k: q.key, t: q.title, s: "Quotation", on: q.on, ver: q.ver, go: "quotations" })),
-    v && { k: "invoice", t: `${v.title}, ${v.no}`, s: "Invoice", on: v.on, ver: v.ver, go: "invoices" },
+    ...bills.map((b) => ({ k: b.key, t: `${b.title}, ${b.no}`, s: "Invoice", on: b.on, ver: b.ver, go: "invoices" })),
     s && { k: "schedule", t: "Project schedule", s: "Schedule", on: s.on, ver: s.ver, go: "schedule" },
     ...j.files.map((f) => ({ k: "file:" + f.id, t: f.title, s: "Design or file", on: day(f.createdAt), ver: 1, go: "designs" })),
   ].filter(Boolean).sort((a, b) => b.on.localeCompare(a.on)).slice(0, 4);
@@ -66,7 +66,7 @@ function Home({ d, j, setPid, open, tag, updates }) {
           <button className="cl-due" onClick={() => open("invoices")}><span>Left to pay</span><b className="fig">{rs(v.left)}</b><span className={v.left > 0.5 && when(v.next)[1] ? "bad" : ""}>{v.left > 0.5 ? when(v.next)[0] : "Nothing to pay right now"}</span></button>
           <Track p={v.due ? (v.paid / v.due) * 100 : 0} />
           <div className="k-grid two"><button className="k-stat on" onClick={() => open("invoices")}><span>Paid</span><b>{rs(v.paid)}</b></button><button className="k-stat" onClick={() => open("invoices")}><span>Project total</span><b>{rs(v.due)}</b></button></div></section>
-        <section className="k-box"><div className="k-head"><h2>Payment reminders</h2></div>{v.left > 0.5 ? <div className="k-rail"><button className="k-line" onClick={() => open("invoices")}><span><b>{v.title}</b><small className={when(v.next)[1] ? "bad" : ""}>{when(v.next)[0]}</small></span><em>{rs(v.left)}</em></button></div> : <p className="k-none">All payments are complete. Thank you.</p>}</section>
+        <section className="k-box"><div className="k-head"><h2>Payment reminders</h2></div>{v.left > 0.5 ? <div className="k-rail">{bills.filter((b) => b.left > 0.5).map((b) => <button key={b.key} className="k-line" onClick={() => open("invoices")}><span><b>{b.title}</b><small className={when(b.next)[1] ? "bad" : ""}>{when(b.next)[0]}</small></span><em>{rs(b.left)}</em></button>)}</div> : <p className="k-none">All payments are complete. Thank you.</p>}</section>
       </> : <None t="No payments yet">Your paid and due amounts show here once LSPACE shares an invoice.</None>}
       {pc != null && <section className="k-box"><div className="k-head"><h2>Work on site</h2>{s && <span className="k-side">Handover {shortDay(s.end)}</span>}</div>
         <button className="cl-due" onClick={() => s && open("schedule")}><b className="fig">{pc}%</b><span>completed</span><Track p={pc} />{now.length > 0 && <span>Happening now: {now.join(", ")}</span>}</button></section>}
@@ -93,9 +93,20 @@ function Quotation({ x, tag }) {
     <PdfButton pdf={docPdf(doc, false)} /><Doc q={doc} />
   </>;
 }
+/** Every invoice shared on this project, the first one first. */
+const billsOf = (j) => (!j ? [] : [...(j.invoice ? [{ key: "invoice", ...j.invoice }] : []), ...(j.moreInv || [])]);
+/** What is left to pay over all of them. */
+const allBills = (l) => { if (l.length < 2) return l[0]; const add = (k) => l.reduce((a, b) => a + b[k], 0); return { left: add("left"), paid: add("paid"), due: add("due"), next: l.filter((b) => b.left > 0.5).map((b) => b.next).filter(Boolean).sort()[0] || "" }; };
+/** One invoice opens at once. With more, the client picks from a list first. */
+function Invoices({ l, tag }) {
+  const [k, setK] = useState(l.length == 1 ? l[0].key : ""), x = l.find((v) => v.key == k);
+  useEffect(() => { scrollTo(0, 0); }, [k]);
+  if (x) return <>{l.length > 1 && <button className="k-back" onClick={() => setK("")}>← All invoices</button>}<Invoice key={k} v={x} tag={tag} /></>;
+  return <><h1>Invoices</h1><p className="sub">{l.length} shared with you</p>{l.map((v) => <button key={v.key} className="cl-open cl-quo" onClick={() => setK(v.key)}><span><b>{rs(v.due)}</b><small style={{ display: "block" }}>{v.title}{tag(v.key, v)}</small><small>{v.no} · {v.left > 0.5 ? `${rs(v.left)} left to pay` : "Paid"}</small></span><span>Open →</span></button>)}</>;
+}
 function Invoice({ v, tag }) {
   return <>
-    <h1>{v.title}{tag("invoice", v)}</h1><p className="sub">{v.no}, {longDay(v.date)}</p>
+    <h1>{v.title}{tag(v.key, v)}</h1><p className="sub">{v.no}, {longDay(v.date)}</p>
     <div className="cl-bill"><div className="line"><span>Invoice total</span><b>{rs(v.total)}</b></div>{v.less > 0 && <div className="line"><span>Reduced by</span><b>{rs(v.less)}</b></div>}<div className="line"><span>Paid</span><b>{rs(v.paid)}</b></div><div className="line"><b>Left to pay</b><b>{rs(v.left)}</b></div>
       <Track p={v.due ? (v.paid / v.due) * 100 : 0} />{v.left > 0.5 && <p className={when(v.next)[1] ? "bad" : "m"} style={{ marginBottom: 0 }}>{when(v.next)[0]}</p>}</div>
     <h2>Payments received</h2><div className="card">{v.pays.length ? v.pays.map((p, k) => <div key={k} className="line"><span><b>{rs(p.amt)}</b><small style={{ display: "block" }}>{p.mode}</small></span><span>{p.date ? longDay(p.date) : "Earlier"}</span></div>) : <p className="m">No payments yet.</p>}</div>
@@ -147,7 +158,7 @@ export function ClientScreens({ d, root, home, fileUrl, preview }) {
   if (at == "billing") at = "invoices"; // older links
   if (at != "profile" && !NAV.some((n) => n[1] == at)) at = "home";
   const quotes = j ? [...(j.quotation ? [{ key: "quotation", ...j.quotation }] : []), ...(j.more || [])] : [];
-  const itemsOf = (t) => (!j ? [] : t == "quotations" ? quotes.map((q) => [q.key, q.ver]) : t == "designs" ? j.files.map((f) => ["file:" + f.id, 1]) : KIND[t] && j[KIND[t]] ? [[KIND[t], j[KIND[t]].ver]] : []);
+  const itemsOf = (t) => (!j ? [] : t == "quotations" ? quotes.map((q) => [q.key, q.ver]) : t == "designs" ? j.files.map((f) => ["file:" + f.id, 1]) : t == "invoices" ? billsOf(j).map((v) => [v.key, v.ver]) : KIND[t] && j[KIND[t]] ? [[KIND[t], j[KIND[t]].ver]] : []);
   const isNew = (k, ver) => (seen[j.id + ":" + k] || 0) < ver;
   const tag = (k, x) => (j && isNew(k, x.ver) ? <span className="cl-new">{x.ver > 1 ? "Updated" : "New"}</span> : null);
   const mark = JSON.stringify(itemsOf(at));
@@ -155,7 +166,7 @@ export function ClientScreens({ d, root, home, fileUrl, preview }) {
   useEffect(() => { scrollTo(0, 0); if (preview || !j) return; const l = JSON.parse(mark), id = j.id; if (!l.length) return; return () => setSeen((s) => { const n = { ...s }; l.forEach(([k, v]) => { n[id + ":" + k] = v; }); try { localStorage.setItem(seenKey, JSON.stringify(n)); } catch { /* private window */ } return n; }); }, [at, j?.id, mark]);
   const open = (t) => navigate(t == "home" ? home || root : `${root}/${t}`);
   const updates = [...(j?.updates || []).map((u) => ({ key: "u" + u.id, text: u.t, d: u.d })), ...d.announcements.filter((a) => !a.jobId || a.jobId === j?.id).map((a) => ({ key: "a" + a.id, title: a.title, text: a.text, d: day(a.createdAt) }))].sort((a, b) => String(b.d).localeCompare(String(a.d)));
-  const x = j && KIND[at] && (at == "quotations" ? quotes.length > 0 : j[KIND[at]]);
+  const x = j && KIND[at] && (at == "quotations" ? quotes.length > 0 : at == "invoices" ? billsOf(j).length > 0 : j[KIND[at]]);
   return <>
     <div id="cl">
       <header className="cl-top"><img src={logoUrl} alt="" /><div><b>LSPACE</b><small>{j?.title || "Client portal"}</small></div>
@@ -166,7 +177,7 @@ export function ClientScreens({ d, root, home, fileUrl, preview }) {
           : at == "profile" ? <Profile d={d} preview={preview} />
           : at == "designs" ? <Designs files={j?.files || []} fileUrl={fileUrl} tag={tag} />
           : !x ? <><h1>{NAV.find((n) => n[1] == at)[0]}</h1><p className="sub" /><None t={`No ${KIND[at]} yet`}>It appears here when LSPACE shares one with you.</None></>
-          : at == "quotations" ? <Quotations l={quotes} tag={tag} /> : at == "invoices" ? <Invoice v={x} tag={tag} />
+          : at == "quotations" ? <Quotations l={quotes} tag={tag} /> : at == "invoices" ? <Invoices key={j.id} l={billsOf(j)} tag={tag} />
           : <Schedule s={x} name={j.title} place={j.place} tag={tag} />}
       </div>
     </div>

@@ -55,10 +55,10 @@ function normalise() {
     info(j); if (!j.id || seen.has(j.id)) j.id = newJobId(); seen.add(j.id); if (live(j)) todo(j);
     // Quotations made before the Site Management & Handling Fee existed: drafts get the standard fee, approved ones keep their agreed total.
     quotesOf(j).forEach(({ q }) => { if (!Array.isArray(q.history)) q.history = []; if (q.fee == null) q.fee = j.stage >= 4 ? 0 : FEE_PCT; });
-    if (j.inv && j.inv.fee == null) j.inv.fee = 0;
+    [j.inv, ...(j.invs || [])].forEach((v) => { if (v && v.fee == null) v.fee = 0; });
     joinMoney(j);
     // Every item carries the standard HSN/SAC code unless one was typed (shown only when "Show HSN/SAC" is ticked).
-    [...quotesOf(j).map((x) => x.q), j.inv].forEach((d) => d && (d.sections || []).forEach((sec) => (sec.items || []).forEach((x) => { if (!x.hsn) x.hsn = HSN; })));
+    [...quotesOf(j).map((x) => x.q), j.inv, ...(j.invs || [])].forEach((d) => d && (d.sections || []).forEach((sec) => (sec.items || []).forEach((x) => { if (!x.hsn) x.hsn = HSN; })));
   });
   db.decks.forEach((d) => { if (d && !d.id) d.id = newRefId("dk"); });
   db.team.forEach((p) => { if (p && !p.id) p.id = newRefId("tm"); });

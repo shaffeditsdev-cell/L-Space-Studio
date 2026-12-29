@@ -6,7 +6,7 @@ import { toast } from "../lib/fx.js";
 import { request } from "../lib/auth.js";
 import { saveNow, onSaved } from "../store/sync.js";
 import { ready } from "../store/actions.jsx";
-import { short, titleOf, tierDoc, calc, totals, rs, paid, dmy } from "../lib/core.js";
+import { short, titleOf, tierDoc, calc, totals, rs, paid, dmy, invView } from "../lib/core.js";
 import { overall } from "../lib/schedule.js";
 import { openSheet, closeSheet } from "./Sheet.jsx";
 import { openSharing } from "../pages/Sharing.jsx";
@@ -75,7 +75,12 @@ export function ShareBox({ j, kind, t }) {
   </div>;
 }
 
-const KINDS = [["invoice", "Invoice", (j) => j.inv && `${j.inv.no}, ${rs(totals(j).t)}, ${rs(paid(j))} paid`], ["schedule", "Schedule", (j) => j.sch && overall(j.sch) + "% completed"]];
+/** The key an invoice is shared under (the same as in backend/lib/copies.js). */
+export const invKind = (v) => (v?.id ? "invoice:" + v.id : "invoice");
+const billOf = (j, kind) => [j.inv, ...(j.invs || [])].filter(Boolean).filter((v) => invKind(v) == kind).map((v) => invView(j, v === j.inv ? "" : v.id))[0];
+/** One row for each invoice, shared or not, then the schedule. */
+const rowsOf = (states) => { const l = Object.keys(states || {}).filter((k) => k.split(":")[0] == "invoice" && states[k].state != "none"); return [...(l.length ? l : ["invoice"]).map((k) => [k, l.length > 1 ? "Invoice " + (states[k].no || "") : "Invoice", (j) => { const V = billOf(j, k); return V && `${V.inv.title ? V.inv.title + ", " : ""}${V.inv.no}, ${rs(totals(V).t)}, ${rs(paid(V))} paid`; }]), ...KINDS]; };
+const KINDS = [["schedule", "Schedule", (j) => j.sch && overall(j.sch) + "% completed"]];
 function ClientSheet({ j }) {
   const c = useCopies(j.id);
   const unshare = async (f) => { try { await request("DELETE", "/api/admin/shares/" + encodeURIComponent(f.id)); toast("No longer shared"); } catch (e) { toast(e.message); } reload(); };
@@ -86,7 +91,7 @@ function ClientSheet({ j }) {
     {!c?.states ? <p className="m pulse">Loading…</p> : <>
       {!c.clients.length && <p className="warn">No client login can open this project yet. Add one, then share.</p>}
       {!optRows(c.states).length && <div className="k-shrow"><b>Quotation</b><small style={{ display: "block" }}>Nothing here yet.</small></div>}
-      {[...optRows(c.states).map(({ kind, t, s }) => [kind, `${t} quotation, ${quoOf(j, kind)?.title || s.title || titleOf(j)}`, () => { const d = tierDoc(quoOf(j, kind), t); return `${d.no}, ${rs(calc(d).t)}`; }, s, t]), ...KINDS.map(([k, t, sub]) => [k, t, sub, c.states[k]])].map(([k, t, sub, s, o]) => { return <div key={k + (o || "")} className="k-shrow"><div className="row"><span><b>{t}</b><small style={{ display: "block" }}>{s.state == "none" ? "Nothing here yet." : s.state == "gone" ? SAY.gone("The client") : sub(j)}</small></span>{s.state != "none" && <span className={"tag " + TAG[s.state][1]}>{TAG[s.state][0]}</span>}</div>{s.state != "none" && <Btns j={j} kind={k} s={s} t={o} />}</div>; })}
+      {[...optRows(c.states).map(({ kind, t, s }) => [kind, `${t} quotation, ${quoOf(j, kind)?.title || s.title || titleOf(j)}`, () => { const d = tierDoc(quoOf(j, kind), t); return `${d.no}, ${rs(calc(d).t)}`; }, s, t]), ...rowsOf(c.states).map(([k, t, sub]) => [k, t, sub, c.states[k]])].map(([k, t, sub, s, o]) => { return <div key={k + (o || "")} className="k-shrow"><div className="row"><span><b>{t}</b><small style={{ display: "block" }}>{s.state == "none" ? "Nothing here yet." : s.state == "gone" ? SAY.gone("The client") : sub(j)}</small></span>{s.state != "none" && <span className={"tag " + TAG[s.state][1]}>{TAG[s.state][0]}</span>}</div>{s.state != "none" && <Btns j={j} kind={k} s={s} t={o} />}</div>; })}
       <h3>Designs and files</h3>
       {c.files.length ? c.files.map((f) => <div key={f.id} className="k-shrow row"><span><b>{f.title}</b><small style={{ display: "block" }}>Shared {dmy(f.createdAt.slice(0, 10))}</small></span><button onClick={() => unshare(f)}>Stop sharing</button></div>) : <p className="m">None shared. Share a design from its presentation page.</p>}
     </>}
@@ -96,7 +101,7 @@ export const openClientView = (j) => openSheet(() => <ClientSheet j={j} />, "Cli
 
 /** The strip on a project page: how much is shared, with "View as client". */
 export function ClientCard({ j }) {
-  const c = useCopies(j.id), l = c ? [...optRows(c.states).map((r) => r.s), ...KINDS.map(([k]) => c.states?.[k] || {})] : [], on = l.filter((s) => s.on).length + (c?.files.length || 0), old = l.filter((s) => s.state == "changed").length;
+  const c = useCopies(j.id), l = c ? [...optRows(c.states).map((r) => r.s), ...rowsOf(c.states).map(([k]) => c.states?.[k] || {})] : [], on = l.filter((s) => s.on).length + (c?.files.length || 0), old = l.filter((s) => s.state == "changed").length;
   return <div className="k-client"><button className="k-ccard" onClick={() => openClientView(j)}><span><b>Client view</b><small>{!c ? "Loading…" : on ? `${on} item${on == 1 ? "" : "s"} shared${old ? `, ${old} changed since` : ", all up to date"}` : "Nothing shared yet"}</small></span><span>Review →</span></button>
     <button className="k-eye" onClick={() => go("/view-as-client/" + j.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z" /><circle cx="12" cy="12" r="3" /></svg>View as client</button></div>;
 }

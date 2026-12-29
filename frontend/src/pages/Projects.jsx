@@ -7,7 +7,7 @@ import { request } from "../lib/auth.js";
 import { go } from "../lib/nav.js";
 import { toast, party } from "../lib/fx.js";
 import { H2, Ico, Ring, In, DateFld } from "../components/ui.jsx";
-import { K, rs, r2, dmy, short, totals, paid, live, todo, pct, dueIn, today, info, sum, calc, okDoc, titleOf, creditOf, payments, invTag, TIERS, tierWork, hasWork, tierDoc, tierNo, quotesOf, quoteGroups, quoteTag, inInvoice, isProject, freeze } from "../lib/core.js";
+import { K, rs, r2, dmy, short, totals, paid, live, todo, pct, dueIn, today, info, sum, calc, okDoc, titleOf, creditOf, payments, invTag, TIERS, tierWork, hasWork, tierDoc, tierNo, quotesOf, quoteGroups, quoteTag, inInvoice, invoiceOf, invViews, isProject, freeze } from "../lib/core.js";
 import { key, clientOf, clientName } from "../lib/clients.js";
 import { dropBill, newTask, newBill, openSch, deleteJob, newProject, newDeck, costForm, newRefund, openI, openQuote, addQuote, renameQuote, dropQuote, invoiceQuote, changeOk, changeQuote, cancelInvoice, stageBack } from "../store/actions.jsx";
 import { COSTS, profit, count, handover, longDay, neg, yv, billDay, whyOut, countedBills, expText, nextPay, overPaid, log, newId } from "../lib/biz.js";
@@ -17,10 +17,10 @@ import { ClientCard, useCopies, reload } from "../components/Share.jsx";
 import { useLogins } from "../lib/logins.js";
 import { newClient } from "./Logins.jsx";
 import { openSharing, CATS } from "./Sharing.jsx";
-import { newPayment, PayLines, statementPdf } from "./Payments.jsx";
+import { newPayment, pickInvoice, PayLines, statementPdf } from "./Payments.jsx";
 import { Docs } from "../components/Docs.jsx";
 import { logoData } from "./Clients.jsx";
-import { showTier } from "./Billing.jsx";
+import { showTier, SplitOut } from "./Billing.jsx";
 import { previewDeck } from "./Designs.jsx";
 import { ItemPicker } from "./ItemLibrary.jsx";
 import { ScanView } from "./Money.jsx";
@@ -124,7 +124,7 @@ export function ProjectForm() {
       <label>Project name<input name="title" autoComplete="off" defaultValue={j ? titleOf(j) : ""} /></label>
       <label>Type of work<input name="type" autoComplete="off" placeholder="Home interior" defaultValue={j ? typeOf(j) : ""} /></label>
       <label>Site location<input name="place" autoComplete="off" defaultValue={j?.place || ""} /></label>
-      {agreed > 0 && j.inv ? <><label>Project value (₹)<input value={rs(agreed - creditOf(j))} disabled readOnly /><small>Taken from the invoice, so both always match.</small></label><p><button type="button" onClick={() => openI(i, true)}>Edit the invoice to change it</button></p></> : agreed > 0 ? <label>Project value (₹)<input name="agreed" type="number" min="0" step="any" inputMode="decimal" defaultValue={j.noValue ? "" : agreed} /><small>{j.noValue ? `Removed from the project page. Money to collect still follows the ${fromQuote > 0 ? "quotation" : "work schedule"}, ${rs(plain)}.` : fromQuote > 0 ? (j.setValue ? `You typed this value. The quotation says ${rs(fromQuote)}.` : `Taken from the ${j.stage >= 4 ? "approved " : ""}quotation. You can type another value, or clear the box to remove it.`) : "Taken from the work schedule. You can type another value, or clear the box to remove it."} When you make the invoice, its total is used.</small></label> : <label>Project value (₹)<input name="value" type="number" min="0" step="any" inputMode="decimal" defaultValue={j?.value || ""} /></label>}
+      {agreed > 0 && j.inv ? <><label>Project value (₹)<input value={rs(agreed - creditOf(j))} disabled readOnly /><small>{j.invs?.length ? `The ${j.invs.length + 1} invoices added together.` : "Taken from the invoice, so both always match."}</small></label><p><button type="button" onClick={() => (j.invs?.length ? go(`/projects/${i}?tab=Billing`) : openI(i, true))}>{j.invs?.length ? "Edit an invoice to change it" : "Edit the invoice to change it"}</button></p></> : agreed > 0 ? <label>Project value (₹)<input name="agreed" type="number" min="0" step="any" inputMode="decimal" defaultValue={j.noValue ? "" : agreed} /><small>{j.noValue ? `Removed from the project page. Money to collect still follows the ${fromQuote > 0 ? "quotation" : "work schedule"}, ${rs(plain)}.` : fromQuote > 0 ? (j.setValue ? `You typed this value. The quotation says ${rs(fromQuote)}.` : `Taken from the ${j.stage >= 4 ? "approved " : ""}quotation. You can type another value, or clear the box to remove it.`) : "Taken from the work schedule. You can type another value, or clear the box to remove it."} When you make the invoice, its total is used.</small></label> : <label>Project value (₹)<input name="value" type="number" min="0" step="any" inputMode="decimal" defaultValue={j?.value || ""} /></label>}
       {agreed > 0 && !j.inv && (j.noValue || j.setValue) && <p><button type="button" onClick={(e) => { e.currentTarget.form.elements.agreed.value = plain; }}>Use {rs(plain)} from the {fromQuote > 0 ? "quotation" : "work schedule"}</button></p>}
       <DateFld label="Start date" name="start" value={j?.start || j?.sch?.start || ""} />
       <DateFld label="Handover date" name="hand" value={j ? handover(j) : ""} />
@@ -197,7 +197,7 @@ function QuoteCard({ j, i, g, first, look }) {
     <div className="pj-ends"><button className="pj-name" aria-label={"Rename " + (own.q.title || titleOf(j))} onClick={() => renameQuote(i, g.l.map((o) => o.x))}><b>{own.q.title || titleOf(j)}</b><svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19zM13.500 6.500l4 4" /></svg></button>{pill(tag)}</div>
     <div className="pj-seg in" role="group" aria-label="Price options">{TIERS.map((k) => <button key={k} aria-pressed={k == cur} onClick={() => show(k)}>{k}{okT == k ? " ✓" : ""}</button>)}</div>
     <button className="pj-opn" onClick={open}>{r ? <span><b>{rs(calc(d).t)}</b><small>{d.no}{r.q.rev ? " R" + r.q.rev : ""} · {cur} · {dmy(r.q.date)}</small></span> : <span><b>{cur} is empty</b><small>Open it to add work and prices</small></span>}<span>Open →</span></button>
-    {r && <div className="pj-do">{swap ? <button onClick={() => (r == won ? changeOk(i, r.x, cur) : changeQuote(i, r.x))}>✓ Make {cur} the approved option</button> : <button onClick={() => (billed ? openI(i, true) : invoiceQuote(i, r.x))}>{billed ? "View invoice" : j.inv ? "Add to invoice" : "Convert to invoice"}</button>}<button onClick={() => addQuote(i, r.x)}>Create a duplicate</button><DeleteButton small onClick={() => dropQuote(i, r.x)}>{many ? "Delete " + TIERS.filter((k) => g.slots[k] == r).join(", ") : "Delete"}</DeleteButton></div>}
+    {r && <div className="pj-do">{swap ? <button onClick={() => (r == won ? changeOk(i, r.x, cur) : changeQuote(i, r.x))}>✓ Make {cur} the approved option</button> : <button onClick={() => (billed ? openI(i, true, invoiceOf(j, (inInvoice(j, r.x) ? r : g.l.find((o) => inInvoice(j, o.x))).x)) : invoiceQuote(i, r.x))}>{billed ? "View invoice" : "Convert to invoice"}</button>}<button onClick={() => addQuote(i, r.x)}>Create a duplicate</button><DeleteButton small onClick={() => dropQuote(i, r.x)}>{many ? "Delete " + TIERS.filter((k) => g.slots[k] == r).join(", ") : "Delete"}</DeleteButton></div>}
     {!r && !Object.keys(g.slots).length && <div className="pj-do"><DeleteButton small onClick={() => dropQuote(i, own.x)}>Delete</DeleteButton></div>}
   </div>;
 }
@@ -205,7 +205,7 @@ function Billing({ j, i }) {
   const [t, setT] = useState("Quotations"), [f, setF] = useState("All"), [s, setS] = useState("");
   const hit = (...a) => a.join(" ").toLowerCase().includes(s.trim().toLowerCase()), titles = (q) => TIERS.flatMap((k) => tierWork(q, k)).flatMap((x) => x.items || []).map((x) => x.title);
   const quotes = quoteGroups(j).map((g) => ({ ...g, key: g.l[0].x || "main" }));
-  const invs = [...(j.inv ? [{ q: j.inv, st: invTag(j), key: "inv", live: true }] : []), ...(j.voids || []).map((v, k) => ({ q: v, st: "Cancelled", key: "v" + k }))];
+  const invs = [...(j.inv ? invViews(j).map((v, k) => ({ q: v.inv, st: invTag(v), key: "inv" + k, live: v, n: k ? v.inv.id : "" })) : []), ...(j.voids || []).map((v, k) => ({ q: v, st: "Cancelled", key: "v" + k }))];
   const all = t == "Quotations" ? quotes : invs, chips = ["All", ...(t == "Quotations" ? ["Draft", "Sent", "Approved"] : ["Unpaid", "Part paid", "Paid", ...(j.voids?.length ? ["Cancelled"] : [])])];
   const match = (x) => (f == "All" || x.st == f) && hit(x.q.no, x.q.title, ...TIERS.map((k) => tierNo(x.q, k)), ...titles(x.q)), shown = all.filter((x) => (x.l || [x]).some(match)), extra = overPaid(j), pays = payments(j);
   const tab = (n) => { setT(n); setF("All"); setS(""); };
@@ -217,16 +217,17 @@ function Billing({ j, i }) {
       <div className="chips">{chips.map((n) => <button key={n} className={f == n ? "on" : ""} aria-pressed={f == n} onClick={() => setF(n)}>{n} {n == "All" ? all.length : all.filter((x) => (x.l || [x]).some((y) => y.st == n)).length}</button>)}</div>
       <div className="pj-who"><i aria-hidden="true">{(short(j.name)[0] || "?").toUpperCase()}</i><b>{short(j.name)}</b><span>{count(all.length, t == "Quotations" ? "quotation" : "invoice")}</span></div></>}
     {t == "Quotations" && shown.map((g) => <QuoteCard key={g.key} j={j} i={i} g={g} first={(f != "All" || s.trim()) && g.l.find(match)} look={f + s} />)}
-    {t == "Invoices" && shown.map(({ q, st, key, live: on }) => { const T = calc(q).t; return <div key={key} className="pj-bill">
+    {t == "Invoices" && shown.map(({ q, st, key, live: on, n }) => { const T = calc(q).t; return <div key={key} className="pj-bill">
       <div className="pj-ends"><b>{q.title || titleOf(j)}</b>{pill(st)}</div>
-      {on ? <button className="pj-opn" onClick={() => openI(i, true)}><span><b>{rs(T)}</b><small>{q.no} · {dmy(q.date)}</small>{creditOf(j) > 0 && <small>{rs(creditOf(j))} taken off by credit notes and write-offs</small>}{paid(j) > 0 && dueIn(j) > 0 && <small>{rs(paid(j))} received, {rs(dueIn(j))} left</small>}{dueIn(j) > 0 && <small className={nextPay(j) && nextPay(j) < today() ? "bad" : ""}>{expText(nextPay(j))}</small>}</span><span>Open →</span></button>
+      {on ? <button className="pj-opn" onClick={() => openI(i, true, n)}><span><b>{rs(T)}</b><small>{q.no} · {dmy(q.date)}</small>{creditOf(on) > 0 && <small>{rs(creditOf(on))} taken off by credit notes and write-offs</small>}{paid(on) > 0 && dueIn(on) > 0 && <small>{rs(paid(on))} received, {rs(dueIn(on))} left</small>}{dueIn(on) > 0 && <small className={nextPay(on) && nextPay(on) < today() ? "bad" : ""}>{expText(nextPay(on))}</small>}</span><span>Open →</span></button>
         : <div className="pj-opn"><span><b>{rs(T)}</b><small>{q.no} · cancelled {dmy(q.void)}</small></span></div>}
-      {on && <div className="pj-do">{dueIn(j) > 0 && <button className="p" onClick={() => newPayment(i)}>Mark as paid</button>}<DeleteButton small onClick={() => cancelInvoice(i)}>Cancel invoice</DeleteButton></div>}
+      {on && <SplitOut j={on} i={i} n={n} />}
+      {on && <div className="pj-do">{dueIn(on) > 0 && <button className="p" onClick={() => newPayment(i, n)}>Mark as paid</button>}<DeleteButton small onClick={() => cancelInvoice(i, undefined, n)}>Cancel invoice</DeleteButton></div>}
     </div>; })}
     {t != "Payments" && !shown.length && <p className="m">{s || f != "All" ? "Nothing matches." : t == "Quotations" ? "No quotations yet." : "No invoices yet. Open a quotation and convert it."}</p>}
-    {t == "Payments" && <>{extra > 0.5 && <p className="warn">The client has paid {rs(extra)} extra. Record a refund, or add the extra work to the invoice.</p>}
+    {t == "Payments" && <>{extra > 0.5 && <p className="warn">The client has paid {rs(extra)} extra. Record a refund, or add the extra work to an invoice.</p>}
       <div className="pj-bill"><PayLines j={j} i={i} /></div>
-      {pays.length > 0 && <p className="row k-btns"><button onClick={() => statementPdf(j)}>Statement</button><button onClick={() => newRefund(i)}>Refund</button></p>}</>}
+      {pays.length > 0 && <p className="row k-btns"><button onClick={() => statementPdf(j)}>Statement</button><button onClick={() => pickInvoice(i, "Refund on which invoice?", (v) => paid(v) > 0, (n) => newRefund(i, n))}>Refund</button></p>}</>}
   </>;
 }
 
@@ -256,7 +257,7 @@ function MoneyTab({ j, i }) {
       {spend.map(([n, v, f]) => <button key={n} className="pj-cost" onClick={f}><span className="pj-ends"><b>{n}</b><span>{rs(v)} ›</span></span><span className="k-track"><i style={{ width: (out ? (v / out) * 100 : 0) + "%" }} /></span></button>)}
       {addCost}</>}
     {t == "Collect" && <><Hero v={rs(dueIn(j))} l="still to collect" />
-      {j.inv && dueIn(j) > 0 ? <button className="pj-row" onClick={() => openI(i, true)}><span><b>{j.inv.title || titleOf(j)}</b><small>{j.inv.no}</small><small>{rs(got)} received of {rs(r2(totals(j).t - creditOf(j)))}</small><small className={nextPay(j) && nextPay(j) < today() ? "bad" : ""}>{expText(nextPay(j))}</small></span><span>{rs(dueIn(j))}</span></button> : <p className="m">{j.inv ? "Every invoice is paid." : "No invoices yet."}</p>}
+      {j.inv && dueIn(j) > 0 ? invViews(j).map((v, k) => dueIn(v) > 0 && <button key={k} className="pj-row" onClick={() => openI(i, true, k ? v.inv.id : "")}><span><b>{v.inv.title || titleOf(j)}</b><small>{v.inv.no}</small><small>{rs(paid(v))} received of {rs(r2(totals(v).t - creditOf(v)))}</small><small className={nextPay(v) && nextPay(v) < today() ? "bad" : ""}>{expText(nextPay(v))}</small></span><span>{rs(dueIn(v))}</span></button>) : <p className="m">{j.inv ? "Every invoice is paid." : "No invoices yet."}</p>}
       <button className="pj-more" onClick={() => newPayment(i)}>Record payment</button></>}
     {t == "Pay" && <><Hero v={rs(toPay)} l="to pay" />
       {unpaid.length ? unpaid.map((b, k) => <button key={k} className="pj-row" onClick={toScan}><span><b>{short(b.name || b.what || b.v || "Bill")}</b><small>{[short(b.v), b.billNo, dmy(billDay(b))].filter(Boolean).join(" · ")}</small></span><span>{rs(b.a)}</span></button>) : <p className="m">No bills to pay.</p>}
