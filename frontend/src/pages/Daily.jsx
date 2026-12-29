@@ -40,21 +40,20 @@ function Upload({ jobs, cid }) {
       <button type="button" className="p dw-add" onClick={choose}><Ico n="camera" />Add photos or videos</button>
       <p className="dw-hint">Videos can be up to 300 MB each.</p>
     </> : <p className="dw-hint">There is no running project to upload to yet.</p>}
-    <Queue />
   </section>;
 }
 
 function Queue() {
   const l = useUploads(); if (!l.length) return null;
   const left = l.filter((x) => x.st == "wait" || x.st == "send").length, ok = l.filter((x) => x.st == "done").length;
-  return <div className="dw-queue">
+  return <section className="dw-box dw-queue">
     <p role="status"><b>{left ? `Uploading, ${left} left` : ok ? `${ok} uploaded` : "Not uploaded"}</b>{left > 0 && <small> Keep the app open until this is done.</small>}</p>
     {l.filter((x) => x.st != "done").map((x) => <div key={x.id} className="dw-up">
       <span><b>{x.name}</b><small className={x.st == "bad" ? "bad" : ""}>{x.st == "bad" ? x.err : x.st == "wait" ? "Waiting" : x.pct ? x.pct + "%" : "Starting…"}</small>{x.st == "send" && <i style={{ "--w": x.pct + "%" }} />}</span>
       {x.st == "bad" && !x.big && <button type="button" onClick={() => retry(x)}>Try again</button>}
       <button type="button" onClick={() => dismiss(x)}>{x.st == "bad" ? "Remove" : "Cancel"}</button>
     </div>)}
-  </div>;
+  </section>;
 }
 
 function Tile({ x, onGone }) {
@@ -93,8 +92,10 @@ export default function Daily() {
     <section className="dw-box"><h2>Dates</h2>{ofClient.length ? group(ofClient, (x) => x.date).map(([d, l]) => <Row key={d} t={dayName(d)} s={counts(l)} src={cover(l)} onClick={() => setQ({ client: cid, date: d })} />) : <p className="dw-hint">Nothing uploaded for this client yet.</p>}</section></>;
   else body = <section className="dw-box"><h2>Clients</h2>{newest.length ? group(newest, (x) => x.cid).sort((a, b) => a[1][0].client.localeCompare(b[1][0].client, "en", { sensitivity: "base" })).map(([k, l]) => <Row key={k} t={l[0].client} s={`${counts(l)}. Last: ${dayName(l[0].date)}`} src={cover(l)} onClick={() => setQ({ client: k })} />) : <p className="dw-hint">Nothing uploaded yet. Photos and videos appear here under each client, then by date.</p>}</section>;
   return <div className="dw">
-    <Upload jobs={data.jobs} cid={cid} />
+    {!cid && <Upload jobs={data.jobs} cid="" />}
+    <Queue />
     {body}
+    {cid && <Upload jobs={data.jobs} cid={cid} />}
     {!cid && data.used > 0 && <p className="dw-hint">Daily work uses {gb(data.used)} of storage.</p>}
   </div>;
 }

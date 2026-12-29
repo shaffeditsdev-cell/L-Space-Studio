@@ -8,7 +8,7 @@
 #view .dw-add,#view .dw-go{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:50px;margin-top:12px;font-size:16px}
 #view .dw-add .ic,#view .dw-go .ic{width:22px;height:22px;margin:0;fill:none;stroke:#ffffff}
 @media(min-width:768px){#view .dw-add{width:auto;padding:0 24px}}
-.dw-queue{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.dw-queue p{margin:0}
+.dw-queue p{margin:0}
 .dw-up{display:flex;align-items:center;gap:8px;padding:10px 0 0}.dw-up>span{flex:1;min-width:0}
 .dw-up b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}.dw-up small{display:block}.dw-up .bad{color:var(--ink);font-weight:600}
 .dw-up i{display:block;height:6px;margin-top:5px;border-radius:6px;background:linear-gradient(#ee3482,#ee3482) 0/var(--w) 100% no-repeat var(--line)}
