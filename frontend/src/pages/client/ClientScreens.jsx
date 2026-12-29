@@ -46,7 +46,20 @@ const Doc = ({ q }) => { const T = calc(q); return <>
 </>; };
 
 /* ---------- screens ---------- */
-function Home({ d, j, setPid, open, tag, updates }) {
+const clock = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+/** Photos and videos of the work that the studio shared, newest first. */
+function Photos({ l, fileUrl, tag }) {
+  const [all, setAll] = useState(false), show = all ? l : l.slice(0, 6);
+  const open = (x) => openViewer({ title: x.note || "Work on " + longDay(x.date), name: `LSPACE ${x.date}${x.kind == "video" ? "" : ".jpg"}`, ...(x.kind == "video" ? { video: fileUrl(x) } : { load: () => fileUrl(x) }) });
+  return <section className="k-box"><div className="k-head"><h2>Photos and videos of the work</h2></div>
+    <div className="cl-shots">{show.map((x) => <button key={x.id} type="button" className="cl-shot" onClick={() => open(x)} aria-label={`Open ${x.kind}, ${longDay(x.date)}${x.note ? ": " + x.note : ""}`}>
+      <span className="cl-pic">{x.thumb && <img src={fileUrl(x) + "?thumb=1"} alt="" loading="lazy" />}{x.kind == "video" && <><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.500z" /></svg>{x.secs > 0 && <em>{clock(x.secs)}</em>}</>}</span>
+      {x.note && <b>{x.note}</b>}<small>{shortDay(x.date)}{tag("photo:" + x.id, { ver: 1 })}</small></button>)}</div>
+    {l.length > 6 && <button type="button" className="cl-all" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${l.length}`}</button>}
+  </section>;
+}
+
+function Home({ d, j, setPid, open, tag, updates, fileUrl, hasNew }) {
   const bills = billsOf(j), v = allBills(bills), s = j?.schedule, pc = s ? overall(s) : j?.progress, h = new Date().getHours();
   const now = s ? s.tasks.filter((t) => t.done < 100 && t.from <= today() && t.to >= today()).map((t) => t.name) : [];
   const fresh = !j ? [] : [
@@ -59,8 +72,9 @@ function Home({ d, j, setPid, open, tag, updates }) {
   return <>
     <h1 className="hi">Good {h < 12 ? "morning" : h < 17 ? "afternoon" : "evening"}, {d.name.split(" ")[0]}</h1>
     <p className="sub">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).replace(/^(\w+) /, "$1, ")}{j?.place ? " · " + j.place : ""}</p>
-    {d.jobs.length > 1 && <div className="cl-pick" role="group" aria-label="Your projects">{d.jobs.map((x) => <button key={x.id} aria-pressed={x == j} onClick={() => setPid(x.id)}>{x.title}</button>)}</div>}
+    {d.jobs.length > 1 && <div className="cl-pick" role="group" aria-label="Your projects">{d.jobs.map((x) => <button key={x.id} aria-pressed={x == j} onClick={() => setPid(x.id)}>{x.title}{x != j && hasNew(x) && <span className="cl-new">New</span>}</button>)}</div>}
     {!j ? <None t="Nothing shared yet">Your quotation, invoice, schedule and designs show here once LSPACE shares them.</None> : <>
+      {j.photos?.length > 0 && <Photos l={j.photos} fileUrl={fileUrl} tag={tag} />}
       {v ? <>
         <section className="k-box"><div className="k-head"><h2>Payments</h2></div>
           <button className="cl-due" onClick={() => open("invoices")}><span>Left to pay</span><b className="fig">{rs(v.left)}</b><span className={v.left > 0.5 && when(v.next)[1] ? "bad" : ""}>{v.left > 0.5 ? when(v.next)[0] : "Nothing to pay right now"}</span></button>
@@ -158,12 +172,13 @@ export function ClientScreens({ d, root, home, fileUrl, preview }) {
   if (at == "billing") at = "invoices"; // older links
   if (at != "profile" && !NAV.some((n) => n[1] == at)) at = "home";
   const quotes = j ? [...(j.quotation ? [{ key: "quotation", ...j.quotation }] : []), ...(j.more || [])] : [];
-  const itemsOf = (t) => (!j ? [] : t == "quotations" ? quotes.map((q) => [q.key, q.ver]) : t == "designs" ? j.files.map((f) => ["file:" + f.id, 1]) : t == "invoices" ? billsOf(j).map((v) => [v.key, v.ver]) : KIND[t] && j[KIND[t]] ? [[KIND[t], j[KIND[t]].ver]] : []);
+  const itemsOf = (t) => (!j ? [] : t == "home" ? (j.photos || []).map((x) => ["photo:" + x.id, 1]) : t == "quotations" ? quotes.map((q) => [q.key, q.ver]) : t == "designs" ? j.files.map((f) => ["file:" + f.id, 1]) : t == "invoices" ? billsOf(j).map((v) => [v.key, v.ver]) : KIND[t] && j[KIND[t]] ? [[KIND[t], j[KIND[t]].ver]] : []);
   const isNew = (k, ver) => (seen[j.id + ":" + k] || 0) < ver;
   const tag = (k, x) => (j && isNew(k, x.ver) ? <span className="cl-new">{x.ver > 1 ? "Updated" : "New"}</span> : null);
+  const hasNew = (x) => !preview && (x.photos || []).some((p) => !seen[x.id + ":photo:" + p.id]);
   const mark = JSON.stringify(itemsOf(at));
   // Leaving a page marks what was on it as seen, so its "New" tag stays while it is being read.
-  useEffect(() => { scrollTo(0, 0); if (preview || !j) return; const l = JSON.parse(mark), id = j.id; if (!l.length) return; return () => setSeen((s) => { const n = { ...s }; l.forEach(([k, v]) => { n[id + ":" + k] = v; }); try { localStorage.setItem(seenKey, JSON.stringify(n)); } catch { /* private window */ } return n; }); }, [at, j?.id, mark]);
+  useEffect(() => { scrollTo(0, 0); if (preview || !j) return; const l = JSON.parse(mark), id = j.id; if (!l.length) return; if (at == "home") try { const n = JSON.parse(localStorage.getItem(seenKey) || "{}"); l.forEach(([k, v]) => { n[id + ":" + k] = v; }); localStorage.setItem(seenKey, JSON.stringify(n)); } catch { /* private window */ } /* many never leave the first page: the tags go at their next visit */ return () => setSeen((s) => { const n = { ...s }; l.forEach(([k, v]) => { n[id + ":" + k] = v; }); try { localStorage.setItem(seenKey, JSON.stringify(n)); } catch { /* private window */ } return n; }); }, [at, j?.id, mark]);
   const open = (t) => navigate(t == "home" ? home || root : `${root}/${t}`);
   const updates = [...(j?.updates || []).map((u) => ({ key: "u" + u.id, text: u.t, d: u.d })), ...d.announcements.filter((a) => !a.jobId || a.jobId === j?.id).map((a) => ({ key: "a" + a.id, title: a.title, text: a.text, d: day(a.createdAt) }))].sort((a, b) => String(b.d).localeCompare(String(a.d)));
   const x = j && KIND[at] && (at == "quotations" ? quotes.length > 0 : at == "invoices" ? billsOf(j).length > 0 : j[KIND[at]]);
@@ -173,7 +188,7 @@ export function ClientScreens({ d, root, home, fileUrl, preview }) {
         <button className="cl-sq" onClick={flipTheme} aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}><Svg d={dark ? "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400" : "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.500z"} /></button>
         <button className="cl-sq cl-av" onClick={() => open("profile")} aria-label="Profile">{(d.name || "?")[0]}</button></header>
       <div key={at + (j?.id || "")}>
-        {at == "home" ? <Home d={d} j={j} setPid={setPid} open={open} tag={tag} updates={updates} />
+        {at == "home" ? <Home d={d} j={j} setPid={setPid} open={open} tag={tag} updates={updates} fileUrl={fileUrl} hasNew={hasNew} />
           : at == "profile" ? <Profile d={d} preview={preview} />
           : at == "designs" ? <Designs files={j?.files || []} fileUrl={fileUrl} tag={tag} />
           : !x ? <><h1>{NAV.find((n) => n[1] == at)[0]}</h1><p className="sub" /><None t={`No ${KIND[at]} yet`}>It appears here when LSPACE shares one with you.</None></>

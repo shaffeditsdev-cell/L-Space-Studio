@@ -1,6 +1,7 @@
 // Daily work: photos and videos from site, uploaded by anyone with a staff login.
 // Client -> date -> Photos and Videos. The same page serves the studio (admins) and the team workspace,
 // so it reads only /api/daily and never the studio's own data.
+// Admins share single photos and videos with the client, who sees them on the first page of the client portal.
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { request } from "../lib/auth.js";
@@ -26,7 +27,7 @@ const KEPT = "Deleted here, but the storage still keeps a hidden copy";
 /** Admins: how much space daily work takes, and clearing what is old. Nothing is ever deleted by itself. */
 function Space({ data, load }) {
   const [m, setM] = useState("6"), [busy, setBusy] = useState(false), cut = new Date(Date.now() - m * 30 * 864e5).toISOString(), old = data.items.filter((x) => x.at < cut), size = old.reduce((a, x) => a + x.size, 0), age = m == 1 ? "1 month" : m + " months";
-  const clear = () => confirmDelete({ title: "Delete old files?", text: `${counts(old)} uploaded more than ${age} ago, for every client. This frees ${gb(size)}. Download anything you want to keep first.`, yes: `Delete ${old.length}`, onYes: async () => {
+  const clear = () => confirmDelete({ title: "Delete old files?", text: `${counts(old)} uploaded more than ${age} ago, for every client. This frees ${gb(size)}. ${old.some((x) => x.shared) ? `${old.filter((x) => x.shared).length} of them are shared, and the client will no longer see them. ` : ""}Download anything you want to keep first.`, yes: `Delete ${old.length}`, onYes: async () => {
     setBusy(true);
     try { const r = await request("POST", "/api/daily/clear", { months: +m }); toast(r.failed ? `${r.n} deleted, ${r.failed} could not be. Try again.` : r.freed ? `${r.n} deleted` : KEPT); } catch (e) { toast(e.message); }
     setBusy(false); load();
@@ -72,10 +73,15 @@ function Queue() {
   </section>;
 }
 
-function Tile({ x, onGone }) {
-  const [bare, setBare] = useState(!x.thumb), video = x.kind == "video", title = `${x.client}, ${dayName(x.date)}`;
+function Tile({ x, onGone, canShare }) {
+  const [bare, setBare] = useState(!x.thumb), [busy, setBusy] = useState(false), video = x.kind == "video", title = `${x.client}, ${dayName(x.date)}`;
   const open = () => openViewer({ title, name: `${x.client} ${x.date}${video ? "" : ".jpg"}`, ...(video ? { video: url(x, "file") } : { load: () => url(x, "file") }) });
-  const del = () => confirmDelete({ title: `Delete this ${x.kind}?`, text: `Uploaded by ${x.by} for ${x.client}.`, onYes: () => request("DELETE", "/api/daily/" + encodeURIComponent(x.id)).then((r) => { toast(r.freed ? "Deleted" : KEPT); onGone(); }, (e) => toast(e.message)) });
+  const del = () => confirmDelete({ title: `Delete this ${x.kind}?`, text: `Uploaded by ${x.by} for ${x.client}.${x.shared ? " The client will no longer see it." : ""}`, onYes: () => request("DELETE", "/api/daily/" + encodeURIComponent(x.id)).then((r) => { toast(r.freed ? "Deleted" : KEPT); onGone(); }, (e) => toast(e.message)) });
+  const share = async (on) => {
+    setBusy(true);
+    try { const r = await request("POST", `/api/daily/${encodeURIComponent(x.id)}/share`, { on }); toast(!on ? "The client can no longer see this" : r.clients.length ? `Shared. ${x.client} sees it on their home page` : "Ready, but this project has no client login yet"); } catch (e) { toast(e.message); }
+    await onGone(); setBusy(false);
+  };
   return <figure className="dw-tile">
     <button type="button" className="dw-pic" onClick={open} aria-label={`Open ${x.kind} by ${x.by}${x.note ? ": " + x.note : ""}`}>
       {bare ? <span className="dw-bare"><Ico n="camera" /></span> : <img src={url(x, "thumb")} alt="" loading="lazy" onError={() => setBare(true)} />}
@@ -83,6 +89,7 @@ function Tile({ x, onGone }) {
       {video && x.secs > 0 && <em>{mins(x.secs)}</em>}
     </button>
     <figcaption>{x.note && <b>{x.note}</b>}<small>{x.by}, {new Date(x.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</small>{x.project != x.client && <small>{x.project}</small>}
+      {canShare ? (x.shared ? <><span className="dw-on">✓ Shared with client</span><button type="button" className="dw-share" disabled={busy} onClick={() => share(false)}>Stop sharing</button></> : <button type="button" className="p dw-share" disabled={busy} onClick={() => share(true)}>{busy ? "Sharing…" : "Share with client"}</button>) : x.shared && <span className="dw-on">✓ Shared with client</span>}
       {x.del && <button type="button" className="dw-del" onClick={del}>Delete</button>}</figcaption>
   </figure>;
 }
@@ -103,7 +110,7 @@ export default function Daily() {
   const Back = ({ to, children }) => <button type="button" className="dw-back" onClick={() => setQ(to)}><Ico n="back" />{children}</button>;
   let body;
   if (cid && day) body = <><Back to={{ client: cid }}>{name}</Back><h2 className="dw-h">{dayName(day)}</h2><p className="dw-hint">{name}</p>
-    {[["Photos", "photo"], ["Videos", "video"]].map(([t, k]) => { const l = ofDay.filter((x) => x.kind == k); return <section key={k} className="dw-box" aria-label={t}><h2>{t} <small>{l.length}</small></h2>{l.length ? <div className="dw-grid">{l.map((x) => <Tile key={x.id} x={x} onGone={load} />)}</div> : <p className="dw-hint">No {t.toLowerCase()} for this day.</p>}</section>; })}</>;
+    {[["Photos", "photo"], ["Videos", "video"]].map(([t, k]) => { const l = ofDay.filter((x) => x.kind == k); return <section key={k} className="dw-box" aria-label={t}><h2>{t} <small>{l.length}</small></h2>{l.length ? <div className="dw-grid">{l.map((x) => <Tile key={x.id} x={x} onGone={load} canShare={data.share} />)}</div> : <p className="dw-hint">No {t.toLowerCase()} for this day.</p>}</section>; })}</>;
   else if (cid) body = <><Back to={{}}>All clients</Back><h2 className="dw-h">{name}</h2>
     <section className="dw-box"><h2>Dates</h2>{ofClient.length ? group(ofClient, (x) => x.date).map(([d, l]) => <Row key={d} t={dayName(d)} s={counts(l)} src={cover(l)} onClick={() => setQ({ client: cid, date: d })} />) : <p className="dw-hint">Nothing uploaded for this client yet.</p>}</section></>;
   else body = <section className="dw-box"><h2>Clients</h2>{newest.length ? group(newest, (x) => x.cid).sort((a, b) => a[1][0].client.localeCompare(b[1][0].client, "en", { sensitivity: "base" })).map(([k, l]) => <Row key={k} t={l[0].client} s={`${counts(l)}. Last: ${dayName(l[0].date)}`} src={cover(l)} onClick={() => setQ({ client: k })} />) : <p className="dw-hint">Nothing uploaded yet. Photos and videos appear here under each client, then by date.</p>}</section>;

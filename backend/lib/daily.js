@@ -3,6 +3,7 @@
 // The list is one JSON document (daily.json); the files go in the private "daily" bucket.
 // A file arrives in pieces, so a phone on a weak signal carries on where it stopped and a long video is never
 // held in memory: begin -> pieces, each added to a file on disk -> finish, which stores it and lists it.
+// A client sees only the ones an admin shared (d.shared, the time it was shared), with their "photos" switch on.
 // Admins see everything. Team logins see what they uploaded and everything on the projects they are on.
 import fs from "node:fs";
 import path from "node:path";
@@ -58,10 +59,22 @@ export const findDaily = (u, id) => { const d = store.get().items.find((x) => x.
 export function listDaily(u) {
   const items = store.get().items.filter((d) => maySee(u, d)).map((d) => {
     const j = jobById(d.jobId), l = j ? labelOf(j) : { cid: d.cid, client: d.client, project: d.project }; // a removed project keeps the name it had
-    return { id: d.id, kind: d.kind, date: d.date, note: d.note, by: d.by, size: d.size, secs: d.secs, thumb: d.thumb, at: d.at, mine: d.uid === u.id, del: mayDelete(u, d), ...l };
+    return { id: d.id, kind: d.kind, date: d.date, note: d.note, by: d.by, size: d.size, secs: d.secs, thumb: d.thumb, at: d.at, mine: d.uid === u.id, del: mayDelete(u, d), shared: d.shared || "", ...l };
   });
-  return { jobs: openJobs(), items, ...(u.role === "admin" ? { used: store.get().items.reduce((a, d) => a + d.size, 0) } : {}) };
+  return { jobs: openJobs(), items, ...(u.role === "admin" ? { share: true, used: store.get().items.reduce((a, d) => a + d.size, 0) } : {}) };
 }
+
+/* ---------- shared with the client ---------- */
+/** on: the project's clients may see it. Sharing again keeps the first date. */
+export function setShared(d, on) {
+  if (on && !jobById(d.jobId)) throw fail("This project was removed, so there is no client to share it with.");
+  store.set({ items: store.get().items.map((x) => { if (x.id !== d.id) return x; const { shared, ...rest } = x; return on ? { ...rest, shared: shared || new Date().toISOString() } : rest; }) });
+}
+/** What the client is told about each shared photo and video of a project, newest first. Never who uploaded it. */
+export const clientDaily = (jobId) => store.get().items.filter((d) => d.shared && d.jobId === jobId).sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at))
+  .map((d) => ({ id: d.id, kind: d.kind, date: d.date, note: d.note, secs: d.secs, thumb: d.thumb, on: d.shared }));
+/** The record, or null when it was not shared with this client. */
+export const findShared = (u, id) => store.get().items.find((d) => d.id === id && d.shared && (u.jobIds || []).includes(d.jobId) && u.share?.[d.jobId]?.photos === true && !!jobById(d.jobId)) || null;
 
 /* ---------- uploading ---------- */
 const open = new Map(); // id -> { uid, at, size, ... }

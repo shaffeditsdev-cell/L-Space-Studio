@@ -6,7 +6,7 @@ import { copiesOf, invKind, quotationView, invoiceView, scheduleView } from "./c
 
 const fileInfo = (s) => ({ id: s.id, title: s.title, mime: s.mime || "application/pdf", size: s.size, createdAt: s.createdAt });
 
-export function clientView(u, shares, announcements, docsFor = () => []) {
+export function clientView(u, shares, announcements, docsFor = () => [], photosFor = () => []) {
   const ids = new Set(u.jobIds || []);
   const jobs = (getState().data?.jobs || []).filter((j) => ids.has(j.id)).map((j) => {
     const on = (u.share && u.share[j.id]) || {}, c = copiesOf(j.id);
@@ -21,6 +21,7 @@ export function clientView(u, shares, announcements, docsFor = () => []) {
     if (c.schedule && on.schedule) out.schedule = scheduleView(c.schedule, inv);
     else if (c.schedule && on.progress) out.progress = scheduleView(c.schedule).progress;
     if (on.updates) out.updates = (j.log || []).filter((l) => l.client).map((l) => ({ id: l.id, t: l.t, d: l.d })); // each one was marked "Client sees" by the owner
+    if (on.photos) out.photos = photosFor(j.id); // each one was shared by an admin on Daily work
     out.files = [...(on.designs ? shares.filter((s) => s.jobId === j.id).map(fileInfo) : []), ...docsFor(j.id)];
     return out;
   });

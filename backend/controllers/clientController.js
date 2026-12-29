@@ -6,9 +6,11 @@ import { clientView } from "../lib/clientView.js";
 import { allShares, findShare, shareFileName, readShare, shareMime } from "../lib/shares.js";
 import { findDoc, readDoc, clientDocs, clientMayOpenDoc, pdfHeaders } from "../lib/documents.js";
 import { linkProjects } from "../lib/clientAccess.js";
+import { findShared, clientDaily } from "../lib/daily.js";
+import { sendDaily, sendThumb } from "./dailyController.js";
 import { forClient } from "../lib/announcements.js";
 
-export const viewFor = (u) => clientView(u, allShares(), u.id ? forClient(u.id) : [], (jobId) => clientDocs(u, jobId));
+export const viewFor = (u) => clientView(u, allShares(), u.id ? forClient(u.id) : [], (jobId) => clientDocs(u, jobId), clientDaily);
 export async function overview(req, res, next) {
   try {
     await linkProjects(req.user); // a project added since they signed in shows up by itself
@@ -30,6 +32,9 @@ export async function sendFile(u, req, res, next) {
     const buf = await readDoc(d);
     return buf ? res.set(pdfHeaders(d, !!req.query.download)).send(buf) : notFound(res);
   }
+  // A photo or video from Daily work. Never cached, so "Stop sharing" works at once.
+  const w = findShared(u, req.params.id);
+  if (w) return req.query.thumb ? sendThumb(w, res, next, "private, no-store") : sendDaily(w, req, res, next, "private, no-store");
   const s = findShare(req.params.id);
   if (!clientMayOpen(u, s)) return notFound(res);
   const buf = await readShare(s);
