@@ -37,16 +37,16 @@ export const openMember = (p) => openSheet(function MemberSheet() {
   </>;
 }, short(p.n));
 
-/** Add or edit a person. Everything given to them follows a new name. group: which kind a new person is; then(name): runs once they are added. */
-export const editMember = (p, group, then) => openSheet(function MemberForm() {
-  const [type, setType] = useState(p ? typeOf(p) : group ? group : ui.tf == "Subcontractor" ? "Subcontractor" : "Employee"), [err, setErr] = useState("");
+/** Add or edit a person. Everything given to them follows a new name. */
+export const editMember = (p) => openSheet(function MemberForm() {
+  const [type, setType] = useState(p ? typeOf(p) : ui.tf == "Subcontractor" ? "Subcontractor" : "Employee"), [err, setErr] = useState("");
   const save = (e) => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(e.target)), n = d.n.trim(), old = p?.n;
     if (!n) { setErr("Add a name."); return; }
     if (db.team.some((x) => x != p && x.n.toLowerCase() == n.toLowerCase())) { setErr("Someone on the team already has this name."); return; }
     const x = { n, type, r: d.r.trim(), phone: d.phone.trim(), job: d.job };
-    if (!p) { db.team.push(x); then?.(n); }
+    if (!p) db.team.push(x);
     else {
       Object.assign(p, x);
       if (old != n) {

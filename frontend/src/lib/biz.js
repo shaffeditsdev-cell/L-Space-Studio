@@ -62,8 +62,8 @@ export const typeOf = (p) => (p.type == "Subcontractor" ? "Subcontractor" : "Emp
 export const isIn = (p) => !!p.in && p.inD == today();
 export const inText = (p) => (isIn(p) ? (typeOf(p) == "Employee" ? "In since " : "On site since ") + p.in : typeOf(p) == "Employee" ? "Not in yet" : "Not on site yet");
 const whoFor = (job) => db.team.find((t) => t.job == job)?.n || "";
-/** A work nobody was chosen for goes to whoever looks after that type of work. "" = nobody. */
-export const whoOf = (w) => (w.who === undefined ? whoFor(kindOf(w.name)) : db.team.some((t) => t.n == w.who) ? w.who : "");
+/** A work nobody was chosen for goes to whoever looks after that type of work. It can also be given to "Employees" or "Subcontractors" as a whole. "" = nobody. */
+export const whoOf = (w) => (w.who === undefined ? whoFor(kindOf(w.name)) : GROUPS.some(([, n]) => n == w.who) || db.team.some((t) => t.n == w.who) ? w.who : "");
 export const workState = (w) => (w.done >= 100 ? "Completed" : w.to < today() ? "Late" : w.from <= today() ? "On site" : "Not started");
 export const works = () => db.jobs.flatMap((j, i) => (j.sch?.tasks || []).flatMap((w) => (j.closed && w.done < 100 ? [] : [{ k: "work", n: w.name || "New work", i, p: titleOf(j), kind: kindOf(w.name), who: whoOf(w), from: w.from, due: w.to, pct: +w.done || 0, st: workState(w), go: "/schedule/" + i }])));
 export const tasks = () => db.jobs.flatMap((j, i) => (live(j) && !j.closed ? todo(j).map((t) => ({ k: "task", n: t.t, i, p: titleOf(j), who: t.who, from: t.due, due: t.due || "", pct: t.done ? 100 : 0, st: t.done ? "Completed" : t.due && t.due < today() ? "Late" : "Not started", go: "/projects/" + i + "?more=1" })) : []));

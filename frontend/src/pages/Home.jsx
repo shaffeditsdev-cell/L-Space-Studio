@@ -123,7 +123,7 @@ function Pipeline() {
 /* ---------- Team ---------- */
 function Team() {
   const m = monday(), t = today(), r = { Today: [t, t], "This week": [m, plus(m, 6)], "This month": moRange(t.slice(0, 7)), Custom: [ui.tfrom || plus(t, -29), ui.tto || t] }[ui.tper];
-  const who = ui.twho, okWho = (x) => !who || (who == "none" ? !x.who : db.team.some((p) => p.n == x.who && (p.n == who || typeOf(p) == who)));
+  const who = ui.twho, okWho = (x) => !who || (who == "none" ? !x.who : GROUPS.some(([g, n]) => g == who && n == x.who) || db.team.some((p) => p.n == x.who && (p.n == who || typeOf(p) == who)));
   const inP = () => everything().filter((x) => !r || (x.due && x.due >= r[0] && x.due <= r[1])), mine = () => inP().filter(okWho), W = (s) => () => mine().filter((x) => x.k != "call" && (!s || x.st == s)), C = () => mine().filter((x) => x.k == "call");
   const cap = 10, ppl = db.team.filter((p) => !who || p.n == who || typeOf(p) == who).map((p) => ({ p, open: everything().filter((x) => x.who == p.n && isOpen(x)).length })).sort((a, b) => b.open - a.open), none = () => inP().filter((x) => x.k != "call" && !x.who && isOpen(x));
   return <div className="k-cols">
