@@ -1,6 +1,11 @@
 // A client's heading with their projects under it. Used on every list that is grouped by client.
 import { Logo } from "../pages/Clients.jsx";
 import { K } from "../lib/core.js";
+import { go } from "../lib/nav.js";
+import { Ico } from "./ui.jsx";
+
+/** Back to Projects, on the lists that cover every project. */
+export const ToProjects = () => <button className="pj-back" onClick={() => go("/projects")}><Ico n="back" />All projects</button>;
 
 export function ClientGroup({ g, note, children }) {
   return <section className="cgroup" aria-label={g.name}>
