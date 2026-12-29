@@ -16,6 +16,7 @@ import { ClientGroup, NotStarted, ToProjects, projectsNote } from "../components
 import { ShareBox } from "../components/Share.jsx";
 import { GROUPS, typeOf, whoOf } from "../lib/biz.js";
 import { offerUndo } from "../lib/undo.js";
+import { editMember } from "./Team.jsx";
 import { Docs } from "../components/Docs.jsx";
 
 export function ScheduleList() {
@@ -325,7 +326,7 @@ export function ScheduleDetail() {
           <label>Completed % · <span className="days">{dnum(t.to) - dnum(t.from) + 1} days</span><In type="number" min="0" max="100" step="5" value={t.done} onCommit={(v) => setTask(i, "done", v)} /></label>
           <label><span className="lab"><Ico n={icons[i]} />Icon</span><select value={t.ic || ""} onChange={(e) => { t.ic = e.target.value; applySch(s, "Icon updated"); }}><option value="">Automatic</option>{Object.entries(ICON_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         </div>
-        <label>Given to<select value={whoOf(t)} onChange={(e) => setTask(i, "who", e.target.value)}><option value="">Not given yet</option>{GROUPS.map(([g, n]) => <optgroup key={g} label={n}>{db.team.filter((p) => typeOf(p) == g).map((p) => <option key={p.id || p.n} value={p.n}>{short(p.n)}{p.r ? ", " + p.r : ""}</option>)}</optgroup>)}</select></label>
+        <label>Given to<select value={whoOf(t)} onChange={(e) => { const v = e.target.value, g = v.startsWith("+") && v.slice(1); if (g) { e.target.value = whoOf(t); editMember(null, g, (n) => setTask(i, "who", n)); } else setTask(i, "who", v); }}><option value="">Not given yet</option>{GROUPS.map(([g, n]) => <optgroup key={g} label={n}>{db.team.filter((p) => typeOf(p) == g).map((p) => <option key={p.id || p.n} value={p.n}>{short(p.n)}{p.r ? ", " + p.r : ""}</option>)}<option value={"+" + g}>+ Add {g == "Employee" ? "an employee" : "a subcontractor"}</option></optgroup>)}</select></label>
       </div>)}
     </div>
     <button onClick={() => { s.tasks.push({ name: "New work", from: s.end, to: s.end, done: 0 }); applySch(s, "Work added at the bottom"); }}>+ Add work</button> <button className="p" onClick={() => applySch(s)}>Update chart</button>
