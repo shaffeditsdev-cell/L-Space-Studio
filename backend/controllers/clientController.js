@@ -1,4 +1,4 @@
-// Client dashboard API (read-only). Every lookup starts from the signed-in client's own account:
+// Client dashboard API. Clients only read; the one thing they can send is a comment on minutes (meetingController.js). Every lookup starts from the signed-in client's own account:
 // the projects shared with them (req.user.jobIds) and the categories switched on (req.user.share).
 // Ids in the request alone never grant access, so one client can never reach another client's data.
 import { clientMayOpen } from "../lib/studio.js";
@@ -7,10 +7,11 @@ import { allShares, findShare, shareFileName, readShare, shareMime } from "../li
 import { findDoc, readDoc, clientDocs, clientMayOpenDoc, pdfHeaders } from "../lib/documents.js";
 import { linkProjects } from "../lib/clientAccess.js";
 import { findShared, clientDaily } from "../lib/daily.js";
+import { clientMeetings } from "../lib/meetings.js";
 import { sendDaily, sendThumb } from "./dailyController.js";
 import { forClient } from "../lib/announcements.js";
 
-export const viewFor = (u) => clientView(u, allShares(), u.id ? forClient(u.id) : [], (jobId) => clientDocs(u, jobId), clientDaily);
+export const viewFor = (u) => clientView(u, allShares(), u.id ? forClient(u.id) : [], (jobId) => clientDocs(u, jobId), clientDaily, (jobId) => clientMeetings(jobId, u.id));
 export async function overview(req, res, next) {
   try {
     await linkProjects(req.user); // a project added since they signed in shows up by itself

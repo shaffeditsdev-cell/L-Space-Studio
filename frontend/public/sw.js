@@ -8,6 +8,21 @@ self.addEventListener("activate", (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
   await self.clients.claim();
 })()));
+// Reminders from the To do List (backend/lib/push.js). A tap opens the list in the app.
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data.json(); } catch { /* show the plain one */ }
+  e.waitUntil(self.registration.showNotification(d.title || "LSPACE reminder", { body: d.body || "", tag: d.tag, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", data: { url: d.url || "/todo" } }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || "/todo", location.origin).href;
+  e.waitUntil((async () => {
+    const w = (await self.clients.matchAll({ type: "window", includeUncontrolled: true }))[0];
+    if (w) { try { await w.focus(); await w.navigate(url); return; } catch { /* open a new one */ } }
+    await self.clients.openWindow(url);
+  })());
+});
 self.addEventListener("fetch", (e) => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== "GET" || u.origin !== location.origin || /^\/(api|uploads)\//.test(u.pathname)) return;

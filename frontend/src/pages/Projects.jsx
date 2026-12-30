@@ -23,6 +23,7 @@ import { logoData } from "./Clients.jsx";
 import { showTier, SplitOut } from "./Billing.jsx";
 import { previewDeck } from "./Designs.jsx";
 import { ItemPicker } from "./ItemLibrary.jsx";
+import Minutes, { useWaiting } from "./Minutes.jsx";
 import { ScanView } from "./Money.jsx";
 import { allFiles, imgSrc, loadImgs } from "../lib/images.js";
 import { buildDeck } from "../lib/pdfDeck.js";
@@ -281,11 +282,12 @@ export function ProjectScan() {
 const TABS = [
   ["Designs", "Designs", "M4 20l1-5L15.5 3.5l5 4L10 19zM13 6.5l5 4M5 15l5 4"], ["Schedule", "Schedule", "M5.5 5h13A1.5 1.5 0 0 1 20 6.500v13a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 19.500v-13A1.500 1.500 0 0 1 5.500 5zM4 10h16M8.5 3v4M15.5 3v4M8 14h4M12 17.5h4"],
   ["Billing", "Billing", "M5 3.5h14v17l-2.3-2-2.4 2-2.3-2-2.3 2-2.4-2-2.3 2zM9 8.5h6M9 12.5h6"], ["Scan", "Scan bills", "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8.5h8M8 12h8M8 15.5h5"], ["Money", "Money", "M4 8h15v12H4zM4 8l12-4v4M15.5 12H21v4h-5.500z"],
+  ["Minutes", "Minutes", "M4 5h16v11H10l-4 4v-4H4zM8 9h8M8 12h5"],
 ];
-const PANEL = { Designs, Schedule: Sched, Billing, Money: MoneyTab };
+const PANEL = { Designs, Schedule: Sched, Billing, Money: MoneyTab, Minutes };
 export function ProjectDetail() {
   const { jobs } = useStore(), [p, setP] = useSearchParams();
-  const i = +useParams().id, j = jobs[i];
+  const i = +useParams().id, j = jobs[i], waiting = useWaiting(j?.id);
   if (!j) return <Navigate to="/projects" replace />;
   if (!isProject(j)) return <Navigate to={"/leads/" + i} replace />;
   const want = p.get("tab");
@@ -299,7 +301,7 @@ export function ProjectDetail() {
     <dl className="pj-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v || "Not set"}</dd></div>)}</dl>
     {j.closed ? <><p className="m">Closed on {longDay(j.closed)}.</p><button className="pj-line" onClick={() => { delete j.closed; commit(); toast("Project opened again"); }}>Open project again</button></> : <button className="pj-line" onClick={() => go(`/projects/${i}/edit`)}>Edit project</button>}
     {j.id && <ClientCard j={j} />}
-    <div className="pj-tabs" role="group" aria-label="Project sections">{TABS.map(([k, n, d]) => <button key={k} aria-pressed={k == tab} onClick={() => pick(k)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>{n}</button>)}</div>
+    <div className="pj-tabs" role="group" aria-label="Project sections">{TABS.map(([k, n, d]) => <button key={k} aria-pressed={k == tab} onClick={() => pick(k)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>{n}{k == "Minutes" && waiting > 0 && <span className="pj-dot" aria-label={waiting + " new comments"}>{waiting}</span>}</button>)}</div>
     <Tab key={tab} j={j} i={i} />
     <More j={j} i={i} open={p.has("more")} />
   </>;

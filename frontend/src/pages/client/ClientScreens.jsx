@@ -10,9 +10,11 @@ import { overall } from "../../lib/schedule.js";
 import { drawSch, schPdfDoc } from "../../lib/chart.js";
 import { openViewer, PdfThumb } from "../../components/Viewer.jsx";
 import { gap, shortDay, longDay } from "../../lib/biz.js";
+import { clock as clockOf } from "../../lib/reminders.js";
+import { Comments } from "../../components/Comments.jsx";
 
 const Svg = ({ d }) => <svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>;
-const NAV = [["Home", "home", "M3 11.5L12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-5h4v5"], ["Quotations", "quotations", "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"], ["Invoices", "invoices", "M5 3.5h14v17l-2.3-2-2.4 2-2.3-2-2.3 2-2.4-2-2.3 2zM9 8.500h6M9 12.500h6"], ["Schedule", "schedule", "M4 5h16v16H4zM4 10h16M8.5 3v4M15.5 3v4M8 14h4M12 17.5h4"], ["Designs", "designs", "M4 20l1-5L15.5 3.5l5 4L10 19zM13 6.5l5 4M5 15l5 4"]];
+const NAV = [["Home", "home", "M3 11.5L12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-5h4v5"], ["Quotations", "quotations", "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"], ["Invoices", "invoices", "M5 3.5h14v17l-2.3-2-2.4 2-2.3-2-2.3 2-2.4-2-2.3 2zM9 8.500h6M9 12.500h6"], ["Schedule", "schedule", "M4 5h16v16H4zM4 10h16M8.5 3v4M15.5 3v4M8 14h4M12 17.5h4"], ["Designs", "designs", "M4 20l1-5L15.5 3.5l5 4L10 19zM13 6.5l5 4M5 15l5 4"], ["Minutes", "minutes", "M4 5h16v11H10l-4 4v-4H4zM8 9h8M8 12h5"]];
 const KIND = { quotations: "quotation", invoices: "invoice", schedule: "schedule" };
 const day = (s) => String(s || "").slice(0, 10);
 const isImg = (f) => f.mime.startsWith("image/");
@@ -67,6 +69,7 @@ function Home({ d, j, setPid, open, tag, updates, fileUrl, hasNew }) {
     ...(j.more || []).map((q) => ({ k: q.key, t: q.title, s: "Quotation", on: q.on, ver: q.ver, go: "quotations" })),
     ...bills.map((b) => ({ k: b.key, t: `${b.title}, ${b.no}`, s: "Invoice", on: b.on, ver: b.ver, go: "invoices" })),
     s && { k: "schedule", t: "Project schedule", s: "Schedule", on: s.on, ver: s.ver, go: "schedule" },
+    ...(j.meetings || []).map((m) => ({ k: "minutes:" + m.id, t: m.title, s: "Minutes of meeting", on: m.on, ver: m.ver, go: "minutes" })),
     ...j.files.map((f) => ({ k: "file:" + f.id, t: f.title, s: "Design or file", on: day(f.createdAt), ver: 1, go: "designs" })),
   ].filter(Boolean).sort((a, b) => b.on.localeCompare(a.on)).slice(0, 4);
   return <>
@@ -152,6 +155,18 @@ function Designs({ files, fileUrl, tag }) {
     {pics.length > 0 && <div className="cl-des">{pics.map((f) => <a key={f.id} href={fileUrl(f)} onClick={(e) => { e.preventDefault(); show(f); }}><img src={fileUrl(f)} alt={f.title} loading="lazy" /><span><b>{f.title}{tag("file:" + f.id, { ver: 1, on: day(f.createdAt) })}</b><small>Shared {shortDay(day(f.createdAt))}</small></span></a>)}</div>}
     {docs.length > 0 && <div className="card" style={{ marginTop: 14 }}>{docs.map((f) => <div key={f.id} className="line cl-file"><PdfThumb id={"c:" + f.id} url={fileUrl(f)} size={f.size} onClick={() => show(f)} label={"Preview " + f.title} /><span>{f.title}{tag("file:" + f.id, { ver: 1, on: day(f.createdAt) })}<small style={{ display: "block" }}>Shared {dmy(day(f.createdAt))} · {(f.size / 1048576).toFixed(1)} MB</small></span><span className="acct"><button onClick={() => show(f)}>Preview</button><a className="btn" href={fileUrl(f) + "?download=1"}>Download</a></span></div>)}</div>}</>;
 }
+/** Minutes the studio shared, newest first, each with its comments. onComment is missing when the owner is only looking. */
+function Minutes({ l, tag, onComment }) {
+  const [id, setId] = useState(l.length == 1 ? l[0].id : ""), m = l.find((x) => x.id == id), when = (x) => [longDay(x.date), clockOf(x.time)].filter(Boolean).join(", ");
+  useEffect(() => { scrollTo(0, 0); }, [id]);
+  if (m) return <>{l.length > 1 && <button className="k-back" onClick={() => setId("")}>← All minutes</button>}
+    <h1>{m.title}{tag("minutes:" + m.id, m)}</h1><p className="sub">{when(m)}</p>
+    <div className="card">{m.who && <p style={{ marginTop: 0 }}><small>Who was there</small><br />{m.who}</p>}<p className="mt-text">{m.text}</p></div><Shared on={m.on} />
+    <div className="card"><Comments list={m.comments} onSend={onComment && ((text, to) => onComment(m.id, text, to))} />{!onComment && <p className="m">The client can write comments and replies here.</p>}</div></>;
+  return <><h1>Minutes of meeting</h1><p className="sub">What was discussed and decided. You can comment and reply.</p>
+    {!l.length && <None t="No minutes yet">They appear here when LSPACE shares them with you.</None>}
+    {l.map((x) => <button key={x.id} className="cl-open cl-quo" onClick={() => setId(x.id)}><span><b style={{ fontSize: 17 }}>{x.title}{tag("minutes:" + x.id, x)}</b><small style={{ display: "block" }}>{when(x)}</small><small>{x.comments.length ? `${x.comments.length} comment${x.comments.length == 1 ? "" : "s"}` : "No comments yet"}</small></span><span>Open →</span></button>)}</>;
+}
 /** What the studio keeps about this client. Read-only here. */
 const ROWS = [["contact", "Contact person"], ["phone", "Phone"], ["email", "Email"], ["address", "Address"], ["city", "City"], ["gstin", "GSTIN"], ["website", "Website"], ["instagram", "Instagram"]];
 function Profile({ d, preview }) {
@@ -164,7 +179,7 @@ function Profile({ d, preview }) {
     {!preview && <p className="row k-btns"><button onClick={signOut}>Sign out</button></p>}</>;
 }
 
-export function ClientScreens({ d, root, home, fileUrl, preview, start = "" }) {
+export function ClientScreens({ d, root, home, fileUrl, preview, start = "", onComment }) {
   const navigate = useNavigate(), { pathname } = useLocation(), dark = useDark();
   const seenKey = "ls-seen:" + d.email, [seen, setSeen] = useState(() => { try { return JSON.parse(localStorage.getItem(seenKey)) || {}; } catch { return {}; } }), [pid, setPid] = useState(start);
   const j = d.jobs.find((x) => x.id === pid) || d.jobs[0];
@@ -172,7 +187,7 @@ export function ClientScreens({ d, root, home, fileUrl, preview, start = "" }) {
   if (at == "billing") at = "invoices"; // older links
   if (at != "profile" && !NAV.some((n) => n[1] == at)) at = "home";
   const quotes = j ? [...(j.quotation ? [{ key: "quotation", ...j.quotation }] : []), ...(j.more || [])] : [];
-  const itemsOf = (t) => (!j ? [] : t == "home" ? (j.photos || []).map((x) => ["photo:" + x.id, 1]) : t == "quotations" ? quotes.map((q) => [q.key, q.ver]) : t == "designs" ? j.files.map((f) => ["file:" + f.id, 1]) : t == "invoices" ? billsOf(j).map((v) => [v.key, v.ver]) : KIND[t] && j[KIND[t]] ? [[KIND[t], j[KIND[t]].ver]] : []);
+  const itemsOf = (t) => (!j ? [] : t == "home" ? (j.photos || []).map((x) => ["photo:" + x.id, 1]) : t == "quotations" ? quotes.map((q) => [q.key, q.ver]) : t == "designs" ? j.files.map((f) => ["file:" + f.id, 1]) : t == "minutes" ? (j.meetings || []).map((m) => ["minutes:" + m.id, m.ver]) : t == "invoices" ? billsOf(j).map((v) => [v.key, v.ver]) : KIND[t] && j[KIND[t]] ? [[KIND[t], j[KIND[t]].ver]] : []);
   const isNew = (k, ver) => (seen[j.id + ":" + k] || 0) < ver;
   const tag = (k, x) => (j && isNew(k, x.ver) ? <span className="cl-new">{x.ver > 1 ? "Updated" : "New"}</span> : null);
   const hasNew = (x) => !preview && (x.photos || []).some((p) => !seen[x.id + ":photo:" + p.id]);
@@ -191,6 +206,7 @@ export function ClientScreens({ d, root, home, fileUrl, preview, start = "" }) {
         {at == "home" ? <Home d={d} j={j} setPid={setPid} open={open} tag={tag} updates={updates} fileUrl={fileUrl} hasNew={hasNew} />
           : at == "profile" ? <Profile d={d} preview={preview} />
           : at == "designs" ? <Designs files={j?.files || []} fileUrl={fileUrl} tag={tag} />
+          : at == "minutes" ? <Minutes key={j?.id} l={j?.meetings || []} tag={tag} onComment={onComment} />
           : !x ? <><h1>{NAV.find((n) => n[1] == at)[0]}</h1><p className="sub" /><None t={`No ${KIND[at]} yet`}>It appears here when LSPACE shares one with you.</None></>
           : at == "quotations" ? <Quotations l={quotes} tag={tag} /> : at == "invoices" ? <Invoices key={j.id} l={billsOf(j)} tag={tag} />
           : <Schedule s={x} name={j.title} place={j.place} tag={tag} />}

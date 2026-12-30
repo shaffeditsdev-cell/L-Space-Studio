@@ -1,0 +1,23 @@
+/* Minutes of meeting (studio and client portal) and the To do List. Uses the app's own tokens, so it follows both themes. */
+.mt-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 10px}
+.mt-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.mt-two input,.mt-two .datebtn{width:100%;min-height:46px}.mt-two input[type=time]{-webkit-appearance:none;appearance:none}
+:is(#view,#sheet) .mt-two>button{min-height:46px}#view .mt-del{color:var(--k-hot,#ee3482)}
+.mt-one h2{margin:0;overflow-wrap:anywhere}.mt-one>.m{margin:2px 0 12px}
+.mt-share{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 12px;padding-top:12px;border-top:1px solid var(--line);font-weight:600}
+.mc-all h3{margin:0 0 8px;font-size:17px}.mc-all h3 small{font-weight:400}
+.mc{padding:10px 12px;border-radius:12px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.mc.cl{box-shadow:inset 3px 0 0 #ee3482,inset 0 0 0 1px var(--line)}
+.mc p{margin:0}.mc .mt-text{margin:4px 0 0}.mc>p:first-child{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}.mc b{overflow-wrap:anywhere}
+.mc-t{margin:0 0 10px}.mc-in{display:grid;gap:6px;margin:6px 0 0 18px}
+:is(#view,#cl) .mc-act button{min-height:40px;margin-right:16px;padding:0;border:0;background:none!important;box-shadow:none;color:var(--mute);font-size:13.5px;font-weight:600}
+.mc-form{margin-top:10px}.mc-form>p{display:flex;justify-content:flex-end;gap:8px;margin:8px 0 0}:is(#view,#cl) .mc-form button{min-height:44px;padding:0 18px}
+.td-top{margin:4px 0 12px}#view .td-top .k-pills{margin:0}#view .td-top>.p{min-height:46px;padding:0 18px}
+.td-push{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}.td-push>span{flex:1 1 220px}#view .td-push button{min-height:44px}
+#view .td-day{margin:24px 0 8px;font-size:22px}.td-day small{font:400 15px var(--fb);letter-spacing:0;margin-left:4px}
+.td-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px;align-items:start}
+.td-card{margin:0;padding:18px 16px}.td-card h3{margin:6px 0 2px;font-size:20px;overflow-wrap:anywhere}
+.td-time{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0}.td-time b{font:700 19px var(--fd)}
+.td-tag{padding:3px 11px;border-radius:99px;background:var(--line);font-size:13px;font-weight:600}.td-tag.late{background:#ee3482;color:#ffffff}
+#view .td-main{display:block;width:100%;min-height:50px;margin:14px 0 10px}
+.td-none{display:grid;justify-items:center;gap:4px;padding:32px 16px;text-align:center}.td-none .ic{width:30px;height:30px;margin:0 0 4px}
+.pj-tabs button{position:relative}.pj-dot{position:absolute;top:4px;right:max(4px,calc(50% - 32px));min-width:18px;padding:0 5px;border-radius:99px;background:#ee3482;color:#ffffff;font-size:11.5px;line-height:18px}.pj-tabs [aria-pressed=true] .pj-dot{background:#ffffff;color:#b00f56}
+.mn-n{margin-left:auto;min-width:22px;padding:0 7px;border-radius:99px;background:#ffffff;color:#b00f56;font-size:13px;line-height:22px;text-align:center}

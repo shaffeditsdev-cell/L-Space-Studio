@@ -3,6 +3,7 @@ import { allUsers, createUser, updateUser, deleteUser, publicUser, findById, MAX
 import { destroyUserSessions } from "../lib/sessions.js";
 import { jobExists, getState } from "../lib/studio.js";
 import { isKind, copyStates, copiesOf, shareCopy, stopCopy, firstCopies } from "../lib/copies.js";
+import { clientMeetings } from "../lib/meetings.js";
 import { SHARE_KEYS } from "../lib/users.js";
 import { viewFor, sendFile } from "./clientController.js";
 import { allShares, addShare, removeShare, sniff } from "../lib/shares.js";
@@ -100,7 +101,7 @@ const badJob = (job, res) => { if (typeof job === "string" && jobExists(job)) re
 export function listCopies(req, res) {
   const { job } = req.query;
   if (badJob(job, res)) return;
-  res.set("Cache-Control", "no-store").json({ states: copyStates(job), clients: people(job), files: allShares().filter((s) => s.jobId === job) });
+  res.set("Cache-Control", "no-store").json({ states: copyStates(job), clients: people(job), files: allShares().filter((s) => s.jobId === job), minutes: clientMeetings(job).map((m) => ({ id: m.id, title: m.title, on: m.on })) });
 }
 export async function makeCopy(req, res, next) {
   try {

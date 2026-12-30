@@ -85,6 +85,7 @@ export async function setupAdmin(fields) {
 
 /** Signs out and reloads, so nothing from the session stays in memory. */
 export async function signOut() {
+  if (state.user?.role === "admin") try { await Promise.race([import("./reminders.js").then((m) => m.pushOff()), new Promise((ok) => setTimeout(ok, 3000))]); } catch { /* signing out matters more */ }
   try { await request("POST", "/api/auth/logout"); } catch { /* the cookie is cleared server-side when reachable */ }
   location.replace("/login");
 }

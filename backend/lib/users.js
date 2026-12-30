@@ -65,7 +65,7 @@ export async function createUser({ role, email, name, password, member, jobIds, 
 }
 
 /** What a client can be shown for each shared project. Everything starts hidden; the admin turns each one on. */
-export const SHARE_KEYS = ["progress", "designs", "quotation", "invoice", "payments", "updates", "tasks", "schedule", "photos"];
+export const SHARE_KEYS = ["progress", "designs", "quotation", "invoice", "payments", "updates", "tasks", "schedule", "photos", "meetings"];
 function cleanShare(map, jobIds) {
   const out = {};
   for (const id of jobIds) {

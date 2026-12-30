@@ -13,6 +13,7 @@ import Money from "./pages/Money.jsx";
 import People from "./pages/People.jsx";
 import Clients, { ClientDetail } from "./pages/Clients.jsx";
 import Daily from "./pages/Daily.jsx";
+import Todo from "./pages/Todo.jsx";
 import ViewAsClient from "./pages/client/ViewAsClient.jsx";
 import { startSync } from "./store/sync.js";
 import { startVoiceBar } from "./components/voiceBar.js";
@@ -48,6 +49,7 @@ export default function AdminApp() {
         <Route path="payments" element={<PaymentList />} />
         <Route path="money" element={<Money />} />
         <Route path="daily" element={<Daily />} />
+        <Route path="todo" element={<Todo />} />
         <Route path="people" element={<People />} />
         <Route path="clients" element={<Clients />} />
         <Route path="clients/:id" element={<ClientDetail />} />

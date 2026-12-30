@@ -10,6 +10,8 @@ import { today, short, rs, K, sum, dmy, isOpen as openLead, info, calc, okDoc, t
 import { newLead, newQuoteForm, newTask } from "../store/actions.jsx";
 import { overall } from "../lib/schedule.js";
 import { works, tasks, calls, everything, isOpen, lateNow, dueNow, byDue, plus, gap, monday, shortDay, longDay, moRange, count, KINDS, GROUPS, typeOf, isIn, attention, yv, csv } from "../lib/biz.js";
+import { useReminders, dueAt, clock, byTime } from "../lib/reminders.js";
+import { openReminder } from "./Todo.jsx";
 import { Members, openMember } from "./Team.jsx";
 
 const set = (k, v) => { ui[k] = v; refresh(); };
@@ -36,8 +38,12 @@ function Today() {
   const t = today(), w = works(), late = lateNow(), due = dueNow(), on = w.filter((x) => x.st == "On site" || x.st == "Late"), avg = on.length ? Math.round(sum(on, (x) => x.pct) / on.length) : 0, need = attention(), news = updates();
   const paidToday = () => db.jobs.flatMap((j, i) => payments(j).filter((p) => p.date == t).map((p) => ({ t: titleOf(j), s: p.mode, v: rs(yv(p)), go: "/projects/" + i + "?tab=Billing" })));
   const rows = [["Works and tasks due today", () => dueNow().filter((x) => x.k != "call")], ["Works starting today", () => works().filter((x) => x.from == t)], ["Lead calls due today", () => dueNow().filter((x) => x.k == "call")]];
+  const { items, waiting } = useReminders(), todo = (items || []).filter((r) => !r.done && r.date <= t).sort(byTime);
+  const replies = waiting.map((w) => ({ ...w, i: db.jobs.findIndex((j) => j.id == w.jobId) })).filter((w) => w.i >= 0);
   return <div className="k-cols">
     <div>
+      {replies.length > 0 && <Box title="New comments on minutes" side={String(sum(replies, (w) => w.n))}><Few n={5}>{replies.map((w) => <Line key={w.id} t={w.title} s={titleOf(db.jobs[w.i])} v={w.n + " new"} onClick={() => go(`/projects/${w.i}?tab=Minutes`)} />)}</Few></Box>}
+      <Box title="To do today" side={<button className="k-link" onClick={() => go("/todo")}>Open list</button>}>{todo.length ? <Few n={5}>{todo.map((r) => <Line key={r.id} t={r.title} s={r.notes.split("\n")[0].slice(0, 90)} v={r.date < t ? "Was due " + shortDay(r.date) : clock(r.time)} bad={dueAt(r) <= Date.now()} onClick={() => go("/todo")} />)}</Few> : <None>No reminders for today.</None>}</Box>
       <Box title="Needs attention" side={late.length > 0 && <span className="bad">{late.length} late</span>}>
         {late.length + due.length ? <div className="k-rail"><Few n={8}>{[...late, ...due].map((x, i) => <WorkLine key={i} x={x} />)}</Few></div> : <None>No late works, tasks or calls.</None>}
       </Box>
@@ -52,7 +58,7 @@ function Today() {
     <div>
       <Box title="Who's in today" side={`${db.team.filter(isIn).length} of ${db.team.length} are in`}><Members /></Box>
       <Box title="Recent updates">{news.length ? news.map((x, i) => <Line key={i} t={x.t} s={x.s} v={x.d == t ? "Today" : gap(x.d, t) + "d ago"} onClick={() => go(x.go)} />) : <None>No updates yet.</None>}</Box>
-      <Box title="Quick actions"><div className="quick">{[["New lead", newLead, "leads"], ["New quote", newQuoteForm, "billing"], ["Scan bill", () => go("/money?tab=scan"), "camera"], ["Add task", () => newTask(), "task"]].map(([n, f, ic]) => <button key={n} onClick={() => f()}><Ico n={ic} />{n}</button>)}</div></Box>
+      <Box title="Quick actions"><div className="quick">{[["New lead", newLead, "leads"], ["New quote", newQuoteForm, "billing"], ["Scan bill", () => go("/money?tab=scan"), "camera"], ["Add task", () => newTask(), "task"], ["Set reminder", () => openReminder(), "alert"]].map(([n, f, ic]) => <button key={n} onClick={() => f()}><Ico n={ic} />{n}</button>)}</div></Box>
     </div>
   </div>;
 }

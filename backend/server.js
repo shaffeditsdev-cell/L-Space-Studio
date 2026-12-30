@@ -7,6 +7,8 @@
 // - /api/ai/*      AI reading of bills and old quotations, and spelling fixes (staff only, key kept server-side)
 // - /api/uploads   stores bill photos and serves them from /uploads (staff only)
 // - /api/daily     daily work photos and videos from site (every staff login)
+// - /api/meetings  minutes of meeting (admin only; clients comment through /api/client)
+// - /api/reminders To do List and notifications (admin only)
 // In production it also serves the built React app from ../frontend/dist.
 import "dotenv/config";
 import express from "express";
@@ -21,6 +23,9 @@ import clientRoutes from "./routes/client.js";
 import adminRoutes from "./routes/admin.js";
 import docRoutes from "./routes/documents.js";
 import dailyRoutes from "./routes/daily.js";
+import meetingRoutes from "./routes/meetings.js";
+import reminderRoutes from "./routes/reminders.js";
+import { startReminders } from "./lib/reminders.js";
 import { studio, team } from "./routes/studio.js";
 import { notFound, errorHandler } from "./middleware/errorHandler.js";
 import { authenticate, requireRole, hideUnless, sameOrigin, localNoLogin } from "./middleware/auth.js";
@@ -55,6 +60,8 @@ app.use("/api/client", clientRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/docs", docRoutes);
 app.use("/api/daily", dailyRoutes);
+app.use("/api/meetings", meetingRoutes);
+app.use("/api/reminders", reminderRoutes);
 app.use("/api/ai", requireRole(...STAFF), aiRoutes);
 app.use("/api/uploads", requireRole(...STAFF), uploadRoutes);
 app.get("/uploads/:name", hideUnless(...STAFF), getImage);
@@ -94,5 +101,6 @@ const server = app.listen(PORT, () => {
   console.log(`L-Space Studio API on http://localhost:${PORT} (data: ${{ s3: "Amazon S3", supabase: "Supabase" }[storageMode] || "local files in backend/data"})`);
   if (!allUsers().some((u) => u.role === "admin")) console.log("No admin account yet. Create it at /studio-login, or run: npm run create-admin");
 });
+startReminders();
 // Finish pending saves before exiting.
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { server.close(); flushWrites().finally(() => process.exit(0)); setTimeout(() => process.exit(0), 5000).unref(); });

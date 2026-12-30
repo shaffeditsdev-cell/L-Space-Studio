@@ -13,12 +13,14 @@ import { Toast } from "./Toast.jsx";
 import { InstallButton } from "./InstallButton.jsx";
 import { UndoBar } from "./UndoBar.jsx";
 import { useTheme, ThemeButton, useDark, flipTheme } from "../lib/theme.jsx";
+import { useReminders, watchReminders, pushRenew, dueAt } from "../lib/reminders.js";
 import "../styles/overview.css";
 import "../styles/kit.css";
+import "../styles/meetings.css";
 
 // Menu: [label, path, icon]. Vendors, Logins and Sharing are tabs beside the team.
 // Designs, schedules and billing are opened inside a project; the lists across all projects are linked at the foot of Projects.
-const NAV = [["Overview", "/", "home"], ["Business", "/money", "business"], ["Leads", "/leads", "leads"], ["Clients", "/clients", "clients"], ["Projects", "/projects", "projects"], ["Daily work", "/daily", "camera"], ["Team", "/people", "people"]];
+const NAV = [["Overview", "/", "home"], ["Business", "/money", "business"], ["Leads", "/leads", "leads"], ["Clients", "/clients", "clients"], ["Projects", "/projects", "projects"], ["To do List", "/todo", "task"], ["Daily work", "/daily", "camera"], ["Team", "/people", "people"]];
 // Phones: these stay in the bottom bar, the rest is in the Menu.
 const DOCK = ["Overview", "Leads", "Clients", "Projects"];
 const activeTab = (path) => {
@@ -39,9 +41,10 @@ function useClock() {
 
 /** The menu itself, the same in the sidebar (wide screens) and the slide-in drawer (phones). onClose: drawer only. */
 function MenuBody({ at, onGo, onClose }) {
-  const { user } = useAuth();
+  const { user } = useAuth(), { items } = useReminders();
+  const late = (items || []).filter((r) => !r.done && dueAt(r) <= Date.now()).length;
   const dark = useDark();
-  const link = ([t, p, ic]) => <button key={t} className={"mn-link" + (t == at ? " on" : "")} aria-current={t == at ? "page" : undefined} onClick={() => onGo(p)}><Ico n={ic} />{t}</button>;
+  const link = ([t, p, ic]) => <button key={t} className={"mn-link" + (t == at ? " on" : "")} aria-current={t == at ? "page" : undefined} onClick={() => onGo(p)}><Ico n={ic} />{t}{p == "/todo" && late > 0 && <span className="mn-n" aria-label={late + " due"}>{late}</span>}</button>;
   return <>
     <div className="mn-brand">
       <img src={logoUrl} alt="" width="48" height="48" />
@@ -93,6 +96,7 @@ export default function Layout() {
   const now = useClock();
   useEffect(() => { setNavigator(navigate); }, [navigate]);
   useEffect(() => { scrollTo(0, 0); }, [pathname]);
+  useEffect(() => { pushRenew(); return watchReminders(); }, []);
   const at = activeTab(pathname);
   const [menu, setMenu] = useState(false);
   const closeMenu = useCallback(() => setMenu(false), []);

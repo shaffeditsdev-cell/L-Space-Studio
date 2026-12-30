@@ -20,6 +20,7 @@ export const CATS = [
   ["updates", "Updates and announcements", "Site diary entries marked for the client"],
   ["schedule", "Work schedule", "Trades and dates"],
   ["photos", "Photos and videos", "Only the ones shared from Daily work"],
+  ["meetings", "Minutes of meeting", "Only the ones shared, with comments"],
 ];
 const ALL_ON = Object.fromEntries(CATS.map(([k]) => [k, true])), ALL_OFF = Object.fromEntries(CATS.map(([k]) => [k, false]));
 

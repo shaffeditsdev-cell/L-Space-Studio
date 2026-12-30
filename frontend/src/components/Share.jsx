@@ -92,6 +92,7 @@ function ClientSheet({ j }) {
       {!c.clients.length && <p className="warn">No client login can open this project yet. Add one, then share.</p>}
       {!optRows(c.states).length && <div className="k-shrow"><b>Quotation</b><small style={{ display: "block" }}>Nothing here yet.</small></div>}
       {[...optRows(c.states).map(({ kind, t, s }) => [kind, `${tierName(t)} quotation, ${quoOf(j, kind)?.title || s.title || titleOf(j)}`, () => { const d = tierDoc(quoOf(j, kind), t); return `${d.no}, ${rs(calc(d).t)}`; }, s, t]), ...rowsOf(c.states).map(([k, t, sub]) => [k, t, sub, c.states[k]])].map(([k, t, sub, s, o]) => { return <div key={k + (o || "")} className="k-shrow"><div className="row"><span><b>{t}</b><small style={{ display: "block" }}>{s.state == "none" ? "Nothing here yet." : s.state == "gone" ? SAY.gone("The client") : sub(j)}</small></span>{s.state != "none" && <span className={"tag " + TAG[s.state][1]}>{TAG[s.state][0]}</span>}</div>{s.state != "none" && <Btns j={j} kind={k} s={s} t={o} />}</div>; })}
+      {c.minutes?.length > 0 && <><h3>Minutes of meeting</h3>{c.minutes.map((m) => <div key={m.id} className="k-shrow row"><span><b>{m.title}</b><small style={{ display: "block" }}>Shared {dmy(m.on)}</small></span></div>)}<p className="m">Stop sharing one from the project's Minutes tab.</p></>}
       <h3>Designs and files</h3>
       {c.files.length ? c.files.map((f) => <div key={f.id} className="k-shrow row"><span><b>{f.title}</b><small style={{ display: "block" }}>Shared {dmy(f.createdAt.slice(0, 10))}</small></span><button onClick={() => unshare(f)}>Stop sharing</button></div>) : <p className="m">None shared. Share a design from its presentation page.</p>}
     </>}
@@ -101,7 +102,7 @@ export const openClientView = (j) => openSheet(() => <ClientSheet j={j} />, "Cli
 
 /** The strip on a project page: how much is shared, with "View as client". */
 export function ClientCard({ j }) {
-  const c = useCopies(j.id), l = c ? [...optRows(c.states).map((r) => r.s), ...rowsOf(c.states).map(([k]) => c.states?.[k] || {})] : [], on = l.filter((s) => s.on).length + (c?.files.length || 0), old = l.filter((s) => s.state == "changed").length;
+  const c = useCopies(j.id), l = c ? [...optRows(c.states).map((r) => r.s), ...rowsOf(c.states).map(([k]) => c.states?.[k] || {})] : [], on = l.filter((s) => s.on).length + (c?.files.length || 0) + (c?.minutes?.length || 0), old = l.filter((s) => s.state == "changed").length;
   return <div className="k-client"><button className="k-ccard" onClick={() => openClientView(j)}><span><b>Client view</b><small>{!c ? "Loading…" : on ? `${on} item${on == 1 ? "" : "s"} shared${old ? `, ${old} changed since` : ", all up to date"}` : "Nothing shared yet"}</small></span><span>Review →</span></button>
     <button className="k-eye" onClick={() => go("/view-as-client/" + j.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z" /><circle cx="12" cy="12" r="3" /></svg>View as client</button></div>;
 }
