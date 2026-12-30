@@ -92,7 +92,8 @@ export function whyOut(b) {
   const same = db.bills.find((x) => x.billNo == b.billNo && x.a == b.a && String(x.v).toLowerCase() == String(b.v).toLowerCase());
   return same && same != b ? "Same bill saved before" : "";
 }
-export const countedBills = (f = () => true) => db.bills.filter((b) => f(b) && !whyOut(b));
+/** Bills that count in the money. Scanned bills are a photo, a name and a date: with no amount they are left out. */
+export const countedBills = (f = () => true) => db.bills.filter((b) => +b.a > 0 && f(b) && !whyOut(b));
 /** Monthly pay and office costs for each month in the range, plus one-off costs. */
 export function officeCosts(r, kind) {
   const now = today().slice(0, 7), out = [];

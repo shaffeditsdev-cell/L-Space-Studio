@@ -117,17 +117,17 @@ export function Expenses({ setTab }) {
   const inTeam = (who) => who && db.team.some((p) => p.n == who), teamV = sum(db.team, mine);
   const kinds = COSTS.map((n) => [n == "Labour" ? "Other labour" : n, () => db.jobs.flatMap((j, i) => (j.costs || []).filter((c) => c.n == n && inR(c.d, r) && !inTeam(c.who)).map((c) => ({ c, i, j })))]);
   const pb = countedBills((b) => b.job >= 0 && inR(billDay(b), r)), ob = countedBills((b) => !(b.job >= 0) && inR(billDay(b), r)), rest = all.filter((c) => !inTeam(c.who)), names = [...new Set(rest.map((c) => (c.rec ? c.rec.s : c.one.id)))];
-  const billRows = (l) => () => l.map((b) => ({ t: short(b.name || b.v), s: [short(b.v), longDay(billDay(b)), b.paid ? "Paid" : "To pay"].join(" · "), v: rs(billNet(b)), go: "/money?tab=scan" }));
+  const billRows = (l) => () => l.map((b) => ({ t: short(b.name || b.what || b.v), s: [short(b.v || ""), longDay(billDay(b)), b.paid ? "Paid" : "To pay"].filter(Boolean).join(" · "), v: rs(billNet(b)), go: "/money?tab=pay" }));
   return <><Box title="Expenses" side={perName()}><b className="k-big" style={{ display: "block" }}>{neg(x.cost)}</b>
       <p className="row k-btns"><button className="p" onClick={() => setTab("scan")}>Scan bills</button><button onClick={() => pickProject("Add cost", (i) => costForm(i))}>+ Project cost</button><button onClick={() => oneCost("")}>+ Office cost</button><button onClick={() => recForm("", "cost", "", "")}>+ Monthly cost</button></p></Box>
     <div className="k-cols">
       <Box title="Team" side={neg(teamV)}>{db.team.length ? ["Employee", "Subcontractor"].map((g) => { const l = db.team.filter((p) => typeOf(p) == g); return l.length > 0 && <div key={g}><p className="k-group">{g}s</p>{l.map((p) => { const c = recNow(p.n); return <Line key={p.id || p.n} t={short(p.n)} s={[p.r, g == "Employee" ? (c && !c.to ? rs(c.amt) + " a month" : c ? "Pay stopped" : "Pay not filled in") : count(paidTo(p.n).length, "payment") + " so far"].filter(Boolean).join(" · ")} v={neg(mine(p))} onClick={() => openPerson(p)} />; })}</div>; }) : <None>Add your employees and subcontractors under Team first.</None>}<p className="m">Tap a name to fill in their pay or add a payment. Until then, profit does not take it off.</p></Box>
       <div><Box title="Projects" side={neg(sum(kinds, ([, f]) => sum(f(), (z) => net(z.c))) + sum(pb, billNet))}>
         {kinds.map(([n, f]) => <Line key={n} t={n} v={neg(sum(f(), (z) => net(z.c)))} onClick={() => openList(n + ", " + perName(), () => f().map(({ c, i, j }) => ({ t: titleOf(j), s: [longDay(c.d), c.note].filter(Boolean).join(" · "), v: rs(net(c)), onClick: () => costForm(i, c) })))} />)}
-        <Line t="Bills" s="From Scan bills" v={neg(sum(pb, billNet))} onClick={() => openList("Project bills, " + perName(), billRows(pb))} /></Box>
+        <Line t="Bills" s="Bills with an amount" v={neg(sum(pb, billNet))} onClick={() => openList("Project bills, " + perName(), billRows(pb))} /></Box>
       <Box title="Office" side={neg(sum(rest, (c) => c.v) + sum(ob, billNet))}>
         {names.map((s) => { const l = rest.filter((c) => (c.rec ? c.rec.s : c.one.id) == s), c = l[l.length - 1], now = c.rec && recNow(s); return <div key={s} className="row" style={{ flexWrap: "nowrap" }}><Line t={c.n} s={now ? (now.to ? "Every month until " + moName(now.to) : rs(now.amt) + " every month") : longDay(c.d)} v={neg(sum(l, (z) => z.v))} onClick={() => (now ? recForm(s, now.kind, now.who, now.n) : costSheet(c.one))} />{!now && <button aria-label={"Delete " + c.n} onClick={() => dropOffice(c.one)}>✕</button>}</div>; })}
-        {ob.length > 0 && <Line t="Office bills" s="From Scan bills" v={neg(sum(ob, billNet))} onClick={() => openList("Office bills, " + perName(), billRows(ob))} />}
+        {ob.length > 0 && <Line t="Office bills" s="Bills with an amount" v={neg(sum(ob, billNet))} onClick={() => openList("Office bills, " + perName(), billRows(ob))} />}
         {!names.length && !ob.length && <None>No office costs in this period.</None>}</Box></div>
     </div><p className="m">All before GST you can claim back.</p></>;
 }

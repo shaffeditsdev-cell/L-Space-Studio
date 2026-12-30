@@ -9,7 +9,7 @@ import { toast, party } from "../lib/fx.js";
 import { H2, Ico, Ring, In, DateFld } from "../components/ui.jsx";
 import { K, rs, r2, dmy, short, totals, paid, live, todo, pct, dueIn, today, info, sum, calc, okDoc, titleOf, creditOf, payments, invTag, TIERS, tierWork, hasWork, tierDoc, tierNo, quotesOf, quoteGroups, quoteTag, inInvoice, invoiceOf, invViews, isProject, freeze, tierName } from "../lib/core.js";
 import { key, clientOf, clientName } from "../lib/clients.js";
-import { dropBill, newTask, newBill, openSch, deleteJob, newProject, newDeck, costForm, newRefund, openI, openQuote, addQuote, renameQuote, dropQuote, invoiceQuote, changeOk, changeQuote, cancelInvoice, stageBack } from "../store/actions.jsx";
+import { dropBill, newTask, openSch, deleteJob, newProject, newDeck, costForm, newRefund, openI, openQuote, addQuote, renameQuote, dropQuote, invoiceQuote, changeOk, changeQuote, cancelInvoice, stageBack } from "../store/actions.jsx";
 import { COSTS, profit, count, handover, longDay, neg, yv, billDay, whyOut, countedBills, expText, nextPay, overPaid, log, newId } from "../lib/biz.js";
 import { ask, openSheet, closeSheet, DeleteButton } from "../components/Sheet.jsx";
 import { Breakup, openList } from "../components/kit.jsx";
@@ -48,7 +48,7 @@ const Bar = ({ j }) => <span className="pj-bar" aria-hidden="true">{PHASES.map((
 export function BillRow({ b }) {
   const { jobs } = db;
   return <div className="line">
-    <span>{short(b.v)}<small style={{ display: "block" }}>{b.what || b.name || "Bill"} · {short(jobs[b.job]?.name || "Office")}{b.due ? " · due " + dmy(b.due) : ""}{whyOut(b) ? " · " + whyOut(b) + ", not counted again" : ""}</small></span>
+    <span>{short(b.name || b.what || b.v || "Bill")}<small style={{ display: "block" }}>{b.v && (b.name || b.what) ? short(b.v) + " · " : ""}{short(jobs[b.job]?.name || "Office")}{b.due ? " · due " + dmy(b.due) : ""}{whyOut(b) ? " · " + whyOut(b) + ", not counted again" : ""}</small></span>
     <span style={{ textAlign: "right" }}><strong>{rs(b.a)}</strong><br />
       {b.paid ? <button onClick={() => { b.paid = false; commit(); }}>Paid ✓</button> : <button className="p" onClick={() => { b.paid = true; toast("Marked paid"); commit(); }}>Mark paid</button>}
       <br /><DeleteButton small onClick={() => dropBill(b)}>Delete</DeleteButton>
@@ -260,7 +260,7 @@ function MoneyTab({ j, i }) {
       {j.inv && dueIn(j) > 0 ? invViews(j).map((v, k) => dueIn(v) > 0 && <button key={k} className="pj-row" onClick={() => openI(i, true, k ? v.inv.id : "")}><span><b>{v.inv.title || titleOf(j)}</b><small>{v.inv.no}</small><small>{rs(paid(v))} received of {rs(r2(totals(v).t - creditOf(v)))}</small><small className={nextPay(v) && nextPay(v) < today() ? "bad" : ""}>{expText(nextPay(v))}</small></span><span>{rs(dueIn(v))}</span></button>) : <p className="m">{j.inv ? "Every invoice is paid." : "No invoices yet."}</p>}
       <button className="pj-more" onClick={() => newPayment(i)}>Record payment</button></>}
     {t == "Pay" && <><Hero v={rs(toPay)} l="to pay" />
-      {unpaid.length ? unpaid.map((b, k) => <button key={k} className="pj-row" onClick={toScan}><span><b>{short(b.name || b.what || b.v || "Bill")}</b><small>{[short(b.v), b.billNo, dmy(billDay(b))].filter(Boolean).join(" · ")}</small></span><span>{rs(b.a)}</span></button>) : <p className="m">No bills to pay.</p>}
+      {unpaid.length ? unpaid.map((b, k) => <button key={k} className="pj-row" onClick={() => go("/money?tab=pay")}><span><b>{short(b.name || b.what || b.v || "Bill")}</b><small>{[short(b.v || ""), b.billNo, dmy(billDay(b))].filter(Boolean).join(" · ")}</small></span><span>{rs(b.a)}</span></button>) : <p className="m">No bills to pay.</p>}
       <button className="pj-more" onClick={toScan}>Open Scan bills</button></>}
     {t == "Profit" && <><div className="pj-p2">{[["now", "Profit so far", now], ["full", "Expected profit", full]].map(([k, n, x]) => <button key={k} onClick={() => openProfit(i, k)}><span>{n}</span><b>{x.v < 0 ? neg(x.v) : K(x.v)}</b><small>{x.m == null ? "" : x.m + "% · "}See breakup ›</small></button>)}</div>{addCost}</>}
   </>;
@@ -268,14 +268,11 @@ function MoneyTab({ j, i }) {
 
 /* ---------- Scan bills for one project ---------- */
 export function ProjectScan() {
-  const { jobs, bills } = useStore(), i = +useParams().id, j = jobs[i];
+  const { jobs } = useStore(), i = +useParams().id, j = jobs[i];
   if (!j) return <Navigate to="/projects" replace />;
-  const typed = bills.filter((b) => b.job == i && !b.img);
   return <>
     <button onClick={() => go("/projects/" + i)}>← {titleOf(j)}</button>
     <ScanView job={i} note={`New bills are filed under ${titleOf(j)}.`} />
-    <div className="row"><H2>Bills without a photo</H2><button onClick={() => newBill(i)}>+ Type a bill</button></div>
-    <div className="card">{typed.length ? typed.map((b, n) => <BillRow key={n} b={b} />) : <p className="m">None yet.</p>}</div>
     {j.id && <Docs section="money" jobId={j.id} title="Financial documents" cats={["Bank statement", "Payment proof", "Financial statement", "Tax or GST", "Other"]} hint="Statements and payment documents. They stay with this project." />}
   </>;
 }

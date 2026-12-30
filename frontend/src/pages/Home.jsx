@@ -29,7 +29,7 @@ function updates() {
     if (j.added) l.push({ d: j.added, t: "New lead, " + short(j.name), s: info(j).space, go: "/leads/" + i });
     (j.log || []).forEach((x) => x.site && l.push({ d: x.d, t: x.t, s: "Site diary, " + n, go: "/projects/" + i + "?more=1" }));
   });
-  db.bills.forEach((b) => l.push({ d: b.scanned || b.date, t: "Bill from " + short(b.v || b.name), s: `${db.jobs[b.job] ? titleOf(db.jobs[b.job]) : "Office"}, ${rs(b.a)}`, go: "/money?tab=pay" }));
+  db.bills.forEach((b) => l.push({ d: b.scanned || b.date, t: "Bill added, " + short(b.name || b.what || b.v || "no name"), s: (db.jobs[b.job] ? titleOf(db.jobs[b.job]) : "Office") + (+b.a > 0 ? ", " + rs(b.a) : ""), go: "/money?tab=" + (+b.a > 0 ? "pay" : "scan") }));
   return l.filter((x) => x.d && x.d <= t).sort((a, b) => b.d.localeCompare(a.d)).slice(0, 5);
 }
 function Today() {

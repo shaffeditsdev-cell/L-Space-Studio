@@ -6,7 +6,7 @@ import { toast, party } from "../lib/fx.js";
 import { openForm, confirmDelete, ask } from "../components/Sheet.jsx";
 import { offerUndo } from "../lib/undo.js";
 import { Inp, Opt, Assignee } from "../components/formFields.jsx";
-import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, totals, paid, r2, payments, jobSplit, splitName, rs, okDoc, rivalOf, quoteGroups, creditOf, dueIn, gstOK, hasWork, tierDoc, titleOf, PAY_MODES, quotesOf, inInvoice, invoiceOf, invView, payFor, snap, setDocSplit, tierName } from "../lib/core.js";
+import { newQuote, calc, freeze, invoiceFrom, info, today, short, jobOpts, live, todo, SRC, totals, paid, r2, payments, jobSplit, splitName, rs, okDoc, rivalOf, quoteGroups, creditOf, dueIn, gstOK, hasWork, tierDoc, titleOf, isProject, PAY_MODES, quotesOf, inInvoice, invoiceOf, invView, payFor, snap, setDocSplit, tierName } from "../lib/core.js";
 import { lockd, lockMsg, log, syncPaid, newId, COSTS, yv, longDay, overPaid } from "../lib/biz.js";
 import { autoPlan, payPlan, phaseOf, schView, schSource, schOpt } from "../lib/schedule.js";
 
@@ -410,7 +410,7 @@ export function costForm(i, c) {
     <div className="grid"><Inp n="amt" l="Amount (₹)" t="number" min="1" step="any" def={c?.amt} /><Inp n="gst" l="GST in it (₹, optional)" t="number" min="0" step="any" required={false} def={c?.gst || ""} /><Inp n="d" l="Date" t="date" def={c?.d || today()} /></div>
     <Opt n="who" l="Paid to (optional)" list={[["", "Not on the team list"], ...db.team.map((p) => [p.n, short(p.n)])]} val={c?.who || ""} />
     <Inp n="note" l="Note (optional)" required={false} def={c?.note} />
-    <p className="m">If you have a bill for it, add it in Scan bills instead, so it is not counted twice.</p>
+    <p className="m">A scanned bill is only a photo with a name and a date, so its cost is entered here.</p>
   </>, (d) => {
     const x = { n: d.n, amt: r2(+d.amt), gst: r2(+d.gst || 0), d: d.d, who: d.who, note: d.note.trim() };
     if (c) { log("Changed", "cost " + rs(c.amt), { p: titleOf(j), x: "Now " + rs(x.amt) }); Object.assign(c, x); } else (j.costs ||= []).unshift({ id: newId("k"), ...x });
@@ -426,9 +426,9 @@ export function dropCost(i, c) {
 /** Removes a saved bill (with undo and history). */
 export function dropBill(b) {
   if (lockd(b.date || b.due)) { toast(lockMsg()); return; }
-  confirmDelete({ title: "Delete bill?", text: `${short(b.name || b.v)}, ${rs(b.a)}${b.billNo ? ", bill " + b.billNo : ""} will be removed from bill storage and the money totals.`, yes: "Delete bill", onYes: () => {
+  confirmDelete({ title: "Delete bill?", text: `${short(b.name || b.what || b.v || "This bill")}${+b.a > 0 ? `, ${rs(b.a)}, will be removed from the bills and the money totals.` : " will be removed from the bills."}`, yes: "Delete bill", onYes: () => {
     const n = db.bills.indexOf(b); if (n < 0) return;
-    const j = db.jobs[b.job], un = log("Deleted", "bill " + rs(b.a), { p: j ? titleOf(j) : "Office", x: [b.v, b.billNo, longDay(b.date)].filter(Boolean).join(", "), r: { k: "bill", job: j?.id, d: b } });
+    const j = db.jobs[b.job], un = log("Deleted", "bill " + (+b.a > 0 ? rs(b.a) : short(b.name || "")), { p: j ? titleOf(j) : "Office", x: [b.v, b.billNo, longDay(b.date)].filter(Boolean).join(", "), r: { k: "bill", job: j?.id, d: b } });
     db.bills.splice(n, 1); ui.billSel = {};
     offerUndo("Bill deleted", () => { db.bills.splice(Math.min(n, db.bills.length), 0, b); un(); });
   } });
@@ -473,13 +473,15 @@ export function newQuoteForm() {
   });
 }
 
+/** A bill without a photo. i: the project it belongs to; without it, the project is asked. */
 export function newBill(i) {
-  openForm("Add bill", <>
-    <Opt n="job" l="Project" list={jobOpts(() => true)} val={i} />
-    <Opt n="v" l="Vendor or subcontractor" list={db.vendors.map((v) => [v.n, short(v.n)])} />
-    <Inp n="what" l="For" /><Inp n="a" l="Amount" t="number" min="1" step="any" />
-    <Inp n="due" l="Due date" t="date" required={false} def={today(7)} />
-  </>, (d) => { db.bills.push({ job: +d.job, v: d.v, what: d.what, a: +d.a, due: d.due, paid: false }); toast("Bill added"); });
+  openForm("Type a bill", <>
+    <Inp n="name" l="Bill name" /><Inp n="date" l="Bill date" t="date" def={today()} />
+    {i == null && <Opt n="job" l="Project" list={[["-1", "Office"], ...jobOpts(isProject)]} />}
+    <Inp n="a" l="Amount (₹, optional)" t="number" min="0" step="any" required={false} />
+    <p className="m">With an amount, the bill counts in To pay and in the costs.</p>
+  </>, (d) => { db.bills.push({ job: +(i ?? d.job), name: d.name.trim(), v: "", what: "", a: r2(+d.a || 0), due: "", date: d.date, scanned: today(), paid: false }); toast("Bill added"); },
+  (d) => (!d.name.trim() ? "Enter the bill name." : !d.date ? "Choose the bill date." : d.date > today() ? "The bill date is in the future." : lockd(d.date) ? lockMsg() : ""));
 }
 
 export function newTask(i) {
